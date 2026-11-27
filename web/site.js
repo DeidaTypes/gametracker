@@ -2,7 +2,7 @@
  * Checkpoint web — shared page behavior. No dependencies, no network calls.
  * Values come from site-config.js.
  *
- * Share landing pages (/r, /l, /q, /u) show NO user content. The only text
+ * Share landing pages (/r, /l, /q, /u, /g) show NO user content. The only text
  * that appears is the optional ?t=<title> that the app put in the link, and
  * it is always written with textContent, never as HTML.
  */
@@ -87,11 +87,12 @@
     l: 'A list on Checkpoint',
     q: 'A question on Checkpoint',
     u: 'A profile on Checkpoint',
+    g: 'A game on Checkpoint',
   }
   var ID_OK = /^[A-Za-z0-9._~-]{1,128}$/
 
   function readId() {
-    var match = window.location.pathname.match(/\/(?:r|l|q|u)\/([^/]+)\/?$/)
+    var match = window.location.pathname.match(/\/(?:r|l|q|u|g)\/([^/]+)\/?$/)
     var raw = match ? match[1] : ''
     // Opened as the file itself (local preview): fall back to ?id=
     if (!raw || raw === 'index.html') raw = new URLSearchParams(window.location.search).get('id')

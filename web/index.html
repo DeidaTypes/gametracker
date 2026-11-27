@@ -10,6 +10,17 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="preload" href="fonts/dm-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
+  <script>
+    /* Safety net: if a reset email ever lands on the home page (Supabase falls
+       back to the site's home when a redirect is not on its allow list), pass
+       it on to the reset page with its one-time details intact. */
+    ;(function () {
+      var h = window.location.hash || ''
+      if (/(^#|&)type=recovery(&|$)/.test(h) || /(^#|&)error_code=otp_expired(&|$)/.test(h)) {
+        window.location.replace('/reset-password' + h)
+      }
+    })()
+  </script>
 </head>
 <body data-page="home">
   <header class="site-header">

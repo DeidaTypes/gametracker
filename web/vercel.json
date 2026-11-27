@@ -5,7 +5,8 @@
     { "source": "/r/:id", "destination": "/r/index.html" },
     { "source": "/l/:id", "destination": "/l/index.html" },
     { "source": "/q/:id", "destination": "/q/index.html" },
-    { "source": "/u/:id", "destination": "/u/index.html" }
+    { "source": "/u/:id", "destination": "/u/index.html" },
+    { "source": "/g/:id", "destination": "/g/index.html" }
   ],
   "headers": [
     {
