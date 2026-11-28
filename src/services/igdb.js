@@ -917,7 +917,9 @@ export async function searchGames(searchTerm, limit = 30) {
       try {
         const more = await igdbRequest('games', searchGamesQuery(looseTerm, fetchLimit))
         const seen = new Set((games || []).map((g) => g.id))
-        games = games || []
+        // Copy first: `games` is the cached response for the strict query,
+        // shared with every other caller of that query.
+        games = [...(games || [])]
         for (const game of more || []) {
           if (seen.has(game.id)) continue
           seen.add(game.id)
