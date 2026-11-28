@@ -1,5 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { SearchX } from 'lucide-react'
+import { SearchX, Plus, Check, X } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
+import { useMotionPreference } from '../hooks/useMotionPreference'
+import { MOTION, EASE } from '../motion/xMotion'
 import { searchGames } from '../services/searchService'
 import {
   getGamesFromList,
@@ -19,6 +22,32 @@ import './AddGamesModal.css'
 
 const SEARCH_DEBOUNCE_MS = 300
 const COLLAPSE_THRESHOLD = 5
+
+// A game added to "In this list" arrives (opacity 0 -> 1, scale .8 -> 1, popIn
+// on the move curve) and leaves (opacity -> 0, scale -> .8 on the leave curve
+// while its row closes). The 200 ms leave is MOTION.tabOut. Reduce Motion:
+// fades only, no scale.
+function inListRowMotion(reduced, animateIn) {
+  const t = (ms, ease) => ({ duration: ms / 1000, ease })
+  if (reduced) {
+    const fade = t(MOTION.reducedFade, EASE.fade)
+    return {
+      initial: animateIn ? { opacity: 0 } : false,
+      animate: { opacity: 1, transition: fade },
+      exit: { opacity: 0, transition: fade },
+    }
+  }
+  return {
+    initial: animateIn ? { opacity: 0, transform: 'scale(0.8)' } : false,
+    animate: { opacity: 1, transform: 'scale(1)', transition: t(MOTION.popIn, EASE.move) },
+    exit: {
+      opacity: 0,
+      transform: 'scale(0.8)',
+      height: 0,
+      transition: t(MOTION.tabOut, EASE.leave),
+    },
+  }
+}
 
 // ── Shared row component used for both search results and "In this list" ──
 function GameRow({ game, mode, isInList, onAdd, onRemove }) {
@@ -80,44 +109,20 @@ function GameRow({ game, mode, isInList, onAdd, onRemove }) {
           }}
           aria-label={`Remove ${game.title} from list`}
         >
-          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <path
-              d="M2 4h12M5.333 4V2.667A1.333 1.333 0 016.667 1.333h2.666A1.333 1.333 0 0110.667 2.667V4m2 0v9.333A1.333 1.333 0 0111.333 14.667H4.667A1.333 1.333 0 013.333 13.333V4h9.334z"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+          <span className="agm-remove-btn__badge" aria-hidden="true">
+            <X size={12} strokeWidth={2.6} />
+          </span>
         </button>
-      ) : isInList ? (
-        <div className="agm-check-badge" aria-label="Already in list">
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-            <path
-              d="M2 7l3.5 3.5L12 3"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </div>
       ) : (
-        <button
-          type="button"
-          className="agm-add-btn"
-          tabIndex={-1}
+        // One circle for both states so + fills and swaps to a check in place.
+        // The whole row is the tap target (it adds, or removes when checked).
+        <span
+          className={`agm-toggle${isInList ? ' agm-toggle--on' : ''}`}
           aria-hidden="true"
         >
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-            <path
-              d="M7 1v12M1 7h12"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-            />
-          </svg>
-        </button>
+          <Plus size={14} strokeWidth={2.2} className="agm-toggle__icon agm-toggle__icon--plus" />
+          <Check size={14} strokeWidth={2.2} className="agm-toggle__icon agm-toggle__icon--check" />
+        </span>
       )}
     </div>
   )
@@ -153,6 +158,7 @@ function AddGamesModal({
   const searchCallIdRef = useRef(0)
 
   const isCustom = listId ? !isTrackerList(listId) : false
+  const { reduced } = useMotionPreference()
 
   // Keyboard-aware sizing is handled by CenteredModal: the card centers in
   // the visual viewport, so the pinned search input + results stay visible
@@ -425,16 +431,30 @@ function AddGamesModal({
               )}
             </div>
             <div className="agm-results-list" role="list">
-              {visibleExistingGames.map((game) => (
-                <GameRow
-                  key={game.id ?? game.igdb_game_id}
-                  game={game}
-                  mode="existing"
-                  isInList={true}
-                  onAdd={handleAddGame}
-                  onRemove={handleRemoveGame}
-                />
-              ))}
+              <AnimatePresence initial={false}>
+                {visibleExistingGames.map((game) => {
+                  const id = String(game.id ?? game.igdb_game_id)
+                  // Only games added in this session animate in; the ones the
+                  // list already had are simply there.
+                  const addedNow = addedGames.some((g) => String(g.id) === id)
+                  return (
+                    <motion.div
+                      key={id}
+                      role="listitem"
+                      className="agm-row-wrap"
+                      {...inListRowMotion(reduced, addedNow)}
+                    >
+                      <GameRow
+                        game={game}
+                        mode="existing"
+                        isInList={true}
+                        onAdd={handleAddGame}
+                        onRemove={handleRemoveGame}
+                      />
+                    </motion.div>
+                  )
+                })}
+              </AnimatePresence>
             </div>
           </div>
         )}

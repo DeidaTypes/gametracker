@@ -196,25 +196,59 @@
   -webkit-tap-highlight-color: transparent;
   transition: color 120ms ease, background 120ms ease, border-color 120ms ease;
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
 }
 
-.rnc-stamp-pill--active {
+/* Picked chip: one style for Vibe, When in your life? and What stood out?
+   (.rnc-prompt-chip--active below shares this rule). Readable in every theme:
+   --accent-review-text on a 14% tint of --accent-review. */
+.rnc-stamp-pill--active,
+.rnc-prompt-chip--active {
   color: var(--accent-review-text);
-  background: var(--accent-review);
+  background: color-mix(in srgb, var(--accent-review) 14%, transparent);
   border-color: var(--accent-review);
+  font-weight: 600;
 }
 
-.rnc-stamp-pill:active:not(.rnc-stamp-pill--active) {
+/* Neutral pressed look, shared by both chip kinds. */
+.rnc-stamp-pill:active:not(.rnc-stamp-pill--active),
+.rnc-prompt-chip:active:not(.rnc-prompt-chip--active) {
   background: rgba(148, 168, 212, 0.12);
 }
 
+/* Check that opens in front of the label when picked. Its box is 15px wide
+   when on and 0 when off; the negative block margin keeps its 15px height
+   from making the chip taller than it is today. */
+.rnc-chip-check {
+  flex-shrink: 0;
+  width: 0;
+  height: 15px;
+  margin-block: -1px;
+  margin-right: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: width var(--motion-tab-out) var(--ease-move),
+    margin-right var(--motion-tab-out) var(--ease-move),
+    opacity var(--motion-tab-out) var(--ease-fade);
+}
+
+.rnc-stamp-pill--active .rnc-chip-check,
+.rnc-prompt-chip--active .rnc-chip-check {
+  width: 15px;
+  margin-right: var(--space-4);
+  opacity: 1;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .rnc-stamp-pill {
+  .rnc-stamp-pill,
+  .rnc-chip-check {
     transition: none;
   }
 }
 
-body[data-reduce-motion='true'] .rnc-stamp-pill {
+body[data-reduce-motion='true'] .rnc-stamp-pill,
+body[data-reduce-motion='true'] .rnc-chip-check {
   transition: none;
 }
 
@@ -335,12 +369,8 @@ body[data-reduce-motion='true'] .rnc-details-chevron {
   -webkit-tap-highlight-color: transparent;
   transition: color 120ms ease, background 120ms ease, border-color 120ms ease;
   white-space: nowrap;
-}
-
-.rnc-prompt-chip:active {
-  color: var(--accent-review-text);
-  background: var(--accent-review);
-  border-color: var(--accent-review);
+  display: inline-flex;
+  align-items: center;
 }
 
 @media (prefers-reduced-motion: reduce) {

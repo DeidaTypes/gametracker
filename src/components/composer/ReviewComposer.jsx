@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
+import { Check } from 'lucide-react'
 import { StarRatingInput } from '../forms'
 import GamePickerSheet from '../GamePickerSheet'
 import CenteredModal from '../CenteredModal'
@@ -298,6 +299,51 @@ function ReviewComposer({ game: gameProp = null, gameId = null, editReview = nul
   const hoursInputRef = useRef(null)
   const textareaRef = useRef(null)
 
+  // "What stood out?" chips. A chip is ON when some line of the review text
+  // starts with its starter; nothing else is stored, so typing, deleting or
+  // editing an old review keeps the chips honest.
+  const reviewLines = text.split('\n')
+  const promptOn = (chip) => reviewLines.some((line) => line.startsWith(chip.starter))
+
+  const placeCaret = useCallback((pos) => {
+    requestAnimationFrame(() => {
+      const ta = textareaRef.current
+      if (!ta) return
+      ta.focus()
+      ta.setSelectionRange(pos, pos)
+    })
+  }, [])
+
+  const handlePromptChip = useCallback((chip) => {
+    const lines = text.split('\n')
+    const at = lines.findIndex((line) => line.startsWith(chip.starter))
+
+    // OFF: add the starter on its own line and focus the text.
+    if (at === -1) {
+      // Only trailing newlines are dropped: trimming trailing spaces would
+      // cut "The story " to "The story" and switch that chip off.
+      const base = text.replace(/\n+$/, '')
+      const next = (text.trim() ? `${base}\n${chip.starter}` : chip.starter).slice(0, 5000)
+      setText(next)
+      placeCaret(next.length)
+      return
+    }
+
+    // ON and the line is still just the starter: take the line back out.
+    if (lines[at] === chip.starter) {
+      lines.splice(at, 1)
+      const next = lines.join('\n')
+      setText(next)
+      placeCaret(next.length)
+      return
+    }
+
+    // ON and the person has written more on that line: leave the text alone
+    // and put the cursor at the end of the line.
+    const lineEnd = lines.slice(0, at + 1).reduce((n, line) => n + line.length, 0) + at
+    placeCaret(lineEnd)
+  }, [text, placeCaret])
+
   const coverSrc = game?.image ?? null
   const developer = game?.developers?.[0] ?? game?.developer ?? null
   const gameMeta = [game?.year, developer].filter(Boolean).join(' · ')
@@ -471,6 +517,7 @@ function ReviewComposer({ game: gameProp = null, gameId = null, editReview = nul
                       onClick={() => setVibeStamp((prev) => (prev === s.id ? null : s.id))}
                       aria-pressed={vibeStamp === s.id}
                     >
+                      <Check size={15} strokeWidth={2.4} className="rnc-chip-check" aria-hidden="true" />
                       {s.label}
                     </button>
                   ))}
@@ -489,6 +536,7 @@ function ReviewComposer({ game: gameProp = null, gameId = null, editReview = nul
                       onClick={() => setLifeContext((prev) => (prev === c.id ? null : c.id))}
                       aria-pressed={lifeContext === c.id}
                     >
+                      <Check size={15} strokeWidth={2.4} className="rnc-chip-check" aria-hidden="true" />
                       {c.label}
                     </button>
                   ))}
@@ -529,16 +577,21 @@ function ReviewComposer({ game: gameProp = null, gameId = null, editReview = nul
               <div className="rnc-prompt-section">
                 <span className="rnc-prompt-label">What stood out?</span>
                 <div className="rnc-prompt-chips" role="group" aria-label="Writing prompt starters">
-                  {PROMPT_CHIPS.map((chip) => (
-                    <button
-                      key={chip.id}
-                      type="button"
-                      className="rnc-prompt-chip"
-                      onClick={() => handlePromptChip(chip.starter)}
-                    >
-                      {chip.label}
-                    </button>
-                  ))}
+                  {PROMPT_CHIPS.map((chip) => {
+                    const on = promptOn(chip)
+                    return (
+                      <button
+                        key={chip.id}
+                        type="button"
+                        className={`rnc-prompt-chip${on ? ' rnc-prompt-chip--active' : ''}`}
+                        onClick={() => handlePromptChip(chip)}
+                        aria-pressed={on}
+                      >
+                        <Check size={15} strokeWidth={2.4} className="rnc-chip-check" aria-hidden="true" />
+                        {chip.label}
+                      </button>
+                    )
+                  })}
                 </div>
               </div>
             </div>

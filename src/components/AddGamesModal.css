@@ -225,69 +225,103 @@
   white-space: nowrap;
 }
 
-/* ── Add (+) button ── */
-.agm-add-btn {
+/* ── + / check toggle (search results) ──
+   One 30px circle for both states: the fill fades in and the + swaps to a
+   check over 200 ms. The row is the tap target, so this is only drawn. */
+.agm-toggle {
+  position: relative;
   flex-shrink: 0;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--accent) 15%, transparent);
   border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
   color: var(--accent);
-  cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background var(--transition-fast, 120ms ease), border-color var(--transition-fast, 120ms ease);
+  transition: background var(--motion-tab-out) var(--ease-fade),
+    border-color var(--motion-tab-out) var(--ease-fade),
+    color var(--motion-tab-out) var(--ease-fade);
 }
 
-.agm-game-row:hover .agm-add-btn {
+.agm-game-row:active .agm-toggle:not(.agm-toggle--on) {
   background: color-mix(in srgb, var(--accent) 25%, transparent);
-  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
 }
 
-.agm-add-btn:active {
-  transform: scale(0.9);
-}
-
-/* ── Cobalt checkmark badge (game already in list) ── */
-.agm-check-badge {
-  flex-shrink: 0;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-full);
+.agm-toggle--on {
   background: var(--accent);
+  border-color: var(--accent);
   color: var(--color-on-accent);
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
-/* ── Red trash (remove) button ── */
+.agm-toggle__icon {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  transition: opacity var(--motion-tab-out) var(--ease-fade),
+    transform var(--motion-tab-out) var(--ease-move);
+}
+
+.agm-toggle__icon--check,
+.agm-toggle--on .agm-toggle__icon--plus {
+  opacity: 0;
+  transform: scale(0.6);
+}
+
+.agm-toggle--on .agm-toggle__icon--check {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* ── Remove (×) button on an "In this list" row ──
+   The button is the 44px tap area (the global phone rule would force that
+   size anyway); the small dark badge is drawn inside it, like the one on a
+   picked cover in the new-list flow. */
 .agm-remove-btn {
   flex-shrink: 0;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-full);
-  background: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: transparent;
   border: none;
-  color: var(--status-danger);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  opacity: 0.65;
-  transition: opacity var(--transition-fast, 120ms ease), background var(--transition-fast, 120ms ease);
   -webkit-tap-highlight-color: transparent;
 }
 
-.agm-remove-btn:hover {
-  opacity: 1;
-  background: color-mix(in srgb, var(--status-danger) 12%, transparent);
+.agm-remove-btn__badge {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-full);
+  background: var(--text-primary);
+  color: var(--bg-base);
+  box-shadow: 0 0 0 2px var(--bg-surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 120ms var(--ease-move);
 }
 
-.agm-remove-btn:active {
-  transform: scale(0.9);
+.agm-remove-btn:active .agm-remove-btn__badge {
+  transform: scale(0.92);
+}
+
+/* Wrapper that lets an "In this list" row animate in and out; it clips so the
+   row's space can close while it leaves. It is the only child of its own
+   box, so the row's :last-child border rule is restated here. */
+.agm-row-wrap {
+  overflow: hidden;
+}
+
+.agm-row-wrap > .agm-game-row:last-child {
+  border-bottom: 0.5px solid var(--border-subtle);
+}
+
+.agm-row-wrap:last-child > .agm-game-row:last-child {
+  border-bottom: none;
 }
 
 /* ── "In this list" section ── */
@@ -339,26 +373,25 @@
 @media (prefers-reduced-motion: reduce) {
   .agm-done-link,
   .agm-search-input,
-  .agm-add-btn,
-  .agm-remove-btn,
+  .agm-remove-btn__badge,
   .agm-show-all-btn,
   .agm-game-row {
     transition: none;
   }
 
-  .agm-add-btn:active,
-  .agm-remove-btn:active {
+  .agm-remove-btn:active .agm-remove-btn__badge {
     transform: none;
   }
 
-  /* Non-motion press feedback */
-  .agm-add-btn:active {
-    background: var(--accent);
-    color: var(--color-on-accent);
+  /* Reduce Motion: the toggle only fades (150 ms), nothing scales. */
+  .agm-toggle,
+  .agm-toggle__icon {
+    transition-duration: var(--motion-reduced-fade);
   }
 
-  .agm-remove-btn:active {
-    opacity: 1;
-    background: color-mix(in srgb, var(--status-danger) 20%, transparent);
+  .agm-toggle__icon--check,
+  .agm-toggle--on .agm-toggle__icon--plus,
+  .agm-toggle--on .agm-toggle__icon--check {
+    transform: none;
   }
 }

@@ -625,36 +625,6 @@
   color: var(--color-text-secondary);
 }
 
-.selected-game-thumb__remove {
-  position: absolute;
-  top: -8px;
-  right: -8px;
-  width: 24px;
-  height: 24px;
-  border-radius: var(--radius-full);
-  background: rgba(160, 72, 72, 0.95);
-  color: #fff;
-  border: 2px solid var(--color-bg-elevated);
-  font-size: 16px;
-  font-weight: var(--font-weight-bold);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  line-height: 1;
-  transition: all var(--transition-smooth);
-  box-shadow: var(--shadow-sm);
-}
-
-.selected-game-thumb__remove:hover {
-  transform: scale(1.1);
-  background: rgba(196, 72, 72, 0.98);
-}
-
-.selected-game-thumb__remove:active {
-  transform: scale(0.9);
-}
-
 /* ============================================================
    Already-in-list toggle (AddGamesModal)
    ============================================================ */
@@ -762,15 +732,12 @@
   .selected-game-thumb,
   .modal-close-button,
   .result-game-add-btn,
-  .selected-game-thumb__remove,
   .already-in-list__chevron {
     transition: none;
   }
 
   .modal-close-button:active,
-  .result-game-add-btn:active,
-  .selected-game-thumb__remove:hover,
-  .selected-game-thumb__remove:active {
+  .result-game-add-btn:active {
     transform: none;
   }
 
@@ -782,9 +749,6 @@
   .result-game-add-btn:active {
     background: var(--color-brand-primary);
     color: var(--color-on-accent);
-  }
-  .selected-game-thumb__remove:active {
-    background: rgba(0, 0, 0, 0.85);
   }
 }
 
@@ -1159,8 +1123,12 @@
 .clm-selected-strip {
   display: flex;
   flex-direction: row;
-  gap: var(--spacing-xs);
   overflow-x: auto;
+  /* The row scrolls sideways, so it also clips: the top and right padding
+     keep the 44px tap area of each remove badge (it hangs 12px past the
+     cover's corner) fully inside the scrolling box. */
+  padding-top: var(--space-12);
+  padding-right: var(--space-12);
   padding-bottom: var(--spacing-xs);
   flex-wrap: nowrap;
 }
@@ -1178,6 +1146,8 @@
   position: relative;
   flex-shrink: 0;
   width: 64px;
+  /* Margin, not flex gap, so the space closes with the cover when it leaves. */
+  margin-right: var(--spacing-xs);
 }
 
 .clm-selected-img {
@@ -1206,31 +1176,39 @@
 
 .clm-selected-remove {
   position: absolute;
-  top: -8px;
-  right: -8px;
-  width: 22px;
-  height: 22px;
-  border-radius: var(--radius-full);
-  background: rgba(160, 72, 72, 0.95);
-  color: #fff;
-  border: 2px solid var(--color-bg-elevated);
-  font-size: 14px;
-  font-weight: var(--font-weight-bold);
+  top: calc(-1 * var(--space-12));
+  right: calc(-1 * var(--space-12));
+  z-index: 1;
+  /* The button is the 44px tap area (the global phone rule would force it
+     anyway); the small badge is drawn inside it. */
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: transparent;
+  border: none;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  line-height: 1;
-  transition: transform var(--transition-fast), background var(--transition-fast);
+  -webkit-tap-highlight-color: transparent;
 }
 
-.clm-selected-remove:hover {
-  background: rgba(196, 72, 72, 0.98);
-  transform: scale(1.1);
+.clm-selected-remove__badge {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-full);
+  background: var(--text-primary);
+  color: var(--bg-base);
+  /* Ring in the popup's own surface so the badge reads as cut out of the cover. */
+  box-shadow: 0 0 0 2px var(--bg-surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 120ms var(--ease-move);
 }
 
-.clm-selected-remove:active {
-  transform: scale(0.9);
+.clm-selected-remove:active .clm-selected-remove__badge {
+  transform: scale(0.92);
 }
 
 /* ── Search input row ── */
@@ -1377,9 +1355,10 @@
 
 /* Toggle: quiet "+" circle when unpicked, gradient check when picked */
 .clm-row-toggle {
+  position: relative;
   flex-shrink: 0;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   border-radius: var(--radius-full);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
@@ -1387,13 +1366,47 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+  transition: border-color var(--motion-tab-out) var(--ease-fade), color var(--motion-tab-out) var(--ease-fade);
+}
+
+/* The brand fill is a gradient, which cannot be transitioned directly, so it
+   sits on a layer that fades in over the plain circle. */
+.clm-row-toggle::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  background: var(--grad-brand);
+  opacity: 0;
+  transition: opacity var(--motion-tab-out) var(--ease-fade);
 }
 
 .clm-row-toggle--selected {
-  background: var(--grad-brand);
   border-color: transparent;
   color: var(--color-on-accent);
+}
+
+.clm-row-toggle--selected::before {
+  opacity: 1;
+}
+
+/* + and check are stacked; the state decides which one shows. */
+.clm-row-toggle__icon {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  transition: opacity var(--motion-tab-out) var(--ease-fade), transform var(--motion-tab-out) var(--ease-move);
+}
+
+.clm-row-toggle__icon--check,
+.clm-row-toggle--selected .clm-row-toggle__icon--plus {
+  opacity: 0;
+  transform: scale(0.6);
+}
+
+.clm-row-toggle--selected .clm-row-toggle__icon--check {
+  opacity: 1;
+  transform: scale(1);
 }
 
 /* ── Mobile: extra bottom padding so the last row clears the home
@@ -1413,10 +1426,22 @@
   .clm-next-btn,
   .clm-back-btn,
   .clm-create-btn,
-  .clm-selected-remove,
-  .clm-row-item,
-  .clm-row-toggle {
+  .clm-selected-remove__badge,
+  .clm-row-item {
     transition: none;
+  }
+
+  /* Reduce Motion: the toggle only fades (150 ms), nothing scales. */
+  .clm-row-toggle,
+  .clm-row-toggle::before,
+  .clm-row-toggle__icon {
+    transition-duration: var(--motion-reduced-fade);
+  }
+
+  .clm-row-toggle__icon--check,
+  .clm-row-toggle--selected .clm-row-toggle__icon--plus,
+  .clm-row-toggle--selected .clm-row-toggle__icon--check {
+    transform: none;
   }
 
   .clm-visibility-pill:active,
@@ -1427,8 +1452,7 @@
     opacity: 0.7;
   }
 
-  .clm-selected-remove:hover,
-  .clm-selected-remove:active {
+  .clm-selected-remove:active .clm-selected-remove__badge {
     transform: none;
   }
 }

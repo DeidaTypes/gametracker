@@ -1,5 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { Globe, Lock, ChevronLeft, Plus, Check, X, SearchX } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
+import { useMotionPreference } from '../hooks/useMotionPreference'
+import { MOTION, EASE } from '../motion/xMotion'
 import { searchGames } from '../services/searchService'
 import { hapticSuccess } from '../utils/haptics'
 import CenteredModal from './CenteredModal'
@@ -10,6 +13,32 @@ import './CreateListModal.css'
 
 const NAME_MAX = 60
 const SEARCH_DEBOUNCE_MS = 300
+
+// A picked cover arrives (opacity 0 -> 1, scale .8 -> 1, popIn on the move
+// curve) and leaves (opacity -> 0, scale -> .8 on the leave curve while its
+// space closes). The 200 ms leave is MOTION.tabOut. Reduce Motion: fades only.
+function pickedCoverMotion(reduced, animateIn) {
+  const t = (ms, ease) => ({ duration: ms / 1000, ease })
+  if (reduced) {
+    const fade = t(MOTION.reducedFade, EASE.fade)
+    return {
+      initial: animateIn ? { opacity: 0 } : false,
+      animate: { opacity: 1, transition: fade },
+      exit: { opacity: 0, transition: fade },
+    }
+  }
+  return {
+    initial: animateIn ? { opacity: 0, transform: 'scale(0.8)' } : false,
+    animate: { opacity: 1, transform: 'scale(1)', transition: t(MOTION.popIn, EASE.move) },
+    exit: {
+      opacity: 0,
+      transform: 'scale(0.8)',
+      width: 0,
+      marginRight: 0,
+      transition: t(MOTION.tabOut, EASE.leave),
+    },
+  }
+}
 
 /**
  * CreateListModal — two-step "New List" flow on the shared CenteredModal shell.
@@ -46,6 +75,13 @@ function CreateListModal({ isOpen, onClose, onCreate }) {
   const searchInputRef  = useRef(null)
   const debounceRef     = useRef(null)
   const searchCallIdRef = useRef(0)
+  const stripRef        = useRef(null)
+  // Ids added this session: only these animate in, so reopening step 2 or
+  // stepping back and forward never replays the arrival for picks already there.
+  const enterIdsRef     = useRef(new Set())
+  const prevCountRef    = useRef(0)
+  const [stripClosing, setStripClosing] = useState(false)
+  const { reduced } = useMotionPreference()
 
   /* ─── Derived state ──────────────────────────────────────────────────────── */
   const trimmedName  = listName.trim()
@@ -65,6 +101,9 @@ function CreateListModal({ isOpen, onClose, onCreate }) {
     setDescription('')
     setIsPublic(true)
     setSelectedGames([])
+    enterIdsRef.current.clear()
+    prevCountRef.current = 0
+    setStripClosing(false)
     setSearchTerm('')
     setSearchResults([])
     setSearchError(null)
@@ -129,14 +168,38 @@ function CreateListModal({ isOpen, onClose, onCreate }) {
   }, [searchTerm])
 
   /* ─── Toggle selection ───────────────────────────────────────────────────── */
+  // Remove only: the × badge on a picked cover can never add a game back,
+  // even if it is tapped while its cover is still shrinking out.
+  const removeGame = (game) => {
+    enterIdsRef.current.delete(game.id)
+    if (selectedGames.length <= 1) setStripClosing(true)
+    setSelectedGames((prev) => prev.filter((g) => g.id !== game.id))
+  }
+
+  // + adds, the filled check removes. Optimistic: the picked row and both
+  // counts change in the same render as the tap.
   const toggleGame = (game) => {
     const alreadySelected = !!selectedGames.find((g) => g.id === game.id)
     if (alreadySelected) {
-      setSelectedGames((prev) => prev.filter((g) => g.id !== game.id))
+      removeGame(game)
     } else {
+      enterIdsRef.current.add(game.id)
       setSelectedGames((prev) => [...prev, game])
     }
   }
+
+  // A newly added cover is always last: scroll the row to bring it into view.
+  useEffect(() => {
+    if (selectedGames.length > prevCountRef.current) {
+      requestAnimationFrame(() => {
+        stripRef.current?.scrollTo({
+          left: stripRef.current.scrollWidth,
+          behavior: reduced ? 'auto' : 'smooth',
+        })
+      })
+    }
+    prevCountRef.current = selectedGames.length
+  }, [selectedGames.length, reduced])
 
   /* ─── Step navigation ────────────────────────────────────────────────────── */
   const handleNext = () => {
@@ -301,36 +364,44 @@ function CreateListModal({ isOpen, onClose, onCreate }) {
           {/* ── Scrollable body ─────────────────────────────────────────────── */}
           <div className="clm-body cm-scroll">
             {/* Picked games — pinned horizontal strip, tap-to-remove */}
-            {selectedGames.length > 0 && (
+            {(selectedGames.length > 0 || stripClosing) && (
               <div className="clm-selected-section">
                 <p className="clm-selected-label">
                   In this list&thinsp;·&thinsp;{selectedGames.length}
                 </p>
-                <div className="clm-selected-strip">
-                  {selectedGames.map((game) => (
-                    <div key={game.id} className="clm-selected-thumb">
-                      {game.image ? (
-                        <img
-                          src={game.image}
-                          alt={game.title}
-                          className="clm-selected-img"
-                          draggable={false}
-                        />
-                      ) : (
-                        <div className="clm-selected-img clm-selected-img--placeholder">
-                          {game.title?.charAt(0) || '?'}
-                        </div>
-                      )}
-                      <button
-                        type="button"
-                        className="clm-selected-remove"
-                        onClick={() => toggleGame(game)}
-                        aria-label={`Remove ${game.title}`}
+                <div className="clm-selected-strip" ref={stripRef}>
+                  <AnimatePresence initial={false} onExitComplete={() => setStripClosing(false)}>
+                    {selectedGames.map((game) => (
+                      <motion.div
+                        key={game.id}
+                        className="clm-selected-thumb"
+                        {...pickedCoverMotion(reduced, enterIdsRef.current.has(game.id))}
                       >
-                        <X size={12} aria-hidden="true" strokeWidth={2.5} />
-                      </button>
-                    </div>
-                  ))}
+                        {game.image ? (
+                          <img
+                            src={game.image}
+                            alt={game.title}
+                            className="clm-selected-img"
+                            draggable={false}
+                          />
+                        ) : (
+                          <div className="clm-selected-img clm-selected-img--placeholder">
+                            {game.title?.charAt(0) || '?'}
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          className="clm-selected-remove"
+                          onClick={() => removeGame(game)}
+                          aria-label={`Remove ${game.title}`}
+                        >
+                          <span className="clm-selected-remove__badge" aria-hidden="true">
+                            <X size={12} strokeWidth={2.6} />
+                          </span>
+                        </button>
+                      </motion.div>
+                    ))}
+                  </AnimatePresence>
                 </div>
               </div>
             )}
@@ -388,7 +459,8 @@ function CreateListModal({ isOpen, onClose, onCreate }) {
                           className={`clm-row-toggle${isSelected ? ' clm-row-toggle--selected' : ''}`}
                           aria-hidden="true"
                         >
-                          {isSelected ? <Check size={14} strokeWidth={2.5} /> : <Plus size={14} strokeWidth={2.5} />}
+                          <Plus size={14} strokeWidth={2.5} className="clm-row-toggle__icon clm-row-toggle__icon--plus" />
+                          <Check size={14} strokeWidth={2.5} className="clm-row-toggle__icon clm-row-toggle__icon--check" />
                         </span>
                       </button>
                     )
