@@ -72,6 +72,7 @@ const LINK_SEGMENT = Object.freeze({
   list: 'l',
   question: 'q',
   profile: 'u',
+  game: 'g',
 })
 
 const MAX_LINK_TITLE = 100
@@ -83,8 +84,8 @@ const MAX_LINK_TITLE = 100
  * `title` is optional and ends up in the URL as ?t=… so the landing page can
  * name what was shared without fetching anything.
  *
- * @param {'review'|'list'|'question'|'profile'} kind
- * @param {string} id   review / list / question id, or the profile username
+ * @param {'review'|'list'|'question'|'profile'|'game'} kind
+ * @param {string} id   review / list / question / game id, or the profile username
  * @param {{ title?: string }} [opts]
  * @returns {string}
  */

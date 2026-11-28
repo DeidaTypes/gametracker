@@ -66,6 +66,7 @@ function handleBackground() {
  *   l/<listId>     → /list/<listId>
  *   q/<questionId> → /qa/q/<questionId>
  *   u/<username>   → /user/<username>
+ *   g/<gameId>     → /game/<gameId>
  *
  * Anything else (including the older checkpoint://qa/q/<id> shape) is passed
  * through unchanged.
@@ -75,10 +76,11 @@ const SHORT_LINK_ROUTES = Object.freeze({
   l: '/list',
   q: '/qa/q',
   u: '/user',
+  g: '/game',
 })
 
 export function expandShortLinkPath(path) {
-  const match = /^\/([rlqu])\/([^/?#]+)(.*)$/.exec(path || '')
+  const match = /^\/([rlqug])\/([^/?#]+)(.*)$/.exec(path || '')
   if (!match) return path
   const [, key, id, rest] = match
   return `${SHORT_LINK_ROUTES[key]}/${id}${rest}`

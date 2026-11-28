@@ -69,7 +69,7 @@ import {
   updateList,
 } from '../services/listService'
 import CollaboratorSheet from '../components/CollaboratorSheet'
-import DmShareSheet from '../components/DmShareSheet'
+import ShareMenu from '../components/ShareMenu'
 import {
   getListSaveState,
   saveList,
@@ -1193,9 +1193,14 @@ function ListDetail() {
           }}
         />
 
-        <DmShareSheet
+        <ShareMenu
           isOpen={dmShareOpen}
           onClose={() => setDmShareOpen(false)}
+          kind="list"
+          id={listId}
+          title={listInfo?.name}
+          text={`${listInfo?.name || 'List'}, a list on Checkpoint`}
+          canLink={!!listInfo?.isPublic}
           attachment={{
             type: 'list',
             id: listId,
@@ -1503,9 +1508,14 @@ function ListDetail() {
         }}
       />
 
-      <DmShareSheet
+      <ShareMenu
         isOpen={dmShareOpen}
         onClose={() => setDmShareOpen(false)}
+        kind="list"
+        id={listId}
+        title={listInfo?.name}
+        text={`${listInfo?.name || 'List'}, a list on Checkpoint`}
+        canLink={!!listInfo?.isPublic}
         attachment={{
           type: 'list',
           id: listId,

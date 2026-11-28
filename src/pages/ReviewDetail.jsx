@@ -33,7 +33,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { useLikeState } from '../hooks/useLikeState'
 import { useLikedBy } from '../components/LikedBy'
 import { bumpCommentsCount, bumpSharesCount } from '../hooks/useUserStats'
-import DmShareSheet from '../components/DmShareSheet'
+import ShareMenu from '../components/ShareMenu'
 import { APP_RESUMED_EVENT, isLongAbsence } from '../hooks/useAppResume'
 import { subscribeWithRecovery } from '../services/realtimeRecovery'
 import { whenKeyboardSettled } from '../services/keyboardInset'
@@ -998,13 +998,19 @@ function ReviewDetail() {
     setReportTarget(comment)
   }, [])
 
-  // Same share path ReviewCard's action-row share icon used (DmShareSheet
-  // → native/web/clipboard cascade). Share-quote is removed, not repaired.
+  // Share opens the one Share menu (Share…, Copy link, Send in Checkpoint).
+  // Share-quote is removed, not repaired.
   const handleShare = useCallback(() => {
     if (!reviewCardShape) return
     setDmShareOpen(true)
     bumpSharesCount(1)
   }, [reviewCardShape])
+
+  const shareGameName = reviewCardShape?.game?.name || ''
+  const shareAuthor = reviewCardShape?.author?.username || ''
+  const shareText = shareGameName
+    ? `${shareGameName}, reviewed by ${shareAuthor} on Checkpoint`
+    : `Review by ${shareAuthor} on Checkpoint`
 
   const dmShareAttachment = reviewCardShape
     ? {
@@ -1245,9 +1251,14 @@ function ReviewDetail() {
         contentId={reviewId}
       />
 
-      <DmShareSheet
+      <ShareMenu
         isOpen={dmShareOpen}
         onClose={() => setDmShareOpen(false)}
+        kind="review"
+        id={reviewCardShape?.id}
+        title={shareGameName || undefined}
+        text={shareText}
+        canLink
         attachment={dmShareAttachment}
       />
 

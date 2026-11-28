@@ -36,7 +36,7 @@ import { getManualSessionsForGame } from '../services/sessionService'
 import ActionSheet from '../components/ActionSheet'
 import JournalEntryModal from '../components/JournalEntryModal'
 import { openReviewComposer as openReviewBox } from '../components/composer/ComposerHost'
-import DmShareSheet from '../components/DmShareSheet'
+import ShareMenu from '../components/ShareMenu'
 import Avatar from '../components/Avatar'
 import { showToast } from '../components/Toast'
 import { APP_RESUMED_EVENT, isLongAbsence } from '../hooks/useAppResume'
@@ -1338,9 +1338,14 @@ function GameDetail() {
         ratingDist={ratingDist}
       />
 
-      <DmShareSheet
+      <ShareMenu
         isOpen={dmShareOpen}
         onClose={() => setDmShareOpen(false)}
+        kind="game"
+        id={gameId}
+        title={game.title}
+        text={`${game.title} on Checkpoint`}
+        canLink
         attachment={{
           type: 'game',
           id: gameId,

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import ActionSheet from '../ActionSheet'
 import CollaboratorSheet from '../CollaboratorSheet'
 import DeleteConfirmModal from '../DeleteConfirmModal'
-import DmShareSheet from '../DmShareSheet'
+import ShareMenu from '../ShareMenu'
 import { showToast } from '../Toast'
 import {
   deleteList,
@@ -142,9 +142,14 @@ export default function ListCardActionHost({
         items={items}
       />
 
-      <DmShareSheet
+      <ShareMenu
         isOpen={dmShareOpen}
         onClose={() => setDmShareOpen(false)}
+        kind="list"
+        id={list?.id}
+        title={list?.name}
+        text={`${list?.name || 'List'}, a list on Checkpoint`}
+        canLink={!!list?.isPublic}
         attachment={list ? listShareAttachment(list) : null}
       />
 
