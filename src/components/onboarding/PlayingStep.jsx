@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { motion } from 'motion/react'
 import { Check } from 'lucide-react'
 import { getMostPlayedThisWeek, getTrendingThisWeek } from '../../services/communityService'
@@ -48,7 +48,6 @@ export default function PlayingStep({ game, onChange }) {
   const { reduced } = useMotionPreference()
   const keyboardOpen = useKeyboardOpen()
   const { query, onQueryChange, results, loading, error, inputRef } = useOnboardingGameSearch()
-  const fromPointer = useRef(false)
   const [popular, setPopular] = useState([])
   const trimmed = query.trim()
 
@@ -88,20 +87,6 @@ export default function PlayingStep({ game, onChange }) {
     } else if (query) {
       onQueryChange('')
     }
-  }
-
-  const onResultPointerDown = (event, result) => {
-    event.preventDefault()
-    fromPointer.current = true
-    window.setTimeout(() => {
-      fromPointer.current = false
-    }, 500)
-    choose(result, { focus: true })
-  }
-
-  const onResultClick = (result) => {
-    if (fromPointer.current) return
-    choose(result, { focus: true })
   }
 
   const fade = {
@@ -149,8 +134,21 @@ export default function PlayingStep({ game, onChange }) {
               role="option"
               aria-selected={!!picked}
               onMouseDown={(event) => event.preventDefault()}
-              onPointerDown={(event) => onResultPointerDown(event, result)}
-              onClick={() => onResultClick(result)}
+              onPointerDown={(event) => {
+                event.currentTarget.dataset.obStartX = String(event.clientX)
+                event.currentTarget.dataset.obStartY = String(event.clientY)
+              }}
+              onClick={(event) => {
+                const sx = Number(event.currentTarget.dataset.obStartX)
+                const sy = Number(event.currentTarget.dataset.obStartY)
+                if (
+                  Number.isFinite(sx) &&
+                  Math.hypot(event.clientX - sx, event.clientY - sy) > 8
+                ) {
+                  return
+                }
+                choose(result, { focus: true })
+              }}
             >
               <ObCover game={result} className="sfield__cover" px={92} />
               <span className="sfield__meta">

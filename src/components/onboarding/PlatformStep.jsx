@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import React from 'react'
+import { Check } from 'lucide-react'
 import PlatformIcon from './PlatformIcon'
 import './PlatformStep.css'
 
@@ -22,9 +23,7 @@ const DECADES = [
 ]
 
 /**
- * Step 2, "Where do you play?". Six platform tiles, then one "since when" rail:
- * tap the decade you started and the accent bar stretches from it to 2020s,
- * because nobody stopped playing in the 2000s. Tap that decade again to clear.
+ * Step 2, "Where do you play?". Six platform tiles, then pick the decade you started.
  * Saving happens in the frame's Continue (Onboarding.jsx).
  */
 export default function PlatformStep({
@@ -33,63 +32,7 @@ export default function PlatformStep({
   gamingSince,
   onPickGamingSince,
 }) {
-  const railBarRef = useRef(null)
-  const decadeRefs = useRef([])
-  // Whether the bar is currently showing, so a first pick can grow it out of
-  // the tapped decade instead of fading in already stretched.
-  const barShownRef = useRef(false)
-
-  const startIndex = DECADES.findIndex((d) => d.year === gamingSince)
-
-  // Put the bar over [start decade .. 2020s]. offsetLeft/offsetWidth are
-  // relative to the rail and ignore the step's slide transform.
-  const placeBar = useCallback(() => {
-    const bar = railBarRef.current
-    const first = decadeRefs.current[startIndex]
-    const last = decadeRefs.current[DECADES.length - 1]
-    if (!bar || !first || !last) return
-    bar.style.left = `${first.offsetLeft}px`
-    bar.style.width = `${last.offsetLeft + last.offsetWidth - first.offsetLeft}px`
-  }, [startIndex])
-
-  useLayoutEffect(() => {
-    const bar = railBarRef.current
-    const first = decadeRefs.current[startIndex]
-    if (!bar) return
-    if (startIndex < 0 || !first) {
-      barShownRef.current = false
-      bar.classList.remove('ob-rail__bar--on')
-      return
-    }
-    if (!barShownRef.current) {
-      // First pick: start the bar exactly on the tapped decade, no transition,
-      // then let placeBar() stretch it to 2020s with the transition back on.
-      bar.style.transition = 'none'
-      bar.style.left = `${first.offsetLeft}px`
-      bar.style.width = `${first.offsetWidth}px`
-      bar.classList.add('ob-rail__bar--on')
-      void bar.offsetWidth
-      bar.style.transition = ''
-      barShownRef.current = true
-    }
-    placeBar()
-  }, [startIndex, placeBar])
-
-  // The rail can change width after first paint (rotation, font load).
-  useEffect(() => {
-    const rail = railBarRef.current?.parentElement
-    if (!rail || typeof ResizeObserver === 'undefined') return undefined
-    const observer = new ResizeObserver(() => {
-      if (barShownRef.current) placeBar()
-    })
-    observer.observe(rail)
-    return () => observer.disconnect()
-  }, [placeBar])
-
-  const note =
-    startIndex >= 0
-      ? `Gaming since the ${DECADES[startIndex].label}`
-      : 'Tap the decade you started'
+  const pickedDecade = DECADES.find((d) => d.year === gamingSince)
 
   return (
     <>
@@ -107,35 +50,40 @@ export default function PlatformStep({
               aria-pressed={picked}
               onClick={() => onTogglePlatform(platform.id)}
             >
-              <span className="ob-pt__icon">
+              <span className="ob-pt__icon" aria-hidden="true">
                 <PlatformIcon id={platform.id} />
               </span>
-              <span>{platform.label}</span>
+              <span className="ob-pt__label">{platform.label}</span>
+              <span className="ob-pt__tk" aria-hidden="true">
+                {picked ? <Check size={12} strokeWidth={2.6} /> : null}
+              </span>
             </button>
           )
         })}
       </div>
 
-      <h2 className="ob-sec text-label">Since when</h2>
-      <div className="ob-rail" role="group" aria-label="Since when">
-        {DECADES.map((decade, i) => (
-          <button
-            key={decade.year}
-            ref={(el) => {
-              decadeRefs.current[i] = el
-            }}
-            type="button"
-            className={`ob-era${startIndex >= 0 && i >= startIndex ? ' ob-era--on' : ''}`}
-            aria-pressed={i === startIndex}
-            onClick={() => onPickGamingSince(decade.year)}
-          >
-            {decade.label}
-          </button>
-        ))}
-        <span ref={railBarRef} className="ob-rail__bar" aria-hidden="true" />
+      <h2 className="ob-plat__heading">When did you start gaming?</h2>
+      <p className="ob-plat__hint text-body">Tap the decade.</p>
+
+      <div className="ob-era" role="group" aria-label="When did you start gaming?">
+        {DECADES.map((decade) => {
+          const picked = gamingSince === decade.year
+          return (
+            <button
+              key={decade.year}
+              type="button"
+              className={`ob-era__btn${picked ? ' ob-era__btn--on' : ''}`}
+              aria-pressed={picked}
+              onClick={() => onPickGamingSince(decade.year)}
+            >
+              {decade.label}
+            </button>
+          )
+        })}
       </div>
-      <p className="ob-note text-caption" aria-live="polite">
-        {note}
+
+      <p className="ob-plat__eral text-caption" aria-live="polite">
+        {pickedDecade ? `Gaming since the ${pickedDecade.label}` : '\u00a0'}
       </p>
     </>
   )

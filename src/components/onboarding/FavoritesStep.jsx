@@ -114,7 +114,6 @@ export default function FavoritesStep({ games, onChange }) {
   const { reduced } = useMotionPreference()
   const keyboardOpen = useKeyboardOpen()
   const { query, onQueryChange, results, loading, error, inputRef } = useOnboardingGameSearch()
-  const fromPointer = useRef(false)
   const gamesRef = useRef(games)
   gamesRef.current = games
   const trimmed = query.trim()
@@ -143,21 +142,6 @@ export default function FavoritesStep({ games, onChange }) {
     const el = inputRef.current
     el?.focus({ preventScroll: true })
     queueMicrotask(() => el?.focus({ preventScroll: true }))
-  }
-
-  const onResultPointerDown = (event, game) => {
-    if (event.currentTarget.disabled) return
-    event.preventDefault()
-    fromPointer.current = true
-    window.setTimeout(() => {
-      fromPointer.current = false
-    }, 500)
-    pick(game)
-  }
-
-  const onResultClick = (game) => {
-    if (fromPointer.current) return
-    pick(game)
   }
 
   const remove = (id) => {
@@ -225,8 +209,21 @@ export default function FavoritesStep({ games, onChange }) {
               aria-selected={taken}
               disabled={disabled}
               onMouseDown={(event) => event.preventDefault()}
-              onPointerDown={(event) => onResultPointerDown(event, game)}
-              onClick={() => onResultClick(game)}
+              onPointerDown={(event) => {
+                event.currentTarget.dataset.obStartX = String(event.clientX)
+                event.currentTarget.dataset.obStartY = String(event.clientY)
+              }}
+              onClick={(event) => {
+                const sx = Number(event.currentTarget.dataset.obStartX)
+                const sy = Number(event.currentTarget.dataset.obStartY)
+                if (
+                  Number.isFinite(sx) &&
+                  Math.hypot(event.clientX - sx, event.clientY - sy) > 8
+                ) {
+                  return
+                }
+                pick(game)
+              }}
             >
               <ObCover game={game} className="sfield__cover" px={92} />
               <span className="sfield__meta">

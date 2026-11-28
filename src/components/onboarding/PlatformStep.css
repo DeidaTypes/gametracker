@@ -1,13 +1,11 @@
 /* =====================================================
    Onboarding step 2 — "Where do you play?"
-   Mockup: docs/design/checkpoint_onboarding.html (.plat .pt .pi .rail .era .railbar)
-   The shared title / sub / note / section-label classes live in
-   src/pages/Onboarding.css.
+   Sign-off: docs/design/checkpoint_launch_fixes.html (view 6)
    ===================================================== */
 
 .ob-plat {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-12);
   margin-top: var(--space-20);
 }
@@ -17,142 +15,164 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-8);
-  padding: var(--space-16) var(--space-8) var(--space-12);
+  justify-content: center;
+  gap: var(--space-12);
+  aspect-ratio: 1 / 1.02;
+  padding: var(--space-16) var(--space-8);
   border-radius: var(--radius-lg);
-  border: 1px solid var(--border-subtle);
+  border: 1.5px solid var(--border-subtle);
   background: var(--bg-surface);
-  font-family: var(--font-body);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-semibold);
-  color: var(--text-secondary);
   cursor: pointer;
   transition:
-    transform 160ms var(--ease-move),
     border-color var(--motion-arrive) var(--ease-fade),
-    box-shadow var(--motion-arrive) var(--ease-fade);
-}
-
-.ob-pt:active {
-  transform: scale(0.96);
+    background-color var(--motion-arrive) var(--ease-fade),
+    color var(--motion-arrive) var(--ease-fade);
 }
 
 .ob-pt__icon {
-  width: 40px;
-  height: 40px;
-  border-radius: var(--radius-md);
   display: grid;
   place-items: center;
-  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+  color: var(--text-secondary);
+  transition: color var(--motion-arrive) var(--ease-fade);
+}
+
+.ob-pt__label {
+  font-family: var(--font-body);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-secondary);
+  transition: color var(--motion-arrive) var(--ease-fade);
+}
+
+.ob-pt--on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-surface));
+}
+
+.ob-pt--on .ob-pt__label {
   color: var(--text-primary);
+}
+
+.ob-pt--on .ob-pt__icon {
+  color: var(--theme-primary-ink);
+}
+
+.ob-pt__tk {
+  position: absolute;
+  top: var(--space-8);
+  right: var(--space-8);
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: var(--color-on-accent);
+  display: grid;
+  place-items: center;
+  transform: scale(1);
+  transition: transform 200ms var(--ease-move);
+}
+
+.ob-pt:not(.ob-pt--on) .ob-pt__tk {
+  transform: scale(0);
+}
+
+/* ── Gaming since ─────────────────────────────────────── */
+
+.ob-plat__heading {
+  margin-top: var(--space-32);
+  font-family: var(--font-body);
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+
+.ob-plat__hint {
+  margin-top: var(--space-4);
+  color: var(--text-secondary);
+}
+
+.ob-era {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin-top: var(--space-16);
+  padding: var(--space-4);
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+.ob-era__btn {
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-full);
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-secondary);
+  cursor: pointer;
+  text-align: center;
   transition:
     background-color var(--motion-arrive) var(--ease-fade),
     color var(--motion-arrive) var(--ease-fade);
 }
 
-/* Picked: accent border + inset ring, accent icon well, a dot top right. */
-.ob-pt--on {
-  border-color: var(--accent);
-  color: var(--text-primary);
-  box-shadow: inset 0 0 0 1px var(--accent);
-}
-
-.ob-pt--on .ob-pt__icon {
+.ob-era__btn--on {
   background: var(--accent);
   color: var(--color-on-accent);
 }
 
-.ob-pt--on::after {
-  content: '';
-  position: absolute;
-  top: var(--space-8);
-  right: var(--space-8);
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-
-/* ── "Since when" rail ───────────────────────────────── */
-
-.ob-rail {
-  position: relative;
-  display: flex;
-  gap: var(--space-4);
-  padding: var(--space-4);
-  border-radius: var(--radius-full);
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-}
-
-.ob-era {
-  position: relative;
-  z-index: 1;
-  flex: 1;
-  height: 36px;
-  /* Opt out of the global 44px mobile tap minimum (src/index.css): the rail
-     is 36 tall by design and each decade is a wide target. */
-  min-height: 0;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-full);
-  background: none;
-  font-family: var(--font-body);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-semibold);
+.ob-plat__eral {
+  margin-top: var(--space-12);
+  min-height: 20px;
+  text-align: center;
   color: var(--text-secondary);
-  cursor: pointer;
-  transition: color var(--motion-arrive) var(--ease-fade);
 }
 
-.ob-era--on {
-  color: var(--color-on-accent);
-}
-
-/* Moved by PlatformStep.jsx, which sets left/width in px from the decade
-   buttons. Hidden until a decade is chosen. */
-.ob-rail__bar {
-  position: absolute;
-  top: var(--space-4);
-  bottom: var(--space-4);
-  left: 0;
-  width: 0;
-  border-radius: var(--radius-full);
-  background: var(--accent);
-  opacity: 0;
-  pointer-events: none;
-  transition:
-    left var(--motion-slide) var(--ease-move),
-    width var(--motion-slide) var(--ease-move),
-    opacity var(--motion-arrive) var(--ease-fade);
-}
-
-.ob-rail__bar--on {
-  opacity: 1;
-}
-
-/* Reduce Motion (OS or the in-app toggle): everything lands instantly. */
 @media (prefers-reduced-motion: reduce) {
   .ob-pt,
   .ob-pt__icon,
-  .ob-era,
-  .ob-rail__bar {
-    transition: none;
+  .ob-pt__label,
+  .ob-pt__tk,
+  .ob-era__btn {
+    transition-duration: var(--motion-reduced-fade);
   }
 
-  .ob-pt:active {
+  .ob-pt__tk {
     transform: none;
+    transition: opacity var(--motion-reduced-fade) var(--ease-fade);
+  }
+
+  .ob-pt:not(.ob-pt--on) .ob-pt__tk {
+    opacity: 0;
+  }
+
+  .ob-pt--on .ob-pt__tk {
+    opacity: 1;
   }
 }
 
 body[data-reduce-motion='true'] .ob-pt,
 body[data-reduce-motion='true'] .ob-pt__icon,
-body[data-reduce-motion='true'] .ob-era,
-body[data-reduce-motion='true'] .ob-rail__bar {
-  transition: none;
+body[data-reduce-motion='true'] .ob-pt__label,
+body[data-reduce-motion='true'] .ob-pt__tk,
+body[data-reduce-motion='true'] .ob-era__btn {
+  transition-duration: var(--motion-reduced-fade);
 }
 
-body[data-reduce-motion='true'] .ob-pt:active {
+body[data-reduce-motion='true'] .ob-pt__tk {
   transform: none;
+  transition: opacity var(--motion-reduced-fade) var(--ease-fade);
+}
+
+body[data-reduce-motion='true'] .ob-pt:not(.ob-pt--on) .ob-pt__tk {
+  opacity: 0;
+}
+
+body[data-reduce-motion='true'] .ob-pt--on .ob-pt__tk {
+  opacity: 1;
 }
