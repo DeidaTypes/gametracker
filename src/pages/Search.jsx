@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react'
+import { useNavigate, useSearchParams, useLocation } from 'react-router-dom'
 import { HiX } from 'react-icons/hi'
 import {
   SearchX,
@@ -34,6 +34,7 @@ import {
 } from '../utils/recentSearches'
 import { shouldShowCount } from '../utils/formatSocialCount'
 import { getGameNavStub } from '../utils/gameNavStub'
+import { clearSearchSession, readSearchSession, writeSearchSession } from '../utils/searchSession'
 import { getContinuePlayingGames } from '../services/libraryService'
 import { getSizedImageUrl } from '../services/imageUtils'
 import { searchReviewsByText } from '../services/reviewService'
@@ -1213,6 +1214,7 @@ function QuestionsTabResults({ rows, query, isLoading, error, onRetry }) {
 
 function Search() {
   const navigate = useNavigate()
+  const location = useLocation()
   const [searchParams] = useSearchParams()
   const { user } = useAuth()
   const currentUserId = user?.id || null
@@ -1220,10 +1222,17 @@ function Search() {
   const scrollRef = useRef(null)
   const blurTimerRef = useRef(null)
   const submitTimerRef = useRef(null)
-  const [activeTab, setActiveTab] = useState('all')
+  // One read per mount. A saved history entry wins over ?q=; a new entry is null.
+  const restoredRef = useRef(undefined)
+  if (restoredRef.current === undefined) {
+    restoredRef.current = readSearchSession(location.key)
+  }
+  const restored = restoredRef.current
+  const pendingScrollRef = useRef(restored?.scrollTop || 0)
+  const [activeTab, setActiveTab] = useState(restored?.activeTab || 'all')
   // Entry points that already know what the user is looking for (the desktop
   // TopNav field, a shared /search?q= link) hand the term over in the URL.
-  const [query, setQuery] = useState(() => searchParams.get('q') || '')
+  const [query, setQuery] = useState(restored ? restored.query : (searchParams.get('q') || ''))
   const [isFocused, setIsFocused] = useState(false)
   const [hasScrolled, setHasScrolled] = useState(false)
   const [focusedIndex, setFocusedIndex] = useState(-1)
@@ -1468,6 +1477,91 @@ function Search() {
     return () => el.removeEventListener('scroll', onScroll)
   }, [])
 
+  // Remember this history entry's text and tab. The scroll offset lives on
+  // .main-content — the app's only scroller — not on .search-page.
+  useEffect(() => {
+    writeSearchSession(location.key, { query, activeTab })
+  }, [location.key, query, activeTab])
+
+  useEffect(() => {
+    const el = scrollRef.current?.closest('.main-content')
+    if (!el) return undefined
+    let timer = 0
+    const save = () => writeSearchSession(location.key, { scrollTop: el.scrollTop })
+    const onScroll = () => {
+      clearTimeout(timer)
+      timer = setTimeout(save, 150)
+    }
+    el.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      el.removeEventListener('scroll', onScroll)
+      clearTimeout(timer)
+    }
+  }, [location.key])
+
+  // Layout cleanup still sees the offset. A passive cleanup would run after
+  // App resets .main-content to 0 on the way out and would store that 0.
+  useLayoutEffect(() => {
+    const el = scrollRef.current?.closest('.main-content')
+    return () => {
+      if (el) writeSearchSession(location.key, { scrollTop: el.scrollTop })
+    }
+  }, [location.key])
+
+  // Put the saved offset back once the restored results are tall enough
+  // to hold it. App's own restore runs before those rows exist.
+  useLayoutEffect(() => {
+    const top = pendingScrollRef.current
+    if (!top) return undefined
+    const el = scrollRef.current?.closest('.main-content')
+    if (!el) return undefined
+    let frame = 0
+    let cancelled = false
+    const deadline = performance.now() + 1500
+    // A touch or wheel means the user has taken the page. The scrollTop
+    // already on .main-content is the page we just left, not a gesture.
+    const stop = () => {
+      cancelled = true
+      pendingScrollRef.current = 0
+    }
+    const tryRestore = () => {
+      if (cancelled || !pendingScrollRef.current) return
+      const canHold = el.scrollHeight - el.clientHeight >= top - 1
+      if (canHold) {
+        el.scrollTop = top
+        pendingScrollRef.current = 0
+        return
+      }
+      if (performance.now() > deadline) {
+        pendingScrollRef.current = 0
+        return
+      }
+      frame = requestAnimationFrame(tryRestore)
+    }
+    el.addEventListener('wheel', stop, { passive: true, once: true })
+    el.addEventListener('touchstart', stop, { passive: true, once: true })
+    tryRestore()
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(frame)
+      el.removeEventListener('wheel', stop)
+      el.removeEventListener('touchstart', stop)
+    }
+  }, [
+    query,
+    activeTab,
+    gameResults,
+    gamesLoading,
+    usersRows,
+    usersLoading,
+    reviewsRows,
+    reviewsLoading,
+    listsRows,
+    listsLoading,
+    questionsRows,
+    questionsLoading,
+  ])
+
   useEffect(() => {
     setFocusedIndex(-1)
   }, [query, activeTab])
@@ -1526,10 +1620,14 @@ function Search() {
   }, [])
 
   const handleClear = useCallback(() => {
+    pendingScrollRef.current = 0
+    clearSearchSession(location.key)
     resetResultsState()
     setActiveTab('all')
+    const el = scrollRef.current?.closest('.main-content')
+    if (el) el.scrollTop = 0
     inputRef.current?.focus()
-  }, [resetResultsState])
+  }, [resetResultsState, location.key])
 
   const handleCancel = useCallback(() => {
     resetResultsState()

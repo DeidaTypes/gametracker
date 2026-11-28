@@ -8,6 +8,7 @@
 // have a 24-hour TTL, and the store is capped at 50 entries (oldest evicted).
 
 import { searchGames as igdbSearchGames } from './igdb'
+import { cleanTerm, exactVariantTitle, startsToken, tokensMatchTitle } from './searchNormalize'
 
 // ─── Cache configuration ──────────────────────────────────────────────────────
 
@@ -22,7 +23,11 @@ import { searchGames as igdbSearchGames } from './igdb'
 // below). Those incomplete lists would otherwise keep being served for up
 // to 24h after the game_type-based fix ships. Abandoning v2 forces every
 // cached query to be re-fetched with the corrected filtering.
-const CACHE_KEY     = 'search_cache_v3'
+//
+// v4: the where-clause now folds apostrophes, plurals and roman numerals,
+// and rankGames scores those the same way. A v3 list for "hero's" or
+// "final fantasy 7" was ranked by the old clause, so it is abandoned.
+const CACHE_KEY     = 'search_cache_v4'
 const CACHE_TTL_MS  = 24 * 60 * 60 * 1000 // 24 hours — adjust here to change TTL
 const CACHE_MAX     = 50                    // max entries before oldest is evicted
 
@@ -55,6 +60,18 @@ function _saveEntries(entries) {
   }
 }
 
+/**
+ * Synchronous cache read. Search restores a query from memory and paints
+ * these rows on the first render, with no loading state, when the entry
+ * is already here. Same key and TTL as searchGames().
+ */
+export function peekSearchCache(searchTerm, limit = 30) {
+  if (!searchTerm || !String(searchTerm).trim()) return null
+  const cached = cacheGet(normaliseCacheKey(searchTerm))
+  if (!cached || !cached.length) return null
+  return cached.slice(0, limit)
+}
+
 /** Return cached games for key, or null if missing / expired. */
 function cacheGet(key) {
   const entries = _loadEntries()
@@ -82,12 +99,7 @@ function cacheSet(key, games) {
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function normalize(str) {
-  return str
-    .toLowerCase()
-    .trim()
-    .replace(/[^\w\s]/g, ' ') // collapse punctuation to space
-    .replace(/\s+/g, ' ')
-    .trim()
+  return cleanTerm(str).toLowerCase()
 }
 
 function escapeRegex(str) {
@@ -112,7 +124,10 @@ const NON_CANONICAL_TERMS = [
  *  +700   exact title match             (case-insensitive, normalised)
  *  +500   title startsWith query
  *  +450   query starts a word in title  ("zeld" → "The Legend of Zelda: …")
+ *         a single token also counts when any variant starts a word
+ *         ("heros" → "Heroes", "7" → "VII")
  *  +350   every query token starts a word in the title  ("zelda wild" → BOTW)
+ *         a token counts when any of its variants starts a word
  *  +350   an alternative name contains the query        ("ff7", "botw", "gta")
  *  +250   query appears anywhere in the title as a substring
  *  +100   matched on something IGDB saw but we can't attribute
@@ -142,6 +157,10 @@ const NON_CANONICAL_TERMS = [
  * 730 ratings) on the query "zeld". Popularity is the honest version of that
  * signal, and it is already in the score.
  *
+ * A title whose tokens all match (including variants) is ordered ahead of
+ * a row that arrived only from the looser retry and did not itself match
+ * every token. Popularity cannot pull that looser row back above it.
+ *
  * Tie-breakers (applied when scores are equal)
  * ────────────────────────────────────────────
  *  1. Earlier release year wins  — originals precede remasters / sequels
@@ -156,32 +175,34 @@ export function rankGames(query, games) {
 
   const q = normalize(query)
   const qWords = q.split(/\s+/).filter(w => w.length > 0)
-  const startsWord = (haystack, word) =>
-    new RegExp(`\\b${escapeRegex(word)}`).test(haystack)
 
   const scored = games.map(game => {
     const title = game.title ?? ''
     const titleNorm = normalize(title)
+    const fullTokenMatch = tokensMatchTitle(query, title)
+    // Equal-length variant titles ("final fantasy 7" / "Final Fantasy VII")
+    // are the same match as a literal exact title.
+    const exact = titleNorm === q || exactVariantTitle(query, title)
 
     let score = 0
 
-    if (titleNorm === q) {
+    if (exact) {
       score += 700
-    } else if (titleNorm.startsWith(q)) {
+    } else if (q && titleNorm.startsWith(q)) {
       score += 500
-    } else if (startsWord(titleNorm, q)) {
+    } else if ((q && startsToken(titleNorm, q)) || (qWords.length === 1 && fullTokenMatch)) {
       score += 450
-    } else if (qWords.length > 1 && qWords.every(w => startsWord(titleNorm, w))) {
+    } else if (qWords.length > 1 && fullTokenMatch) {
       score += 350
     } else if (
       // Word-start, not substring: an abbreviation begins a word ("ff7" in
       // "FFVII"). A plain includes() also matches "ff" inside "Mass Effect 1",
       // which handed Mass Effect the abbreviation bonus on the query "ff" and
       // pushed Final Fantasy VII off the top.
-      (game.altNames ?? []).some(name => startsWord(normalize(name), q))
+      (game.altNames ?? []).some(name => startsToken(normalize(name), q))
     ) {
       score += 350
-    } else if (titleNorm.includes(q)) {
+    } else if (q && titleNorm.includes(q)) {
       score += 250
     } else {
       score += 100
@@ -203,11 +224,17 @@ export function rankGames(query, games) {
     )
     if (hasNonCanonical) score -= 300
 
-    return { score, game }
+    return {
+      score,
+      game,
+      // A full token match stays above a row that only the looser retry found.
+      demote: Boolean(game.looseMatch) && !fullTokenMatch,
+    }
   })
 
   // Stable descending sort — JS Array.sort is stable (ES2019+)
   scored.sort((a, b) => {
+    if (a.demote !== b.demote) return a.demote ? 1 : -1
     const diff = b.score - a.score
     if (diff !== 0) return diff
 
@@ -220,7 +247,10 @@ export function rankGames(query, games) {
     return (a.game.title ?? '').length - (b.game.title ?? '').length
   })
 
-  return scored.map(s => s.game)
+  return scored.map(s => {
+    if (s.game.looseMatch) delete s.game.looseMatch
+    return s.game
+  })
 }
 
 // ─── Public API ───────────────────────────────────────────────────────────────

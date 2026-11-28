@@ -18,6 +18,7 @@ import { normalizeGame, normalizeGames } from './normalizeGame'
 import { fetchWithTimeout } from '../utils/fetchWithTimeout'
 import { buildWhyLine } from './swipeService'
 import { coverUrl, IGDB_COVER_TOKENS, rewriteCoverToken } from './igdbImage'
+import { buildNameMatchClause, cleanTerm, looserTokens } from './searchNormalize'
 
 // IGDB documents a soft cap of ~4 requests/second per Twitch app token with
 // bursts of up to 8 in-flight. We sit well under that with the per-batch
@@ -837,38 +838,24 @@ function applyDlcFilter(games) {
 // "FF7", "BOTW" and "GTA" as alternative names, none of which are substrings
 // of the real title.
 //
-// `search` is deliberately not used as a fallback: it has no typo tolerance
-// either (search "cyberpnk" → 0 rows), so a second request would buy nothing.
-// One IGDB request per search, same as before.
+// A near miss ("hero's", "heros") retries once with shortened tokens.
+// Never a third request. `search` is still not a fallback: it has no typo
+// tolerance either (search "cyberpnk" → 0 rows).
 
 const SEARCH_FIELDS =
   'fields name, cover.image_id, genres.name, rating, rating_count, ' +
   'total_rating_count, summary, involved_companies.company.name, ' +
   'first_release_date, alternative_names.name, game_type;'
 
-function escapeIgdbString(value) {
-  return String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"')
-}
+// searchGames only. No caller reads summary/description off a search row,
+// and the summary text is most of the payload.
+const SEARCH_FIELDS_SLIM =
+  'fields name, cover.image_id, genres.name, rating, rating_count, ' +
+  'total_rating_count, involved_companies.company.name, ' +
+  'first_release_date, alternative_names.name, game_type;'
 
-/**
- * Build the name-matching half of a search `where` clause.
- *
- * Multi-word queries AND their tokens rather than matching the phrase, so
- * "zelda wild" still finds "The Legend of Zelda: Breath of the Wild" — an
- * infix match on the whole phrase would need the words to be adjacent.
- * The alternative-names arm keeps matching the phrase, because that is how
- * abbreviations are stored ("FF7", not "FF" + "7").
- */
-function buildNameMatchClause(term) {
-  const phrase = escapeIgdbString(term)
-  const tokens = term.split(/\s+/).filter(Boolean).map(escapeIgdbString)
-
-  const nameClause =
-    tokens.length > 1
-      ? `(${tokens.map((t) => `name ~ *"${t}"*`).join(' & ')})`
-      : `name ~ *"${phrase}"*`
-
-  return `(${nameClause} | alternative_names.name ~ *"${phrase}"*)`
+function searchFetchLimit(limit) {
+  return Math.min(Math.max(limit * 2, 40), 80)
 }
 
 /**
@@ -900,6 +887,13 @@ function queryTargetsDLC(term) {
 
 // Search games — returns games in popularity order.
 // Relevance ranking is handled entirely by searchService.rankGames().
+function searchGamesQuery(term, fetchLimit) {
+  return `${SEARCH_FIELDS_SLIM}
+where ${buildNameMatchClause(term)} & version_parent = null;
+sort total_rating_count desc;
+limit ${fetchLimit};`
+}
+
 export async function searchGames(searchTerm, limit = 30) {
   if (!searchTerm || !searchTerm.trim()) {
     return []
@@ -909,18 +903,40 @@ export async function searchGames(searchTerm, limit = 30) {
 
   // Over-fetch so rankGames() has enough material to promote the right title;
   // IGDB returns these popularity-ordered, so the tail we cut is the obscure end.
-  const fetchLimit = Math.min(Math.max(limit * 4, 60), 200)
-  const query = `${SEARCH_FIELDS}
-where ${buildNameMatchClause(term)} & version_parent = null;
-sort total_rating_count desc;
-limit ${fetchLimit};`
+  const fetchLimit = searchFetchLimit(limit)
 
   try {
-    const games = await igdbRequest('games', query)
+    let games = await igdbRequest('games', searchGamesQuery(term, fetchLimit))
+    const tokens = cleanTerm(term).toLowerCase().split(/\s+/).filter(Boolean)
+    const loose = looserTokens(tokens)
+    const looseTerm = loose.join(' ')
+    const looseIds = new Set()
+
+    // One retry, and only when the strict clause came back thin.
+    if ((games?.length || 0) < 3 && tokens.some((t) => t.length >= 5) && looseTerm !== tokens.join(' ')) {
+      try {
+        const more = await igdbRequest('games', searchGamesQuery(looseTerm, fetchLimit))
+        const seen = new Set((games || []).map((g) => g.id))
+        games = games || []
+        for (const game of more || []) {
+          if (seen.has(game.id)) continue
+          seen.add(game.id)
+          games.push(game)
+          looseIds.add(game.id)
+        }
+      } catch (retryErr) {
+        console.warn('[igdb] searchGames loose retry failed:', retryErr)
+      }
+    }
 
     const baseGames = queryTargetsDLC(term) ? games : applyDlcFilter(games)
-
-    return formatGamesRaw(coversFirst(baseGames))
+    const formatted = formatGamesRaw(coversFirst(baseGames))
+    if (looseIds.size) {
+      for (const game of formatted) {
+        if (looseIds.has(game.id)) game.looseMatch = true
+      }
+    }
+    return formatted
   } catch (error) {
     console.error('❌ Error in searchGames:', error)
     throw error
@@ -962,7 +978,7 @@ export async function searchGamesWithFilters(term, whereFragments, limit = 30) {
     'version_parent = null',
   ].join(' & ')
 
-  const fetchLimit = Math.min(Math.max(limit * 4, 60), 200)
+  const fetchLimit = searchFetchLimit(limit)
 
   const query = `${SEARCH_FIELDS}
 where ${combinedWhere};

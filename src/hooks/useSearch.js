@@ -1,11 +1,51 @@
 import { useState, useEffect, useRef } from 'react'
-import { searchGames } from '../services/searchService'
+import { peekSearchCache, rankGames, searchGames } from '../services/searchService'
 import { searchGamesWithFilters, fetchShortGameIds } from '../services/igdb'
 import { getCategoryDefinitions } from '../services/browseService'
 import { parseNaturalQuery } from '../utils/parseNaturalQuery'
 import { APP_RESUMED_EVENT, isLongAbsence } from './useAppResume'
 
-const DEBOUNCE_MS = 250
+const EMPTY_RESULTS = { games: [], genres: [], developers: [] }
+
+function debounceMsFor(trimmed) {
+  return trimmed.length >= 3 ? 150 : 250
+}
+
+function categoriseGames(trimmed, games) {
+  const lowerQuery = trimmed.toLowerCase()
+  const matchingGenres = getCategoryDefinitions()
+    .filter((cat) => cat.label.toLowerCase().includes(lowerQuery))
+    .slice(0, 3)
+    .map((cat) => ({ key: cat.key, label: cat.label }))
+
+  const devMap = new Map()
+  for (const game of games) {
+    const devName = game.developer
+    if (devName && devName.trim()) {
+      const key = devName.toLowerCase()
+      if (!devMap.has(key)) {
+        devMap.set(key, { name: devName, count: 0 })
+      }
+      devMap.get(key).count++
+    }
+  }
+  const developers = Array.from(devMap.values())
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 12)
+
+  return {
+    games: games.slice(0, 20),
+    genres: matchingGenres,
+    developers,
+  }
+}
+
+function resultsForQuery(query) {
+  const trimmed = (query || '').trim()
+  if (!trimmed) return EMPTY_RESULTS
+  const cached = peekSearchCache(trimmed, 30)
+  return cached ? categoriseGames(trimmed, cached) : EMPTY_RESULTS
+}
 
 /**
  * Searches the real IGDB catalog via searchService and categorises results.
@@ -31,12 +71,19 @@ const DEBOUNCE_MS = 250
  * }}
  */
 export function useSearch(query) {
-  const [results, setResults] = useState({ games: [], genres: [], developers: [] })
-  const [isLoading, setIsLoading] = useState(false)
+  const [results, setResults] = useState(() => resultsForQuery(query))
+  // Loading only when a search is in flight and there is nothing to paint.
+  // A synchronous cache hit (restore, or a term already searched) starts idle.
+  const [isLoading, setIsLoading] = useState(() => {
+    const trimmed = (query || '').trim()
+    return Boolean(trimmed) && !peekSearchCache(trimmed, 30)
+  })
   const [error, setError] = useState(null)
   const [parsedFilters, setParsedFilters] = useState([])
   const timerRef = useRef(null)
   const abortRef = useRef(0)
+  const resultsRef = useRef(results)
+  resultsRef.current = results
 
   // Re-runs the search below on resume. A search that was in flight when the
   // app was suspended is dead — its IGDB request went out over a socket the OS
@@ -71,17 +118,36 @@ export function useSearch(query) {
       // Invalidate any in-flight request so a late response cannot
       // repopulate results after the user has cleared the field.
       abortRef.current += 1
-      setResults({ games: [], genres: [], developers: [] })
+      setResults(EMPTY_RESULTS)
       setIsLoading(false)
       setError(null)
       setParsedFilters([])
       return
     }
 
-    if (!quiet) setIsLoading(true)
-    setError(null)
+    // A restored query (and any term already searched) is in the
+    // searchService cache synchronously. Paint it and skip the request;
+    // searchGames would have returned this same list without the network.
+    const cached = peekSearchCache(trimmed, 30)
+    if (cached) {
+      abortRef.current += 1
+      setResults(categoriseGames(trimmed, cached))
+      setIsLoading(false)
+      setError(null)
+      setParsedFilters([])
+      return
+    }
 
     const callId = ++abortRef.current
+    const haveRows = resultsRef.current.games.length > 0
+    if (haveRows) {
+      // Keep the list up, re-ordered for the new text, until the response lands.
+      setResults(categoriseGames(trimmed, rankGames(trimmed, resultsRef.current.games)))
+      setIsLoading(false)
+    } else if (!quiet) {
+      setIsLoading(true)
+    }
+    setError(null)
 
     timerRef.current = setTimeout(async () => {
       try {
@@ -138,47 +204,19 @@ export function useSearch(query) {
           if (callId !== abortRef.current) return
         }
 
-        const lowerQuery = trimmed.toLowerCase()
-
-        const matchingGenres = getCategoryDefinitions()
-          .filter((cat) => cat.label.toLowerCase().includes(lowerQuery))
-          .slice(0, 3)
-          .map((cat) => ({ key: cat.key, label: cat.label }))
-
-        const devMap = new Map()
-        for (const game of games) {
-          const devName = game.developer
-          if (devName && devName.trim()) {
-            const key = devName.toLowerCase()
-            if (!devMap.has(key)) {
-              devMap.set(key, { name: devName, count: 0 })
-            }
-            devMap.get(key).count++
-          }
-        }
-        // Sliced to 12 — enough to fill the dedicated Devs tab; the All tab
-        // and the (legacy) Games-tab dev extraction just take the first few.
-        const developers = Array.from(devMap.values())
-          .sort((a, b) => b.count - a.count)
-          .slice(0, 12)
-
-        setResults({
-          games: games.slice(0, 20),
-          genres: matchingGenres,
-          developers,
-        })
+        setResults(categoriseGames(trimmed, games))
         setParsedFilters(filtersApplied ? parsed.labels : [])
       } catch (err) {
         if (callId !== abortRef.current) return
         setError(err.message || 'Search failed')
         if (!quiet) {
-          setResults({ games: [], genres: [], developers: [] })
+          setResults(EMPTY_RESULTS)
           setParsedFilters([])
         }
       } finally {
         if (callId === abortRef.current) setIsLoading(false)
       }
-    }, DEBOUNCE_MS)
+    }, debounceMsFor(trimmed))
 
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current)
