@@ -296,14 +296,8 @@ html[data-app-theme="paper"] .gd-hero::after {
   margin-bottom: 0;
 }
 
-.gd-title-text > .reserved-slot .gd-subtitle,
-.gd-title-text > .reserved-slot .gd-publisher {
+.gd-title-text > .reserved-slot .gd-subtitle {
   margin-bottom: 0;
-}
-
-/* A collapsed glance row should not keep the block's 8px flex gap. */
-.gd-ttb-block > .reserved-slot--empty {
-  margin-top: calc(-1 * var(--space-8));
 }
 
 @media (max-width: 359px) {
@@ -352,60 +346,6 @@ html[data-app-theme="paper"] .gd-hero::after {
   height: 32px;
   margin: 0 0 var(--space-4);
   border-radius: var(--radius-xs);
-}
-
-.gd-publisher {
-  font-family: var(--font-body);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-caption);
-  color: rgba(255, 255, 255, 0.35);
-  margin: 0 0 4px;
-}
-
-/* ── Genre Pills — now tappable buttons ── */
-.gd-genre-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  /* No top margin — this now sits directly under its own "Genres"
-     .gd-section-label, which already carries the 14px label-to-content
-     gap every other section uses. */
-  overflow-x: auto;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-}
-
-.gd-genre-row::-webkit-scrollbar {
-  display: none;
-}
-
-.gd-genre-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 5px 14px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-chip);
-  font-family: var(--font-body);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-caption);
-  letter-spacing: var(--letter-spacing-body);
-  color: var(--color-text-secondary);
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background 0.18s ease, border-color 0.18s ease, transform 0.12s ease;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.gd-genre-pill:hover {
-  background: var(--color-surface-hover);
-  border-color: var(--color-border-hover);
-}
-
-.gd-genre-pill:active {
-  transform: scale(0.94);
 }
 
 /* =====================================================
@@ -516,6 +456,64 @@ html[data-app-theme="paper"] .gd-hero::after {
   display: flex;
   flex-direction: column;
   gap: var(--section-gap);
+}
+
+/* Top Reviews, empty: one card row with a text link to the composer. */
+.gd-reviews-empty {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-16);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+.gd-reviews-empty-tile {
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-2);
+  display: grid;
+  place-items: center;
+  color: var(--text-secondary);
+}
+
+.gd-reviews-empty-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-family: var(--font-body);
+}
+
+.gd-reviews-empty-title {
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-caption);
+  color: var(--text-primary);
+}
+
+.gd-reviews-empty-sub {
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  color: var(--text-secondary);
+}
+
+/* 44px tap area; the negative margin keeps the row at the tile's height. */
+.gd-reviews-empty-cta {
+  margin: calc(-1 * var(--space-12)) 0 calc(-1 * var(--space-12)) auto;
+  min-height: 44px;
+  padding: 0;
+  background: none;
+  border: 0;
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: var(--font-weight-semibold);
+  color: var(--theme-primary-ink);
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .gd-divider {
@@ -629,40 +627,38 @@ html[data-app-theme="paper"] .gd-hero::after {
   opacity: 0.8;
 }
 
-/* ── Details Grid ── */
+/* ── Details — inset card of key / value rows with hairlines ── */
 .gd-details-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
 }
 
 .gd-detail-item {
-  display: flex;
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-16);
   align-items: baseline;
-  gap: 12px;
+}
+
+.gd-detail-item + .gd-detail-item {
+  border-top: 1px solid var(--border-subtle);
 }
 
 .gd-detail-key {
   font-family: var(--font-body);
-  font-size: var(--font-size-label);
-  font-weight: var(--font-weight-semibold);
-  line-height: var(--line-height-label);
-  letter-spacing: var(--letter-spacing-label);
-  text-transform: uppercase;
-  color: var(--text-tertiary);
-  width: 80px;
-  flex-shrink: 0;
+  font-size: 13.5px;
+  line-height: var(--line-height-caption);
+  color: var(--text-secondary);
 }
 
 .gd-detail-val {
   font-family: var(--font-body);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-normal);
+  font-size: 14.5px;
   line-height: var(--line-height-caption);
-  color: var(--text-secondary);
-  word-wrap: break-word;
+  color: var(--text-primary);
   overflow-wrap: break-word;
-  flex: 1;
   min-width: 0;
 }
 
@@ -1029,10 +1025,6 @@ html[data-app-theme="paper"] .gd-hero::after {
   .gd-screenshot-btn:last-child {
     margin-right: 48px;
   }
-
-  .gd-detail-key {
-    width: 100px;
-  }
 }
 
 /* ── Reduced motion: disable scale/punch animations ──
@@ -1221,10 +1213,9 @@ html[data-app-theme="paper"] .gd-hero::after {
 }
 
 /* =====================================================
-   TIME TO BEAT BLOCK
-   Informational section — visible for any game that has
-   IGDB game_time_to_beats data, library status or not.
-   Sits between gd-title-section and gd-progress-block.
+   AT A GLANCE
+   One card: time to beat, genres and themes, platforms,
+   released. Sits between the Questions row and Your Circle.
    ===================================================== */
 
 .gd-ttb-block {
@@ -1236,7 +1227,7 @@ html[data-app-theme="paper"] .gd-hero::after {
   gap: 8px;
 }
 
-/* "TIME TO BEAT" — small all-caps muted label */
+/* "AT A GLANCE" — small all-caps muted label */
 .gd-ttb-heading {
   font-family: var(--font-body);
   font-size: var(--font-size-label);
@@ -1247,50 +1238,158 @@ html[data-app-theme="paper"] .gd-hero::after {
   margin: 0;
 }
 
-/* Horizontal row of inline items; wraps on narrow screens */
-.gd-ttb-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0;
-  row-gap: 4px;
+.gd-glance {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
 }
 
-/* "Rushed ~22h" / "Main ~39h" / "Completionist ~71h" */
-.gd-ttb-item {
-  display: inline-flex;
+/* Each part sits in its own ReservedSlot, so the hairline goes on any part
+   that follows a slot that is still open. */
+.gd-glance > .reserved-slot:not(.reserved-slot--empty) ~ .reserved-slot .gd-glance-part {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.gd-glance-key {
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  line-height: var(--line-height-caption);
+  color: var(--text-secondary);
+  margin: 0;
+}
+
+/* Time to beat — three equal columns divided by hairlines */
+.gd-ttb {
+  padding: var(--space-16) var(--space-16) var(--space-12);
+}
+
+.gd-ttb-cols {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: var(--space-8);
+}
+
+.gd-ttb-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-right: var(--space-8);
+}
+
+.gd-ttb-col + .gd-ttb-col {
+  border-left: 1px solid var(--border-subtle);
+  padding-left: var(--space-12);
+}
+
+.gd-ttb-num {
+  font-family: var(--font-body);
+  font-size: 21px;
+  font-weight: var(--font-weight-bold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  color: var(--text-primary);
+}
+
+.gd-ttb-num--main {
+  color: var(--theme-primary-ink);
+}
+
+.gd-ttb-label {
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  line-height: var(--line-height-caption);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gd-ttb-fit {
+  display: flex;
   align-items: center;
-  gap: 3px;
+  gap: var(--space-4);
+  margin: var(--space-12) 0 0;
   font-family: var(--font-body);
   font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-caption);
   color: var(--text-secondary);
+}
+
+.gd-ttb-fit svg {
+  flex-shrink: 0;
+}
+
+/* Key / value rows: label column 92px, value right */
+.gd-glance-kv {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-16);
+  align-items: baseline;
+}
+
+.gd-glance-kv--stack {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-8);
+}
+
+.gd-glance-val {
+  font-family: var(--font-body);
+  font-size: 14.5px;
+  line-height: var(--line-height-caption);
+  color: var(--text-primary);
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+
+.gd-glance-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.gd-glance-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 var(--space-12);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-2);
+  font-family: var(--font-body);
+  font-size: var(--font-size-caption);
+  color: var(--text-primary);
   white-space: nowrap;
 }
 
-/* Dot separator between items — generated on all but the last */
-.gd-ttb-item:not(:last-child)::after {
-  content: '·';
-  margin: 0 7px;
-  color: var(--text-tertiary);
-  font-weight: 400;
+/* Genre chips are buttons: the global 44px minimum is the tap area, the
+   negative margin keeps the row laid out at the chip's 28px. */
+.gd-glance-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: calc(-1 * var(--space-8)) 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
-/* The numeric hour value within each item */
-.gd-ttb-val {
-  font-weight: var(--font-weight-semibold);
-  color: var(--text-secondary);
+.gd-glance-chip-btn:active .gd-glance-chip,
+.gd-glance-chip-btn:hover .gd-glance-chip {
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-surface-2));
 }
 
-/* "Main" item gets accent tint — visually links to the progress bar below */
-.gd-ttb-item--main {
-  color: var(--accent);
-  opacity: 0.85;
+.gd-glance-chip-btn:focus-visible {
+  outline: none;
 }
 
-.gd-ttb-item--main .gd-ttb-val {
-  color: var(--accent);
-  opacity: 1;
+.gd-glance-chip-btn:focus-visible .gd-glance-chip {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 @media (max-width: 359px) {
@@ -1308,90 +1407,6 @@ html[data-app-theme="paper"] .gd-hero::after {
   }
 }
 
-/* ── Vibe tags row (IGDB themes + genres) ───────────────────────────────── */
-
-.gd-vibe-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 2px;
-}
-
-.gd-vibe-pill {
-  display: inline-block;
-  padding: 3px 9px;
-  border-radius: var(--radius-chip);
-  font-family: var(--font-body);
-  font-size: 11px;
-  font-weight: var(--font-weight-medium);
-  letter-spacing: 0.02em;
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: var(--text-secondary);
-  white-space: nowrap;
-  pointer-events: none;
-  user-select: none;
-}
-
-/* ── Weekend read badge ─────────────────────────────────────────────────── */
-
-.gd-weekend-read {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 2px;
-  padding: 4px 10px 4px 8px;
-  border-radius: var(--radius-chip);
-  font-family: var(--font-body);
-  font-size: 11px;
-  font-weight: var(--font-weight-medium);
-  border: 1px solid transparent;
-  width: fit-content;
-}
-
-.gd-weekend-read span {
-  color: inherit;
-  opacity: 0.75;
-}
-
-.gd-weekend-read strong {
-  color: inherit;
-  font-weight: var(--font-weight-semibold);
-}
-
-.gd-weekend-icon {
-  flex-shrink: 0;
-  display: block;
-}
-
-/* Yes — fits a weekend: status-success tint */
-.gd-weekend-read--yes {
-  background: color-mix(in srgb, var(--status-success) 12%, transparent);
-  border-color: color-mix(in srgb, var(--status-success) 25%, transparent);
-  color: var(--status-success);
-}
-
-/* Maybe — tight push: steel-blue tint (no amber) */
-.gd-weekend-read--maybe {
-  background: color-mix(in srgb, var(--color-accent-steel) 14%, transparent);
-  border-color: color-mix(in srgb, var(--color-accent-steel) 28%, transparent);
-  color: var(--color-accent-steel);
-}
-
-/* Long — needs more time: app-color role (danger was a warm red) */
-.gd-weekend-read--long {
-  background: var(--theme-primary-soft);
-  border-color: color-mix(in srgb, var(--theme-primary) 35%, transparent);
-  color: var(--theme-primary-ink);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .gd-weekend-read {
-    transition: none;
-  }
-}
-
-
 /* ── Latest-session row + session-history sub-screen ──────────────────────
    Styling lives in GameDetailStatStrip.css / GameSessions.css
    (components own their own outer page padding, same pattern as the
@@ -1399,11 +1414,11 @@ html[data-app-theme="paper"] .gd-hero::after {
 
 /* =====================================================
    COMMUNITY PULSE BLOCK
-   Three circle-scoped sub-rows: circle avg rating,
-   active presence, and circle rank. Each hides
-   independently when its data is absent. The whole
-   block vanishes when all three are empty.
-   Sits between the TTB block and gd-content.
+   One card of circle-scoped rows: circle avg rating,
+   active presence, and circle rank, divided by hairlines.
+   Each hides independently when its data is absent. The
+   whole block vanishes when all three are empty.
+   Sits between At a glance and gd-content.
    ===================================================== */
 
 .gd-pulse-block {
@@ -1412,7 +1427,7 @@ html[data-app-theme="paper"] .gd-hero::after {
   padding: 20px 20px 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-8);
 }
 
 @media (max-width: 359px) {
@@ -1436,18 +1451,25 @@ html[data-app-theme="paper"] .gd-hero::after {
   letter-spacing: var(--letter-spacing-label);
   text-transform: uppercase;
   color: var(--text-tertiary);
-  margin: 0 0 4px;
+  margin: 0;
 }
 
-/* Thin card surface for each sub-row */
+.gd-pulse-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+
 .gd-pulse-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-16);
+  min-height: 56px;
+}
+
+.gd-pulse-row + .gd-pulse-row {
+  border-top: 1px solid var(--border-subtle);
 }
 
 /* Icon slot on the left of each row */
@@ -1459,7 +1481,7 @@ html[data-app-theme="paper"] .gd-hero::after {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--bg-surface-2);
   color: var(--accent);
 }
 
@@ -1469,7 +1491,7 @@ html[data-app-theme="paper"] .gd-hero::after {
   font-family: var(--font-body);
   font-size: var(--font-size-body);
   font-weight: var(--font-weight-medium);
-  color: rgba(255, 255, 255, 0.82);
+  color: var(--text-primary);
   margin: 0;
   line-height: 1.35;
 }
@@ -1477,7 +1499,7 @@ html[data-app-theme="paper"] .gd-hero::after {
 /* Secondary smaller detail */
 .gd-pulse-sub {
   font-size: var(--font-size-caption);
-  color: rgba(255, 255, 255, 0.42);
+  color: var(--text-secondary);
   white-space: nowrap;
 }
 
@@ -1492,7 +1514,7 @@ html[data-app-theme="paper"] .gd-hero::after {
   font-family: var(--font-display);
   font-size: 1.15rem;
   font-weight: var(--font-weight-semibold);
-  color: rgba(255, 255, 255, 0.9);
+  color: var(--text-primary);
   white-space: nowrap;
 }
 
@@ -1514,7 +1536,7 @@ html[data-app-theme="paper"] .gd-hero::after {
 
 .gd-pulse-avatar.avatar,
 .gd-pulse-avatar .avatar {
-  border: 2px solid var(--color-bg-primary);
+  border: 2px solid var(--bg-surface);
   flex-shrink: 0;
 }
 
@@ -1527,8 +1549,8 @@ html[data-app-theme="paper"] .gd-hero::after {
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  border: 2px solid var(--color-bg-primary, #0c1322);
-  background: rgba(255, 255, 255, 0.15);
+  border: 2px solid var(--bg-surface);
+  background: var(--bg-surface-2);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1647,17 +1669,6 @@ html[data-app-theme="paper"] .gd-subtitle {
   color: var(--color-text-secondary);
 }
 
-html[data-app-theme="light"] .gd-publisher,
-html[data-app-theme="sky"] .gd-publisher,
-html[data-app-theme="pink"] .gd-publisher,
-html[data-app-theme="cream"] .gd-publisher,
-html[data-app-theme="lavender"] .gd-publisher,
-html[data-app-theme="sage"] .gd-publisher,
-html[data-app-theme="lemonade"] .gd-publisher,
-html[data-app-theme="paper"] .gd-publisher {
-  color: var(--color-text-tertiary);
-}
-
 html[data-app-theme="light"] .gd-glass-btn,
 html[data-app-theme="sky"] .gd-glass-btn,
 html[data-app-theme="pink"] .gd-glass-btn,
@@ -1679,36 +1690,6 @@ html[data-app-theme="sage"] .gd-glass-btn:hover,
 html[data-app-theme="lemonade"] .gd-glass-btn:hover,
 html[data-app-theme="paper"] .gd-glass-btn:hover {
   background-color: color-mix(in srgb, var(--theme-surface) 92%, transparent);
-}
-
-html[data-app-theme="light"] .gd-pulse-label,
-html[data-app-theme="sky"] .gd-pulse-label,
-html[data-app-theme="pink"] .gd-pulse-label,
-html[data-app-theme="cream"] .gd-pulse-label,
-html[data-app-theme="lavender"] .gd-pulse-label,
-html[data-app-theme="sage"] .gd-pulse-label,
-html[data-app-theme="lemonade"] .gd-pulse-label,
-html[data-app-theme="paper"] .gd-pulse-label,
-html[data-app-theme="light"] .gd-pulse-rank-num,
-html[data-app-theme="sky"] .gd-pulse-rank-num,
-html[data-app-theme="pink"] .gd-pulse-rank-num,
-html[data-app-theme="cream"] .gd-pulse-rank-num,
-html[data-app-theme="lavender"] .gd-pulse-rank-num,
-html[data-app-theme="sage"] .gd-pulse-rank-num,
-html[data-app-theme="lemonade"] .gd-pulse-rank-num,
-html[data-app-theme="paper"] .gd-pulse-rank-num {
-  color: var(--color-text-primary);
-}
-
-html[data-app-theme="light"] .gd-pulse-sub,
-html[data-app-theme="sky"] .gd-pulse-sub,
-html[data-app-theme="pink"] .gd-pulse-sub,
-html[data-app-theme="cream"] .gd-pulse-sub,
-html[data-app-theme="lavender"] .gd-pulse-sub,
-html[data-app-theme="sage"] .gd-pulse-sub,
-html[data-app-theme="lemonade"] .gd-pulse-sub,
-html[data-app-theme="paper"] .gd-pulse-sub {
-  color: var(--color-text-secondary);
 }
 
 @media (prefers-reduced-motion: reduce) {

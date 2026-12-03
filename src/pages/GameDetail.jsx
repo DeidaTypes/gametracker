@@ -2,7 +2,6 @@ import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { useParams, useNavigate, useSearchParams, useLocation } from 'react-router-dom'
 import { PenLine } from 'lucide-react'
 import { getGameById } from '../services/igdb'
-import EmptyState from '../components/EmptyState'
 import { getDominantColor, getGameSwatches } from '../services/colorExtract'
 import { useGameColor } from '../contexts/GameColorContext'
 import { useTransitionComplete } from '../components/PageTransition'
@@ -31,7 +30,7 @@ import { shouldShowCount } from '../utils/formatSocialCount'
 import { hapticSuccess } from '../utils/haptics'
 import { maybeOpenRateItSheet } from '../services/ratePrompt'
 import { getCurrentCelebration } from '../services/celebrationService'
-import { getTimeToBeat } from '../services/timeToBeatService'
+import { getTimeToBeat, isPlausibleTimeToBeat } from '../services/timeToBeatService'
 import { getManualSessionsForGame } from '../services/sessionService'
 import ActionSheet from '../components/ActionSheet'
 import JournalEntryModal from '../components/JournalEntryModal'
@@ -117,14 +116,18 @@ function buildFollowSentence(followers, average) {
   )
 }
 
-// Weekend read — derived from IGDB `normally` (main-story) seconds.
-// Returns null when there is no TTB data so the badge is silently omitted.
-function weekendReadBadge(ttb) {
+// Weekend line — derived from IGDB `normally` (main-story) seconds.
+// Returns null when there is no main-story time so the line is omitted.
+function weekendLine(ttb) {
   if (!ttb?.normallySeconds) return null
   const h = ttb.normallySeconds / 3600
-  if (h <= 15) return { text: 'Fits a weekend', variant: 'yes' }
-  if (h <= 25) return { text: 'Tight — push it', variant: 'maybe' }
-  return { text: 'Needs more time', variant: 'long' }
+  if (h <= 15) return 'Fits a weekend'
+  if (h <= 25) return 'A long weekend'
+  return 'Longer than a weekend'
+}
+
+function formatTtbHours(seconds) {
+  return seconds != null ? `${Math.round(seconds / 3600)}h` : '\u2014'
 }
 
 // ── Review shape adapter ───────────────────────────────────────────────────
@@ -637,38 +640,29 @@ function GameDetail() {
 
   const fallbackCover = COVER_FALLBACK
 
-  // Decision helper — vibe tags: atmospheric themes only, deduped and capped
-  // at 6. Genres are intentionally excluded here since they already render
-  // as their own tappable chips in the About section — including them here
-  // duplicated every genre chip on the page.
-  const _vibeSet = new Set()
-  const vibeTags = [...(game.themes || [])]
-    .filter(t => {
-      const k = t.toLowerCase()
-      if (_vibeSet.has(k)) return false
-      _vibeSet.add(k)
-      return true
-    })
-    .slice(0, 6)
+  // Theme chips follow the genre chips in one row, so any theme that shares
+  // a genre's name (case-insensitively) is dropped rather than shown twice.
+  const _chipSet = new Set(game.genres.map((g) => g.toLowerCase()))
+  const themeChips = (game.themes || []).filter((t) => {
+    const k = t.toLowerCase()
+    if (_chipSet.has(k)) return false
+    _chipSet.add(k)
+    return true
+  })
 
-  // Weekend read badge — null when normallySeconds is absent (omit, don't guess)
-  const weekendBadge = weekendReadBadge(ttb)
+  const hasTtb = isPlausibleTimeToBeat(ttb)
+  const weekendText = hasTtb ? weekendLine(ttb) : null
+  const hasChips = game.genres.length > 0 || themeChips.length > 0
+  const hasPlatforms = game.platforms.length > 0
+  const hasReleased = !!game.year
+  const hasGlance = hasTtb || hasChips || hasPlatforms || hasReleased
 
   // IGDB coverage varies per game; both of these sections are label-plus-
   // content with nothing to fall back on, so they hide when their content
   // is missing rather than rendering a titled blank.
   const hasDescription = !!(game.description || '').trim()
-  const hasDetails =
-    game.developers.length > 0 ||
-    game.publishers.length > 0 ||
-    game.platforms.length > 0 ||
-    !!game.year
-  const hasTtb = !!(
-    ttb &&
-    (ttb.hastilySeconds != null || ttb.normallySeconds != null || ttb.completelySeconds != null)
-  )
+  const hasDetails = game.developers.length > 0 || game.publishers.length > 0
   const hasSubtitle = !!(game.year || game.developers.length > 0)
-  const hasPublisher = game.publishers.length > 0
 
   const effectiveColor = getEffectiveColor(dominantColor)
 
@@ -763,13 +757,8 @@ function GameDetail() {
           <ReservedSlot open={loading || hasSubtitle}>
             <p className="gd-subtitle">
               {hasSubtitle
-                ? [game.year, game.developers.join(', ')].filter(Boolean).join(' · ')
+                ? [game.year, game.developers[0]].filter(Boolean).join(' · ')
                 : '\u00a0'}
-            </p>
-          </ReservedSlot>
-          <ReservedSlot open={loading || hasPublisher}>
-            <p className="gd-publisher">
-              {hasPublisher ? game.publishers.join(', ') : '\u00a0'}
             </p>
           </ReservedSlot>
         </div>
@@ -846,103 +835,94 @@ function GameDetail() {
         onOpen={openGameQuestions}
       />
 
-      {/* ── At a Glance ── decision helper card.
-           Shows up when any of the three sub-rows has real IGDB data.
-           Each sub-row is individually hidden when its data is absent —
-           nothing is guessed or fabricated. ── */}
-      <ReservedSlot open={loading || ttbPending || hasTtb || vibeTags.length > 0}>
+      {/* ── At a Glance ── one card: time to beat, genres and themes,
+           platforms, release year. Each part keeps its placeholder height
+           while loading and collapses when it has no real data; the card
+           goes with them when nothing is left. ── */}
+      <ReservedSlot open={loading || ttbPending || hasGlance}>
         <div className="gd-ttb-block">
           <p className="gd-ttb-heading">At a glance</p>
+          <div className="gd-glance">
 
-          {/* Length to beat — from IGDB game_time_to_beats. The row keeps
-              a one-line placeholder until that request settles. */}
-          <ReservedSlot open={loading || ttbPending || hasTtb}>
-            {hasTtb ? (
-              <div className="gd-ttb-row">
-                {ttb.hastilySeconds != null && (
-                  <span className="gd-ttb-item">
-                    Rushed{' '}
-                    <span className="gd-ttb-val">~{Math.round(ttb.hastilySeconds / 3600)}h</span>
-                  </span>
-                )}
-                {ttb.normallySeconds != null && (
-                  <span className="gd-ttb-item gd-ttb-item--main">
-                    Main{' '}
-                    <span className="gd-ttb-val">~{Math.round(ttb.normallySeconds / 3600)}h</span>
-                  </span>
-                )}
-                {ttb.completelySeconds != null && (
-                  <span className="gd-ttb-item">
-                    Completionist{' '}
-                    <span className="gd-ttb-val">~{Math.round(ttb.completelySeconds / 3600)}h</span>
-                  </span>
+            {/* Time to beat — IGDB game_time_to_beats, hidden when
+                isPlausibleTimeToBeat rejects the numbers. */}
+            <ReservedSlot open={loading || ttbPending || hasTtb}>
+              <div className="gd-glance-part gd-ttb">
+                <p className="gd-glance-key">Time to beat</p>
+                <div className="gd-ttb-cols" aria-hidden={hasTtb ? undefined : true}>
+                  {[
+                    ['Rushed', ttb?.hastilySeconds],
+                    ['Main story', ttb?.normallySeconds],
+                    ['Completionist', ttb?.completelySeconds],
+                  ].map(([label, seconds]) => (
+                    <div className="gd-ttb-col" key={label}>
+                      <span
+                        className={`gd-ttb-num${label === 'Main story' ? ' gd-ttb-num--main' : ''}`}
+                      >
+                        {hasTtb ? formatTtbHours(seconds) : '\u00a0'}
+                      </span>
+                      <span className="gd-ttb-label">{label}</span>
+                    </div>
+                  ))}
+                </div>
+                {(weekendText || !hasTtb) && (
+                  <p className="gd-ttb-fit" aria-hidden={weekendText ? undefined : true}>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="10" />
+                      <polyline points="12 6 12 12 16 14" />
+                    </svg>
+                    <span>{weekendText || '\u00a0'}</span>
+                  </p>
                 )}
               </div>
-            ) : (
-              <div className="gd-ttb-row" aria-hidden="true">
-                <span className="gd-ttb-item">&nbsp;</span>
-              </div>
-            )}
-          </ReservedSlot>
+            </ReservedSlot>
 
-          {/* Vibe tags — IGDB themes (atmospheric), deduped, max 6. Genres are
-               excluded here; they render as their own chips in the About
-               section below. */}
-          <ReservedSlot open={loading || vibeTags.length > 0}>
-            {vibeTags.length > 0 ? (
-              <div className="gd-vibe-row" aria-label="Vibe tags">
-                {vibeTags.map(tag => (
-                  <span key={tag} className="gd-vibe-pill">{tag}</span>
-                ))}
-              </div>
-            ) : (
-              <div className="gd-vibe-row" aria-hidden="true">
-                <span className="gd-vibe-pill">&nbsp;</span>
-              </div>
-            )}
-          </ReservedSlot>
-
-          {/* Weekend read — derived from main-story hours; omitted when missing */}
-          <ReservedSlot open={loading || ttbPending || !!weekendBadge}>
-            {weekendBadge ? (
-              <div className={`gd-weekend-read gd-weekend-read--${weekendBadge.variant}`}>
-                <svg
-                  className="gd-weekend-icon"
-                  width="12" height="12"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  {weekendBadge.variant === 'yes' && (
-                    <polyline points="20 6 9 17 4 12" />
-                  )}
-                  {weekendBadge.variant === 'maybe' && (
+            {/* Genres (tappable, open the genre page) then IGDB themes
+                (plain chips), deduped against the genres. */}
+            <ReservedSlot open={loading || hasChips}>
+              <div className="gd-glance-part gd-glance-kv gd-glance-kv--stack">
+                <span className="gd-glance-key">Genres and themes</span>
+                <div className="gd-glance-chips">
+                  {hasChips ? (
                     <>
-                      <line x1="12" y1="5" x2="12" y2="19" />
-                      <polyline points="19 12 12 19 5 12" />
+                      {game.genres.map((genre, i) => (
+                        <button
+                          key={`g-${genre}`}
+                          className="gd-glance-chip-btn"
+                          onClick={() => openGenre(i)}
+                        >
+                          <span className="gd-glance-chip">{genre}</span>
+                        </button>
+                      ))}
+                      {themeChips.map((theme) => (
+                        <span key={`t-${theme}`} className="gd-glance-chip">{theme}</span>
+                      ))}
                     </>
+                  ) : (
+                    <span className="gd-glance-chip" aria-hidden="true">&nbsp;</span>
                   )}
-                  {weekendBadge.variant === 'long' && (
-                    <>
-                      <line x1="12" y1="19" x2="12" y2="5" />
-                      <polyline points="5 12 12 5 19 12" />
-                    </>
-                  )}
-                </svg>
-                <span>Good for a weekend? </span>
-                <strong>{weekendBadge.text}</strong>
+                </div>
               </div>
-            ) : (
-              <div className="gd-weekend-read gd-weekend-read--long" aria-hidden="true">
-                <svg className="gd-weekend-icon" width="12" height="12" aria-hidden="true" />
-                <span>&nbsp;</span>
+            </ReservedSlot>
+
+            <ReservedSlot open={loading || hasPlatforms}>
+              <div className="gd-glance-part gd-glance-kv">
+                <span className="gd-glance-key">Platforms</span>
+                <span className="gd-glance-val">
+                  {hasPlatforms ? game.platforms.join(' · ') : '\u00a0'}
+                </span>
               </div>
-            )}
-          </ReservedSlot>
+            </ReservedSlot>
+
+            <ReservedSlot open={loading || hasReleased}>
+              <div className="gd-glance-part gd-glance-kv">
+                <span className="gd-glance-key">Released</span>
+                <span className="gd-glance-val">
+                  {hasReleased ? String(game.year) : '\u00a0'}
+                </span>
+              </div>
+            </ReservedSlot>
+          </div>
         </div>
       </ReservedSlot>
 
@@ -957,71 +937,73 @@ function GameDetail() {
       ) && (
         <div className="gd-pulse-block">
           <p className="gd-pulse-heading">Your Circle</p>
+          <div className="gd-pulse-card">
 
-          {/* Sub-row 1: Circle avg rating */}
-          {circlePulse.circleRatingCount > 0 && (
-            <div className="gd-pulse-row">
-              <div className="gd-pulse-icon" aria-hidden="true">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
-                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                </svg>
+            {/* Sub-row 1: Circle avg rating */}
+            {circlePulse.circleRatingCount > 0 && (
+              <div className="gd-pulse-row">
+                <div className="gd-pulse-icon" aria-hidden="true">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+                    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                  </svg>
+                </div>
+                <p className="gd-pulse-label">
+                  <span className="gd-pulse-rating-val">★ {circlePulse.circleAvgRating.toFixed(1)}</span>
+                  {' '}avg rating
+                </p>
+                <span className="gd-pulse-sub">
+                  {circlePulse.circleRatingCount === 1
+                    ? '1 person'
+                    : `${circlePulse.circleRatingCount} people`}
+                </span>
               </div>
-              <p className="gd-pulse-label">
-                <span className="gd-pulse-rating-val">★ {circlePulse.circleAvgRating.toFixed(1)}</span>
-                {' '}avg rating
-              </p>
-              <span className="gd-pulse-sub">
-                {circlePulse.circleRatingCount === 1
-                  ? '1 person'
-                  : `${circlePulse.circleRatingCount} people`}
-              </span>
-            </div>
-          )}
+            )}
 
-          {/* Sub-row 2: Active presence — who's playing now */}
-          {circlePulse.activePresence.length > 0 && (
-            <div className="gd-pulse-row">
-              <div className="gd-pulse-live-dot" aria-hidden="true" />
-              <div className="gd-pulse-avatars" aria-hidden="true">
-                {circlePulse.activePresence.slice(0, 5).map((p) => (
-                  <Avatar
-                    key={p.userId}
-                    user={p}
-                    size="xs"
-                    className="gd-pulse-avatar"
-                  />
-                ))}
-                {circlePulse.activePresence.length > 5 && (
-                  <div className="gd-pulse-avatar-overflow">
-                    +{circlePulse.activePresence.length - 5}
-                  </div>
-                )}
+            {/* Sub-row 2: Active presence — who's playing now */}
+            {circlePulse.activePresence.length > 0 && (
+              <div className="gd-pulse-row">
+                <div className="gd-pulse-live-dot" aria-hidden="true" />
+                <div className="gd-pulse-avatars" aria-hidden="true">
+                  {circlePulse.activePresence.slice(0, 5).map((p) => (
+                    <Avatar
+                      key={p.userId}
+                      user={p}
+                      size="xs"
+                      className="gd-pulse-avatar"
+                    />
+                  ))}
+                  {circlePulse.activePresence.length > 5 && (
+                    <div className="gd-pulse-avatar-overflow">
+                      +{circlePulse.activePresence.length - 5}
+                    </div>
+                  )}
+                </div>
+                <p className="gd-pulse-label">
+                  {circlePulse.activePresence.length === 1
+                    ? `${circlePulse.activePresence[0].displayName} is playing`
+                    : shouldShowCount(circlePulse.activePresence.length)
+                      ? `${circlePulse.activePresence.length} friends playing now`
+                      : 'Friends playing now'}
+                </p>
               </div>
-              <p className="gd-pulse-label">
-                {circlePulse.activePresence.length === 1
-                  ? `${circlePulse.activePresence[0].displayName} is playing`
-                  : shouldShowCount(circlePulse.activePresence.length)
-                    ? `${circlePulse.activePresence.length} friends playing now`
-                    : 'Friends playing now'}
-              </p>
-            </div>
-          )}
+            )}
 
-          {/* Sub-row 3: Circle rank */}
-          {circlePulse.circleRank != null && (
-            <div className="gd-pulse-row">
-              <div className="gd-pulse-icon" aria-hidden="true">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="18 15 12 9 6 15" />
-                </svg>
+            {/* Sub-row 3: Circle rank */}
+            {circlePulse.circleRank != null && (
+              <div className="gd-pulse-row">
+                <div className="gd-pulse-icon" aria-hidden="true">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="18 15 12 9 6 15" />
+                  </svg>
+                </div>
+                <p className="gd-pulse-label">
+                  <span className="gd-pulse-rank-num">#{circlePulse.circleRank}</span>
+                  {' '}in your circle
+                </p>
+                <span className="gd-pulse-sub">of {circlePulse.circleTotalGames}</span>
               </div>
-              <p className="gd-pulse-label">
-                <span className="gd-pulse-rank-num">#{circlePulse.circleRank}</span>
-                {' '}in your circle
-              </p>
-              <span className="gd-pulse-sub">of {circlePulse.circleTotalGames}</span>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       )}
 
@@ -1066,31 +1048,9 @@ function GameDetail() {
           </div>
         </ReservedSlot>
 
-        {/* Genres — single canonical chip set for the whole page. The "At a
-             glance" vibe tags above (IGDB themes) are a separate, deliberately
-             distinct concept and never duplicate these. */}
-        <ReservedSlot open={loading || game.genres.length > 0}>
-          <div className="gd-section">
-            <p className="gd-section-label">Genres</p>
-            <div className="gd-genre-row">
-              {game.genres.length > 0 ? game.genres.map((genre, i) => (
-                <button
-                  key={genre}
-                  className="gd-genre-pill"
-                  onClick={() => openGenre(i)}
-                >
-                  {genre}
-                </button>
-              )) : (
-                <span className="gd-genre-pill" aria-hidden="true">&nbsp;</span>
-              )}
-            </div>
-          </div>
-        </ReservedSlot>
-
-        {/* Details — every row is conditional, so the label and its grid
-             follow suit rather than sitting over an empty grid for the
-             sparser IGDB records. The divider goes with them. */}
+        {/* Details — Developer and Publisher only (platforms and release
+             year live in At a glance). Hidden when both are empty; the
+             divider goes with it. */}
         <ReservedSlot open={loading || hasDetails}>
           <>
         <div className="gd-divider" />
@@ -1101,13 +1061,9 @@ function GameDetail() {
             {(loading ? [
               ['Developer', game.developers.join(', ') || '\u00a0'],
               ['Publisher', game.publishers.join(', ') || '\u00a0'],
-              ['Platforms', game.platforms.join(', ') || '\u00a0'],
-              ['Released', game.year ? String(game.year) : '\u00a0'],
             ] : [
               game.developers.length > 0 && ['Developer', game.developers.join(', ')],
               game.publishers.length > 0 && ['Publisher', game.publishers.join(', ')],
-              game.platforms.length > 0 && ['Platforms', game.platforms.join(', ')],
-              game.year && ['Released', String(game.year)],
             ].filter(Boolean)).map(([key, val]) => (
               <div className="gd-detail-item" key={key}>
                 <span className="gd-detail-key">{key}</span>
@@ -1229,13 +1185,21 @@ function GameDetail() {
 
             if (!ownReview && othersTop.length === 0) {
               return (
-                <EmptyState
-                  icon={PenLine}
-                  size="compact"
-                  title="Be the first to review this game"
-                  cta="Write a review"
-                  onCta={() => setComposeSheetOpen(true)}
-                />
+                <div className="gd-reviews-empty">
+                  <span className="gd-reviews-empty-tile" aria-hidden="true">
+                    <PenLine size={20} strokeWidth={1.8} />
+                  </span>
+                  <span className="gd-reviews-empty-text">
+                    <span className="gd-reviews-empty-title">No reviews yet</span>
+                    <span className="gd-reviews-empty-sub">Be the first</span>
+                  </span>
+                  <button
+                    className="gd-reviews-empty-cta"
+                    onClick={() => setComposeSheetOpen(true)}
+                  >
+                    Write a review
+                  </button>
+                </div>
               )
             }
 

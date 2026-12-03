@@ -12,8 +12,6 @@
 //   supabase functions deploy igdb-proxy
 // or deploy from the Supabase dashboard.
 
-import { igdbRequest } from './igdb'
-
 // ── Dual-layer cache: in-memory (fast) + localStorage (survives reload) ─────
 
 // v2: invalidates caches that may have stored null when game_time_to_beats
@@ -67,6 +65,9 @@ async function fetchFromIgdb(igdbGameId) {
 where game_id = ${igdbGameId};
 limit 1;`
 
+  // Loaded lazily so isPlausibleTimeToBeat stays importable under plain
+  // `node --test` (igdb.js pulls in browser-only modules).
+  const { igdbRequest } = await import('./igdb')
   const rows = await igdbRequest('game_time_to_beats', query)
 
   if (!Array.isArray(rows) || rows.length === 0) {
@@ -83,6 +84,33 @@ limit 1;`
 }
 
 // ── Public API ────────────────────────────────────────────────────────────────
+
+const MAX_PLAUSIBLE_HOURS = 1000
+const MIN_SUBMISSIONS = 3
+
+/**
+ * Whether a time-to-beat entry is believable enough to show. False when any
+ * value is over 1,000 hours, when the values present are out of order
+ * (rushed > main, main > completionist), or when fewer than 3 people
+ * submitted times.
+ *
+ * @param {{hastilySeconds?:number|null, normallySeconds?:number|null, completelySeconds?:number|null, count?:number|null}|null|undefined} ttb
+ * @returns {boolean}
+ */
+export function isPlausibleTimeToBeat(ttb) {
+  if (!ttb) return false
+  const present = [ttb.hastilySeconds, ttb.normallySeconds, ttb.completelySeconds]
+    .filter((s) => typeof s === 'number' && Number.isFinite(s) && s > 0)
+  if (present.length === 0) return false
+  if (present.some((s) => s / 3600 > MAX_PLAUSIBLE_HOURS)) return false
+  for (let i = 1; i < present.length; i++) {
+    if (present[i - 1] > present[i]) return false
+  }
+  // fetchFromIgdb stores a missing count as 0, so 0 means "unknown" here.
+  const count = ttb.count
+  if (typeof count === 'number' && count > 0 && count < MIN_SUBMISSIONS) return false
+  return true
+}
 
 /**
  * Fetch time-to-beat data for an IGDB game ID.
