@@ -151,6 +151,15 @@ const PROFILE_TAB_IDS = new Set(['home', 'reviews', 'lists', 'diary'])
 // doesn't re-run all ~28-35 queries from scratch.
 const PROFILE_CACHE_TTL_MS = 45 * 1000
 
+// Public link to a profile's landing page. Needs a real username and a
+// configured site; otherwise the profile is shared as text without a link.
+function profileLink(profile) {
+  return siteLink('profile', profile?.username, {
+    title: profile?.displayName,
+    subtitle: profile?.username ? `@${profile.username} on Checkpoint` : '',
+  })
+}
+
 function safeWithTimeout(promise, fallback, ms = PROFILE_TIMEOUT_MS) {
   return Promise.race([
     promise,
@@ -1511,16 +1520,12 @@ function Profile() {
     }
   }
 
-  // Public link to the profile's landing page. Needs a real username and a
-  // configured site; otherwise the profile is shared as text without a link.
-  const profileShareUrl = () => siteLink('profile', profile?.username)
-
   const handleShareProfile = async () => {
     const name = profile?.displayName || profile?.username || 'Profile'
     const result = await shareContent({
       title: `${name} on Checkpoint`,
       text: profile?.bio || `${name} on Checkpoint`,
-      url: profileShareUrl(),
+      url: profileLink(profile),
     })
     if (result?.method === 'clipboard') {
       showToast(result.copied === 'link' ? 'Link copied' : 'Copied', 'success', null, null, result.copied === 'link' ? 'link' : 'copy')
@@ -1531,7 +1536,7 @@ function Profile() {
   // handleShareProfile, which opens the native/web share sheet. Lives in
   // the overflow sheet as its own "Copy link" row.
   const handleCopyProfileLink = useCallback(async () => {
-    const url = siteLink('profile', profile?.username)
+    const url = profileLink(profile)
     if (!url) return
     try {
       await navigator.clipboard.writeText(url)

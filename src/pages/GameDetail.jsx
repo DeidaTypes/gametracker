@@ -1344,6 +1344,8 @@ function GameDetail() {
         kind="game"
         id={gameId}
         title={game.title}
+        subtitle={[game.year, game.developers?.[0]].filter(Boolean).join(' \u00b7 ')}
+        covers={[game.image]}
         text={`${game.title} on Checkpoint`}
         canLink
         attachment={{

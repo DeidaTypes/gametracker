@@ -1012,6 +1012,14 @@ function ReviewDetail() {
     ? `${shareGameName}, reviewed by ${shareAuthor} on Checkpoint`
     : `Review by ${shareAuthor} on Checkpoint`
 
+  const shareRating = reviewCardShape?.rating || 0
+  const shareSubtitle = [
+    review?.users?.username ? `Review by @${review.users.username}` : '',
+    shareRating > 0 ? `${shareRating} ${shareRating === 1 ? 'star' : 'stars'}` : '',
+  ]
+    .filter(Boolean)
+    .join(' \u00b7 ')
+
   const dmShareAttachment = reviewCardShape
     ? {
         type: 'review',
@@ -1257,6 +1265,8 @@ function ReviewDetail() {
         kind="review"
         id={reviewCardShape?.id}
         title={shareGameName || undefined}
+        subtitle={shareSubtitle}
+        covers={[reviewCardShape?.game?.coverUrl]}
         text={shareText}
         canLink
         attachment={dmShareAttachment}

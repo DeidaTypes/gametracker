@@ -15,6 +15,8 @@
  *   APP_STORE_ID    Numeric App Store ID. Powers "Rate the app".
  */
 
+import { imageIdFromCoverUrl } from '../services/igdbImage'
+
 const env = import.meta.env
 
 function clean(value) {
@@ -76,26 +78,52 @@ const LINK_SEGMENT = Object.freeze({
 })
 
 const MAX_LINK_TITLE = 100
+const MAX_LINK_SUBTITLE = 120
+const MAX_LINK_COVERS = 3
+const COVER_ID_OK = /^[A-Za-z0-9]{1,40}$/
+
+/** IGDB image ids for ?c=: accepts raw ids or IGDB cover URLs, skips the rest. */
+function linkCoverIds(covers) {
+  if (!Array.isArray(covers)) return []
+  const ids = []
+  for (const entry of covers) {
+    const raw = clean(entry == null ? '' : String(entry))
+    const id = raw.includes('images.igdb.com') ? imageIdFromCoverUrl(raw) : raw
+    if (id && COVER_ID_OK.test(id)) ids.push(id)
+    if (ids.length === MAX_LINK_COVERS) break
+  }
+  return ids
+}
 
 /**
  * Public https link to a share landing page, or '' when SITE_URL is not set
  * (or the thing has no id). Callers share text without a link in that case.
  *
- * `title` is optional and ends up in the URL as ?t=… so the landing page can
- * name what was shared without fetching anything.
+ * Everything in the query is optional and is all the website ever knows about
+ * what was shared (it never fetches anything): ?t= names it on the landing
+ * page and in the link preview, ?s= is the preview's one line, ?c= is up to
+ * three IGDB cover ids for the preview picture.
  *
  * @param {'review'|'list'|'question'|'profile'|'game'} kind
  * @param {string} id   review / list / question / game id, or the profile username
- * @param {{ title?: string }} [opts]
+ * @param {{ title?: string, subtitle?: string, covers?: string[] }} [opts]
+ *   covers: IGDB image ids or IGDB cover URLs
  * @returns {string}
  */
-export function siteLink(kind, id, { title } = {}) {
+export function siteLink(kind, id, { title, subtitle, covers } = {}) {
   const segment = LINK_SEGMENT[kind]
   const value = id == null ? '' : String(id).trim()
   if (!SITE_URL || !segment || !value) return ''
   const base = `${SITE_URL}/${segment}/${encodeURIComponent(value)}`
   const label = clean(title).slice(0, MAX_LINK_TITLE)
-  return label ? `${base}?t=${encodeURIComponent(label)}` : base
+  const line = clean(subtitle).slice(0, MAX_LINK_SUBTITLE)
+  const coverIds = linkCoverIds(covers)
+  const query = [
+    label && `t=${encodeURIComponent(label)}`,
+    line && `s=${encodeURIComponent(line)}`,
+    coverIds.length > 0 && `c=${coverIds.join(',')}`,
+  ].filter(Boolean)
+  return query.length ? `${base}?${query.join('&')}` : base
 }
 
 /**

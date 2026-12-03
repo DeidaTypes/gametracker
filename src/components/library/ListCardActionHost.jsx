@@ -39,6 +39,16 @@ function listShareAttachment(list) {
   }
 }
 
+function listShareSubtitle(list) {
+  const count = list?.gameCount ?? list?.games?.length ?? 0
+  return [
+    `${count} ${count === 1 ? 'game' : 'games'}`,
+    list?.author?.username ? `by @${list.author.username}` : '',
+  ]
+    .filter(Boolean)
+    .join(' \u00b7 ')
+}
+
 /**
  * Sheets that back the Library list-card long-press menu.
  * Reuses List Detail's Share / collaborators / pin / delete entry points.
@@ -148,6 +158,8 @@ export default function ListCardActionHost({
         kind="list"
         id={list?.id}
         title={list?.name}
+        subtitle={list ? listShareSubtitle(list) : undefined}
+        covers={(list?.games || []).map((g) => g.image)}
         text={`${list?.name || 'List'}, a list on Checkpoint`}
         canLink={!!list?.isPublic}
         attachment={list ? listShareAttachment(list) : null}

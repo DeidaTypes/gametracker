@@ -2,12 +2,11 @@
   "cleanUrls": true,
   "trailingSlash": false,
   "rewrites": [
-    { "source": "/r/:id", "destination": "/r/index.html" },
-    { "source": "/l/:id", "destination": "/l/index.html" },
-    { "source": "/q/:id", "destination": "/q/index.html" },
-    { "source": "/u/:id", "destination": "/u/index.html" },
-    { "source": "/g/:id", "destination": "/g/index.html" }
+    { "source": "/:k(r|l|q|u|g)/:id", "destination": "/api/page?k=:k&id=:id" }
   ],
+  "functions": {
+    "api/page.js": { "includeFiles": "{r,l,q,u,g}/index.html" }
+  },
   "headers": [
     {
       "source": "/.well-known/apple-app-site-association",

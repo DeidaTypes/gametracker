@@ -62,6 +62,8 @@ async function openShareSheet({ title, text, url }) {
  *   kind        'review' | 'list' | 'game'
  *   id          review / list / game id (becomes the link)
  *   title       what the link is called (goes into ?t=)
+ *   subtitle    the link preview's one line (goes into ?s=)
+ *   covers      IGDB cover URLs or ids for the link preview (goes into ?c=)
  *   text        the share text, e.g. "Hades on Checkpoint"
  *   canLink     false hides the link rows (private list). Also false in
  *               effect when no site is configured (siteLink returns '').
@@ -75,13 +77,15 @@ export default function ShareMenu({
   kind,
   id,
   title,
+  subtitle,
+  covers,
   text,
   canLink = false,
   attachment = null,
 }) {
   const [dmOpen, setDmOpen] = useState(false)
 
-  const url = siteLink(kind, id, { title })
+  const url = siteLink(kind, id, { title, subtitle, covers })
   const linkable = !!canLink && !!url
 
   const handleShare = () => {

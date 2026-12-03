@@ -6,9 +6,15 @@ import { shareContent } from '../../utils/share'
  * Public link to a question: https://<site>/q/<id>. '' when the site is not
  * configured — callers share the question text without a link, and hide
  * "Copy link" (see QA_LINKS_AVAILABLE).
+ *
+ * @param {{ id: string, title?: string, game_title?: string, game_cover_image_id?: string }} question
  */
-export function qaQuestionUrl(id, title) {
-  return siteLink('question', id, { title })
+export function qaQuestionUrl(question) {
+  return siteLink('question', question?.id, {
+    title: question?.title,
+    subtitle: question?.game_title ? `Question about ${question.game_title}` : '',
+    covers: [question?.game_cover_image_id],
+  })
 }
 
 /** Whether "Copy link" can do anything. False until VITE_SITE_URL is set. */
@@ -20,7 +26,7 @@ export async function shareQaQuestion(question) {
   const result = await shareContent({
     title,
     text: title,
-    url: qaQuestionUrl(question.id, question.title),
+    url: qaQuestionUrl(question),
     dialogTitle: 'Share',
   })
   if (result?.method === 'clipboard') {
@@ -31,7 +37,7 @@ export async function shareQaQuestion(question) {
 }
 
 export async function copyQaLink(id, title) {
-  const url = qaQuestionUrl(id, title)
+  const url = qaQuestionUrl({ id, title })
   if (!url) return
   try {
     await navigator.clipboard.writeText(url)

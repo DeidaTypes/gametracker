@@ -1,0 +1,8 @@
+{
+  "name": "checkpoint-web",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@vercel/og": "0.11.1"
+  }
+}

@@ -1029,6 +1029,13 @@ function ListDetail() {
 
   const author = listInfo?.author
   const ownerLabel = author?.displayName || author?.username || 'Unknown'
+  const shareSubtitle = [
+    `${games.length} ${games.length === 1 ? 'game' : 'games'}`,
+    author?.username ? `by @${author.username}` : '',
+  ]
+    .filter(Boolean)
+    .join(' \u00b7 ')
+  const shareCovers = games.map((g) => g.image || g.coverUrl)
   const showFab = isOwner
   const sortLabel = LIBRARY_SORTS.find((s) => s.key === sortKey)?.label || 'Recent'
 
@@ -1199,6 +1206,8 @@ function ListDetail() {
           kind="list"
           id={listId}
           title={listInfo?.name}
+          subtitle={shareSubtitle}
+          covers={shareCovers}
           text={`${listInfo?.name || 'List'}, a list on Checkpoint`}
           canLink={!!listInfo?.isPublic}
           attachment={{
@@ -1514,6 +1523,8 @@ function ListDetail() {
         kind="list"
         id={listId}
         title={listInfo?.name}
+        subtitle={shareSubtitle}
+        covers={shareCovers}
         text={`${listInfo?.name || 'List'}, a list on Checkpoint`}
         canLink={!!listInfo?.isPublic}
         attachment={{

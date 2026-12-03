@@ -402,7 +402,10 @@ function FollowsListPage({ mode: routeMode }) {
     await shareContent({
       title: `${titleHandle} on Checkpoint`,
       text: 'Check out my Checkpoint profile!',
-      url: siteLink('profile', resolvedUser?.username),
+      url: siteLink('profile', resolvedUser?.username, {
+        title: resolvedUser?.display_name,
+        subtitle: resolvedUser?.username ? `@${resolvedUser.username} on Checkpoint` : '',
+      }),
     })
   }
 
