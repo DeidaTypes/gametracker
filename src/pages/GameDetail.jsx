@@ -1075,53 +1075,6 @@ function GameDetail() {
           </>
         </ReservedSlot>
 
-        {/* Screenshots — scroll-snap + lightbox. Another field a stub
-             genuinely can't provide, so it skeletons (a row of blank
-             screenshot-sized tiles) instead of hiding while getGameById is
-             still in flight; collapses away entirely if the loaded game
-             turns out to have none. */}
-        <ReservedSlot open={loading || (game.screenshots && game.screenshots.length > 0)}>
-          <>
-            <div className="gd-divider" />
-            <div className="gd-section">
-              <p className="gd-section-label">Screenshots</p>
-              <Arrive
-                ready={!loading && !!(game.screenshots && game.screenshots.length > 0)}
-                placeholder={
-                  <div className="gd-screenshots-scroll">
-                    {[0, 1, 2].map((i) => (
-                      <div key={i} className="gd-screenshot skeleton" aria-hidden="true" />
-                    ))}
-                  </div>
-                }
-              >
-              <div className="gd-screenshots-scroll">
-                {!loading && game.screenshots && game.screenshots.length > 0 ? (
-                  game.screenshots.slice(0, 8).map((screenshot, index) => (
-                    <button
-                      key={index}
-                      className="gd-screenshot-btn"
-                      onClick={() => setLightboxSrc(screenshot)}
-                      aria-label={`View screenshot ${index + 1} fullscreen`}
-                    >
-                      <img
-                        src={screenshot}
-                        alt={`${game.title} screenshot ${index + 1}`}
-                        className="gd-screenshot"
-                        width={240}
-                        height={135}
-                        loading="lazy"
-                        decoding="async"
-                      />
-                    </button>
-                  ))
-                ) : null}
-              </div>
-              </Arrive>
-            </div>
-          </>
-        </ReservedSlot>
-
         {/* From People You Follow — community row above the reviews list.
              Hidden entirely when zero followed users rated this game; no
              placeholders or fabricated names are ever rendered here. */}
@@ -1234,6 +1187,53 @@ function GameDetail() {
             )
           })()}
         </div>
+
+        {/* Screenshots — scroll-snap + lightbox. Another field a stub
+             genuinely can't provide, so it skeletons (a row of blank
+             screenshot-sized tiles) instead of hiding while getGameById is
+             still in flight; collapses away entirely if the loaded game
+             turns out to have none. */}
+        <ReservedSlot open={loading || (game.screenshots && game.screenshots.length > 0)}>
+          <>
+            <div className="gd-divider" />
+            <div className="gd-section">
+              <p className="gd-section-label">Screenshots</p>
+              <Arrive
+                ready={!loading && !!(game.screenshots && game.screenshots.length > 0)}
+                placeholder={
+                  <div className="gd-screenshots-scroll">
+                    {[0, 1, 2].map((i) => (
+                      <div key={i} className="gd-screenshot skeleton" aria-hidden="true" />
+                    ))}
+                  </div>
+                }
+              >
+              <div className="gd-screenshots-scroll">
+                {!loading && game.screenshots && game.screenshots.length > 0 ? (
+                  game.screenshots.slice(0, 8).map((screenshot, index) => (
+                    <button
+                      key={index}
+                      className="gd-screenshot-btn"
+                      onClick={() => setLightboxSrc(screenshot)}
+                      aria-label={`View screenshot ${index + 1} fullscreen`}
+                    >
+                      <img
+                        src={screenshot}
+                        alt={`${game.title} screenshot ${index + 1}`}
+                        className="gd-screenshot"
+                        width={240}
+                        height={135}
+                        loading="lazy"
+                        decoding="async"
+                      />
+                    </button>
+                  ))
+                ) : null}
+              </div>
+              </Arrive>
+            </div>
+          </>
+        </ReservedSlot>
 
         {/* More Like This — deliberately held back until the real
              genreIds/themeIds/similarGameIds land: SimilarGamesRow's own
