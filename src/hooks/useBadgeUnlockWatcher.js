@@ -5,9 +5,8 @@ import { BADGES } from '../data/badges'
 import { useBadges } from './useBadges'
 import { useBadgeBackfill } from './useBadgeBackfill'
 import { APP_RESUMED_EVENT, isLongAbsence } from './useAppResume'
-import { dispatchBadgeEarned } from '../components/BadgeReveal'
-import { syncEarnedBadge, syncAllEarnedBadges, acknowledgeBadgeCelebration, recomputeBadgesSoon } from '../services/badgeService'
-import { claimBadgeMoments, isBadgeMomentsHeld, showBadgeMoments } from '../services/badgeMoments'
+import { syncEarnedBadge, syncAllEarnedBadges, recomputeBadgesSoon } from '../services/badgeService'
+import { collectMoment, isBadgeMomentsHeld } from '../services/badgeMoments'
 
 const STORAGE_PREFIX = 'gt:earnedBadges:v1'
 
@@ -153,9 +152,8 @@ export function useBadgeUnlockWatcher() {
         && !stats?.[`${badge.family}__celebrated`]
         && !grantedFamilies.has(badge.family)
       ))
-      const claimed = claimBadgeMoments(pending)
-      if (claimed.length) {
-        showBadgeMoments(claimed, { context: 'app', stats, userId, navigate })
+      if (pending.length) {
+        collectMoment({ badges: pending, context: 'app', stats, userId, navigate })
       }
     }
 
@@ -197,11 +195,12 @@ export function useBadgeUnlockWatcher() {
       return
     }
 
+    const toCelebrate = []
     for (const badge of newlyEarned) {
       // S16-4 celebration-collision rule: Kept the Fire overlaps streak
       // milestones (S16-2) at day 7/30/100 exactly, so it never gets its
       // own toast — it still records/shows a tier normally, it just
-      // never reaches dispatchBadgeEarned. This is the ONLY change made
+      // never reaches the moment collector. This is the ONLY change made
       // in this file for S16-4 besides the sprint16-id sync filtering
       // above; the separately-diagnosed `loading`/replay bug in the
       // effect above is untouched, and this guard can only ever SKIP a
@@ -211,9 +210,11 @@ export function useBadgeUnlockWatcher() {
       // Backfill (and any later acknowledge) stamps celebrated_at on
       // the family row. Skip those — they are already acknowledged.
       if (badge.family && stats?.[`${badge.family}__celebrated`]) continue
-      dispatchBadgeEarned(badge)
+      toCelebrate.push(badge)
       if (badge.category !== 'sprint16') syncEarnedBadge(userId, badge.id)
-      else acknowledgeBadgeCelebration(badge.family)
+    }
+    if (toCelebrate.length) {
+      collectMoment({ badges: toCelebrate, context: 'app', stats, userId, navigate })
     }
 
     const next = new Set([...previousIdsRef.current, ...currentIds])

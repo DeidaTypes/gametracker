@@ -2,15 +2,16 @@ import { useEffect, useRef } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { tierFor, rewardsBetween } from '../data/levels'
 import { acknowledgeLevel, getMyLevelState } from '../services/xpService'
-import { isBadgeMomentsHeld } from '../services/badgeMoments'
+import { collectMoment, isBadgeMomentsHeld } from '../services/badgeMoments'
 import { APP_RESUMED_EVENT, isLongAbsence } from './useAppResume'
 
 /**
  * The two level moments, mounted once next to the badge unlock watcher.
  *
  * level_seen null means the account existed before levels: one
- * "You're Level N" card (level 1 is acknowledged quietly). Otherwise a
- * single celebration for the newest level when it passes level_seen.
+ * "You're Level N" card (level 1 is acknowledged quietly). Otherwise the
+ * newest level, once it passes level_seen, goes to the moment collector:
+ * its own celebration, or the level row on that moment's badge card.
  * Nothing is dispatched while onboarding is holding badge moments.
  * A ref of the last level handled stops a second dispatch this session.
  */
@@ -26,14 +27,6 @@ function historyLede(level, xpTotal) {
 function dispatchSummary(detail) {
   try {
     window.dispatchEvent(new CustomEvent('badgeSummary', { detail }))
-  } catch {
-    // no window
-  }
-}
-
-function dispatchLevelUp(detail) {
-  try {
-    window.dispatchEvent(new CustomEvent('levelUp', { detail }))
   } catch {
     // no window
   }
@@ -87,7 +80,7 @@ export function useLevelWatcher() {
       if (seenFloor == null || !(level > seenFloor)) return
 
       handledLevelRef.current = level
-      dispatchLevelUp({ level, xpTotal, fromLevel: seenFloor })
+      collectMoment({ level: { level, xpTotal, fromLevel: seenFloor } })
     }
 
     const schedule = () => {

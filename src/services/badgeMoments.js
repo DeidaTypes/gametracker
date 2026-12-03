@@ -94,10 +94,18 @@ function buildLede(badges, stats) {
   return `${names}.`
 }
 
+function dispatchSummary(detail) {
+  try {
+    window.dispatchEvent(new CustomEvent('badgeSummary', { detail }))
+  } catch {
+    // no window
+  }
+}
+
 function showSummary(badges, stats, context) {
   const count = badges.length
   const onboarding = context === 'onboarding'
-  const detail = {
+  dispatchSummary({
     badges,
     eyebrow: onboarding ? 'You\u2019re all set' : 'Badges unlocked',
     title: onboarding
@@ -105,12 +113,7 @@ function showSummary(badges, stats, context) {
       : `${count} new badges`,
     lede: buildLede(badges, stats),
     cta: onboarding ? 'Let\u2019s play' : 'Got it',
-  }
-  try {
-    window.dispatchEvent(new CustomEvent('badgeSummary', { detail }))
-  } catch {
-    // no window
-  }
+  })
 }
 
 /**
@@ -149,4 +152,160 @@ export function showBadgeMoments(badges, { context, stats, userId, navigate } = 
   for (const badge of shown) {
     acknowledgeBadgeCelebration(badge.family)
   }
+}
+
+// Badges and the level-up from one action land within a few hundred ms of
+// each other (both watchers re-read after the same badgesUpdated). Each
+// arrival restarts the settle timer; a batch never waits longer than the cap.
+const SETTLE_MS = 700
+const SETTLE_CAP_MS = 1500
+
+let batch = null
+let settleTimer = null
+
+function emptyBatch(userId) {
+  return { userId, singles: [], tiered: [], level: null, context: 'app', stats: {}, navigate: null, openedAt: Date.now() }
+}
+
+function mergeLevel(current, next) {
+  if (!current) return next
+  return {
+    level: Math.max(current.level, next.level),
+    fromLevel: Math.min(current.fromLevel, next.fromLevel),
+    xpTotal: Math.max(current.xpTotal, next.xpTotal),
+  }
+}
+
+function dispatchLevelUp(level) {
+  try {
+    window.dispatchEvent(new CustomEvent('levelUp', { detail: level }))
+  } catch {
+    // no window
+  }
+}
+
+function canFlush() {
+  return batch != null && settleTimer == null && !isMomentShowing() && !isBadgeMomentsHeld()
+}
+
+function flushMoment() {
+  if (!canFlush()) return
+  const { singles, tiered, level, context, stats, userId, navigate } = batch
+  batch = null
+
+  const claimed = claimBadgeMoments(singles)
+  const seenTiered = new Set()
+  const tieredList = tiered.filter((badge) => {
+    if (seenTiered.has(badge.id)) return false
+    seenTiered.add(badge.id)
+    return true
+  })
+  const badges = [...claimed, ...tieredList]
+
+  if (badges.length === 0) {
+    if (level) dispatchLevelUp(level)
+    return
+  }
+
+  if (!level && context !== 'onboarding' && badges.length === 1) {
+    if (claimed.length === 1) {
+      showBadgeMoments(claimed, { context, stats, userId, navigate })
+    } else {
+      dispatchBadgeEarned(tieredList[0])
+      if (tieredList[0].category === 'sprint16') acknowledgeBadgeCelebration(tieredList[0].family)
+    }
+    return
+  }
+
+  const count = badges.length
+  if (context === 'onboarding') {
+    dispatchSummary({
+      badges,
+      level,
+      eyebrow: 'You\u2019re all set',
+      title: `${count} ${count === 1 ? 'badge' : 'badges'} already`,
+      lede: buildLede(badges, stats),
+      cta: 'Let\u2019s play',
+    })
+  } else {
+    dispatchSummary({
+      badges,
+      level,
+      eyebrow: 'Badges unlocked',
+      title: count === 1 ? 'New badge' : `${count} new badges`,
+      cta: 'Done',
+    })
+  }
+  const families = new Set(
+    badges
+      .filter((badge) => badge.kind === 'single' || badge.category === 'sprint16')
+      .map((badge) => badge.family)
+      .filter(Boolean)
+  )
+  for (const family of families) acknowledgeBadgeCelebration(family)
+}
+
+function armSettle() {
+  if (settleTimer != null) clearTimeout(settleTimer)
+  const waited = Date.now() - batch.openedAt
+  const delay = Math.max(0, Math.min(SETTLE_MS, SETTLE_CAP_MS - waited))
+  settleTimer = setTimeout(() => {
+    settleTimer = null
+    flushMoment()
+  }, delay)
+}
+
+/**
+ * Hand one arrival to the moment collector. Everything that arrives
+ * inside the settle window becomes one moment: a single badge keeps its
+ * own surface, a lone level-up keeps the level celebration, anything
+ * else is one summary card. A moment already on screen (or an onboarding
+ * hold) keeps the batch until it ends.
+ * Seen state (shownFamilies, acknowledge_my_badge) is written at flush,
+ * for exactly what is shown. A level inside the card is acknowledged by
+ * the card when it shows, as BadgeReveal does.
+ */
+export function collectMoment({ badges = [], level = null, context, stats, userId, navigate } = {}) {
+  const singles = []
+  const tiered = []
+  for (const badge of badges || []) {
+    if (!badge) continue
+    if (badge.kind === 'single') {
+      if (badge.family && !shownFamilies.has(badge.family)) singles.push(badge)
+    } else {
+      tiered.push(badge)
+    }
+  }
+  const levelNumber = Number(level?.level)
+  const nextLevel = Number.isFinite(levelNumber)
+    ? {
+        level: levelNumber,
+        fromLevel: Number.isFinite(Number(level.fromLevel)) ? Number(level.fromLevel) : levelNumber - 1,
+        xpTotal: Number(level.xpTotal) || 0,
+      }
+    : null
+  if (singles.length === 0 && tiered.length === 0 && !nextLevel) return
+
+  if (!batch || (userId && batch.userId && batch.userId !== userId)) {
+    batch = emptyBatch(userId || null)
+  }
+  batch.singles.push(...singles)
+  batch.tiered.push(...tiered)
+  if (nextLevel) batch.level = mergeLevel(batch.level, nextLevel)
+  if (context === 'onboarding') batch.context = 'onboarding'
+  if (stats) batch.stats = stats
+  if (userId) batch.userId = userId
+  if (navigate) batch.navigate = navigate
+  armSettle()
+}
+
+// Deferred so a moment already queued in BadgeReveal or the summary card
+// takes the freed slot first.
+function flushSoon() {
+  queueMicrotask(flushMoment)
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('momentEnded', flushSoon)
+  window.addEventListener('badgeMomentsReleased', flushSoon)
 }

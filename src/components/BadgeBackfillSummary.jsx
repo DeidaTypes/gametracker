@@ -6,8 +6,46 @@ import { useMotionPreference } from '../hooks/useMotionPreference'
 import { popCard, popDim } from '../motion/xMotion'
 import { hapticSuccess } from '../utils/haptics'
 import { beginMoment, endMoment, isMomentShowing } from '../services/badgeMoments'
-import BadgeMedallion, { badgeLevelLabel } from './BadgeMedallion'
+import { acknowledgeLevel } from '../services/xpService'
+import { MAX_LEVEL, xpForLevel } from '../data/levels'
+import BadgeMedallion, { BadgePips, badgeLevelLabel } from './BadgeMedallion'
+import LevelRing from './level/LevelRing'
 import './BadgeBackfillSummary.css'
+
+const TIER_WORDS = { bronze: 'Bronze', silver: 'Silver', gold: 'Gold', platinum: 'Platinum' }
+
+function badgeGrade(badge) {
+  if (badge.kind === 'single') return badgeLevelLabel(badge.level)
+  return TIER_WORDS[badge.tier] || ''
+}
+
+function tileTone(badge) {
+  if (badge.kind === 'single') return `bbs-tile--${badge.accent || 'app'}`
+  return `bbs-tile--${badge.tier}`
+}
+
+function LevelRow({ level }) {
+  const { level: n, fromLevel, xpTotal } = level
+  const isMax = n >= MAX_LEVEL
+  const start = xpForLevel(n)
+  const next = isMax ? null : xpForLevel(n + 1)
+  const toNext = isMax ? 0 : Math.max(0, next - xpTotal)
+  const fraction = isMax ? null : Math.min(1, Math.max(0, (xpTotal - start) / (next - start)))
+  const sub = isMax
+    ? `Up from Level ${fromLevel}`
+    : `Up from Level ${fromLevel} \u00b7 ${toNext.toLocaleString()} XP to Level ${n + 1}`
+  return (
+    <div className="bbs-level">
+      <span className="bbs-level-ring" aria-hidden="true">
+        <LevelRing level={n} photoSize={30} progress={fraction} />
+      </span>
+      <span className="bbs-level-text">
+        <span className="bbs-level-title">Level {n}</span>
+        <span className="bbs-level-sub">{sub}</span>
+      </span>
+    </div>
+  )
+}
 
 const BACKFILL_KEY = 'badge-backfill-summary'
 
@@ -16,10 +54,12 @@ const BACKFILL_KEY = 'badge-backfill-summary'
  * the first time backfill_my_badges() returns a non-empty grant list.
  * Brand-new users (zero earned tiers) never see this.
  *
- * Also the card for a `badgeSummary` event (onboarding, two or more
- * unlocks at once, or the one-time level card). Same shell. One card
- * at a time, and never while another moment is open. An empty badges
- * array hides the tile grid.
+ * Also the card for a `badgeSummary` event (onboarding, one collected
+ * moment of several badges and/or a level, or the one-time level card).
+ * Same shell. One card at a time, and never while another moment is
+ * open. An empty badges array hides the tile grid and detail box. Tiles
+ * only pick which badge the detail box shows. A `level` on the detail
+ * adds the level row and is acknowledged when the card shows.
  */
 function backfillCard(grants) {
   const count = grants.length
@@ -55,8 +95,11 @@ export default function BadgeBackfillSummary() {
   backfillReadyRef.current = backfillReady && !dismissedRef.current
   activeRef.current = active
 
+  const [picked, setPicked] = useState({ key: null, index: 0 })
+
   const show = useCallback((item) => {
     activeRef.current = item
+    if (item.level) acknowledgeLevel(item.level.level)
     setActive(item)
   }, [])
 
@@ -92,6 +135,13 @@ export default function BadgeBackfillSummary() {
           lede: detail.lede,
           cta: detail.cta,
           badges: detail.badges,
+          level: detail.level && Number.isFinite(Number(detail.level.level))
+            ? {
+                level: Number(detail.level.level),
+                fromLevel: Number(detail.level.fromLevel) || 1,
+                xpTotal: Number(detail.level.xpTotal) || 0,
+              }
+            : null,
           ariaLabel: detail.title,
         },
       ]
@@ -129,6 +179,8 @@ export default function BadgeBackfillSummary() {
   }, [backfillReady, show])
 
   const activeKey = active?.key ?? null
+  const badgeCount = active?.badges.length ?? 0
+  const pickedIndex = picked.key === activeKey && picked.index < badgeCount ? picked.index : 0
 
   useEffect(() => {
     if (activeKey) hapticSuccess()
@@ -191,15 +243,22 @@ export default function BadgeBackfillSummary() {
 
             <p className="bbs-eyebrow">{active.eyebrow}</p>
             <h2 className="bbs-title text-heading">{active.title}</h2>
-            <p className="bbs-lede text-body">{active.lede}</p>
+            {active.lede && <p className="bbs-lede text-body">{active.lede}</p>}
 
             {active.badges.length > 0 && (
-              <ul className="bbs-grid">
-                {active.badges.map((badge) => {
+              <div className="bbs-grid">
+                {active.badges.map((badge, index) => {
                   const Icon = badge.icon
                   const isSingle = badge.kind === 'single'
+                  const isPicked = index === pickedIndex
                   return (
-                    <li key={badge.id} className={`bbs-tile bbs-tile--${badge.tier}`}>
+                    <button
+                      key={badge.id}
+                      type="button"
+                      className={`bbs-tile ${tileTone(badge)}${isPicked ? ' bbs-tile--picked' : ''}`}
+                      aria-pressed={isPicked}
+                      onClick={() => setPicked({ key: active.key, index })}
+                    >
                       {isSingle ? (
                         <BadgeMedallion badge={badge} earned size={48} />
                       ) : (
@@ -207,17 +266,42 @@ export default function BadgeBackfillSummary() {
                           <Icon size={22} strokeWidth={1.6} />
                         </span>
                       )}
-                      <span className="bbs-name text-label">{badge.name}</span>
+                      <span className="bbs-name">{badge.name}</span>
                       {isSingle ? (
-                        <span className="bbs-difficulty">{badgeLevelLabel(badge.level)}</span>
+                        <BadgePips level={badge.level} />
                       ) : (
                         <span className={`bbs-tier bbs-tier--${badge.tier}`}>{badge.tier}</span>
                       )}
-                    </li>
+                    </button>
                   )
                 })}
-              </ul>
+              </div>
             )}
+
+            {active.badges.length > 0 && (
+              <div className="bbs-detail" aria-live="polite">
+                {active.badges.map((badge, index) => {
+                  const isPicked = index === pickedIndex
+                  const grade = badgeGrade(badge)
+                  return (
+                    <div
+                      key={badge.id}
+                      className={`bbs-detail-layer${isPicked ? ' bbs-detail-layer--on' : ''}`}
+                      aria-hidden={!isPicked}
+                    >
+                      <p className="bbs-detail-title">
+                        {grade ? `${badge.name} \u00b7 ${grade}` : badge.name}
+                      </p>
+                      {badge.description && (
+                        <p className="bbs-detail-desc">{badge.description}</p>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+
+            {active.level && <LevelRow level={active.level} />}
 
             <button
               type="button"
