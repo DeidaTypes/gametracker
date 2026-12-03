@@ -1,15 +1,30 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { LuChevronLeft } from 'react-icons/lu'
-import { Pencil } from 'lucide-react'
+import { Clock, Pencil } from 'lucide-react'
 import { getJournalEntryById, deleteJournalEntry, getMoodMeta } from '../services/journalService'
 import { useAuth } from '../contexts/AuthContext'
 import JournalEntryModal from '../components/JournalEntryModal'
 import { showToast } from '../components/Toast'
 import { getGameNavStub } from '../utils/gameNavStub'
+import { getGameById } from '../services/igdb'
+import { getSWR, peekSWR } from '../services/swrCache'
+import { coverUrl, imageIdFromCoverUrl, rewriteCoverToken } from '../services/igdbImage'
 import { hapticImpact } from '../utils/haptics'
 import { deleteConfirm, useConfirmSheet } from '../components/ConfirmSheet'
 import './JournalEntry.css'
+
+// Same cache key + request the game page uses (GameDetail.jsx), so a game the
+// user has already opened is read from the session cache with no new request.
+const GAME_TTL_MS = 5 * 60 * 1000
+const gameCacheKey = (id) => `game:${id}`
+
+// First screenshot of a game, re-sized to t_1080p. getGameById hands back
+// t_screenshot_big URLs; the image id is the only part we keep.
+function firstScreenshot1080(game) {
+  const id = imageIdFromCoverUrl(game?.screenshots?.[0])
+  return id ? coverUrl(id, '1080p') : null
+}
 
 /**
  * JournalEntry — cinematic full-screen view for a single journal_entries row.
@@ -17,7 +32,8 @@ import './JournalEntry.css'
  * Route: /journal/:entryId
  *
  * Layout:
- *  - Cover hero: full-width game cover with gradient overlay.
+ *  - Hero: first screenshot (t_1080p) when the game data has one, else the
+ *    cover (t_1080p) blurred to fill the banner with the sharp cover on the left.
  *  - Floating game title + date on the cover.
  *  - Mood badge + hours pill in a meta row below the hero.
  *  - Entry body (spoiler-gated).
@@ -79,6 +95,27 @@ function JournalEntry() {
       setDeleting(false)
     }
   }, [entry, navigate, confirm])
+
+  // Screenshot hero. Read synchronously when the game is already cached (first
+  // frame); otherwise fetched through the same cached request the game page
+  // uses and faded in over the cover layout once it arrives.
+  const heroGameId = entry?.igdb_game_id ?? null
+  const [lateShot, setLateShot] = useState(null)
+
+  useEffect(() => {
+    if (!heroGameId) return undefined
+    const key = gameCacheKey(heroGameId)
+    // Already painted from the cache on the first frame: nothing to swap in.
+    if (firstScreenshot1080(peekSWR(key))) return undefined
+    let cancelled = false
+    getSWR(key, () => getGameById(heroGameId), { ttlMs: GAME_TTL_MS })
+      .then((game) => {
+        const url = firstScreenshot1080(game)
+        if (!cancelled && url) setLateShot({ gameId: heroGameId, url })
+      })
+      .catch((err) => console.warn('[JournalEntry] hero art lookup failed:', err))
+    return () => { cancelled = true }
+  }, [heroGameId])
 
   const isOwner = !!(user && entry && user.id === entry.user_id)
   const isSpoilerBlocked = !!(entry?.is_spoiler && !revealed)
@@ -171,21 +208,40 @@ function JournalEntry() {
     image: entry.game_image || null,
   }
 
+  // ── Hero art ─────────────────────────────────────────────────────────
+  // a) first screenshot at t_1080p; b) else the cover at t_1080p, blurred to
+  // fill the banner, with the sharp cover on the left. A screenshot that
+  // arrives after first paint fades in over the cover layout (b).
+  const warmShot = heroGameId ? firstScreenshot1080(peekSWR(gameCacheKey(heroGameId))) : null
+  const lateShotUrl = lateShot && lateShot.gameId === heroGameId ? lateShot.url : null
+  const shotUrl = warmShot || lateShotUrl
+  const cover1080 = rewriteCoverToken(entry.game_image, '1080p')
+  // Cover layers stay mounted under a late screenshot so its fade has art behind it.
+  const keepCoverLayers = !!cover1080 && !(warmShot && !lateShotUrl)
+  const showCoverLayout = keepCoverLayers && !shotUrl
+
+  const heroLayers = (
+    <>
+      {keepCoverLayers ? (
+        <>
+          <img src={cover1080} alt="" className="je-hero__blur" />
+          <img src={cover1080} alt="" className="je-hero__cover" />
+        </>
+      ) : null}
+      {shotUrl ? (
+        <img key={shotUrl} src={shotUrl} alt="" className="je-hero__img" />
+      ) : null}
+      {!shotUrl && !cover1080 ? <div className="je-hero__placeholder" /> : null}
+    </>
+  )
+
   // ── Main render ──────────────────────────────────────────────────────
 
   return (
     <div className="je-page">
       {/* ── Cover hero ─────────────────────────────────────────────── */}
-      <div className="je-hero" aria-hidden="true">
-        {entry.game_image ? (
-          <img
-            src={entry.game_image}
-            alt=""
-            className="je-hero__img"
-          />
-        ) : (
-          <div className="je-hero__placeholder" />
-        )}
+      <div className={`je-hero${showCoverLayout ? ' je-hero--cover' : ''}`} aria-hidden="true">
+        {heroLayers}
         <div className="je-hero__gradient" />
 
         {/* Back button floats over the hero */}
@@ -239,7 +295,8 @@ function JournalEntry() {
             )}
             {hoursLabel && (
               <span className="je-hours-badge">
-                ⏱ {hoursLabel}
+                <Clock className="je-hours-badge__icon" size={14} aria-hidden="true" />
+                {hoursLabel}
               </span>
             )}
             {entry.is_spoiler && (

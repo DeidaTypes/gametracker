@@ -16,19 +16,60 @@
 .je-hero {
   position: relative;
   width: 100%;
-  /* Taller on phones, constrained on desktop */
-  height: clamp(220px, 42vw, 360px);
+  /* Taller on phones, constrained on desktop. The safe-area inset is added so
+     the art area under the floating buttons keeps its full height. The
+     height is fixed from the first frame: images only fade in over it. */
+  height: calc(clamp(220px, 42vw, 360px) + var(--safe-area-inset-top));
   overflow: hidden;
   flex-shrink: 0;
+  background: var(--color-bg-elevated);
+  --je-cover-w: calc(var(--space-64) + var(--space-16));
 }
 
+/* Screenshot art (t_1080p). Fades in via the global image fade
+   (src/motion/imageFade.js: 240 ms, 150 ms under Reduce Motion). */
 .je-hero__img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center top;
+  object-position: center;
+}
+
+/* Cover fallback: the t_1080p cover blurred (24px) and scaled 1.1 to fill the
+   banner... */
+.je-hero__blur {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(24px);
+  transform: scale(1.1);
+}
+
+/* ...with the sharp cover on the left, like the game page hero. Sits above
+   the gradient (DOM order) and clear of the floating buttons. */
+.je-hero__cover {
+  position: absolute;
+  left: var(--page-padding);
+  bottom: var(--space-12);
+  z-index: 1;
+  width: var(--je-cover-w);
+  aspect-ratio: var(--cover-ratio);
+  object-fit: cover;
+  border-radius: var(--cover-radius);
+  box-shadow: var(--shadow-cover);
+}
+
+/* The sharp cover only exists in the cover layout; the caption makes room. */
+.je-hero:not(.je-hero--cover) .je-hero__cover {
+  display: none;
+}
+
+.je-hero--cover .je-hero__caption {
+  padding-left: calc(var(--page-padding) + var(--je-cover-w) + var(--space-12));
 }
 
 .je-hero__placeholder {
@@ -84,7 +125,7 @@
 
 .je-hero-skel {
   width: 100%;
-  height: clamp(220px, 42vw, 360px);
+  height: calc(clamp(220px, 42vw, 360px) + var(--safe-area-inset-top));
   background: var(--color-surface, #1a2240);
   flex-shrink: 0;
 }
@@ -275,6 +316,7 @@ body[data-reduce-motion='true'] .je-icon-btn {
 .je-hours-badge {
   display: inline-flex;
   align-items: center;
+  gap: var(--space-4);
   font-family: var(--font-body);
   font-size: 12px;
   font-weight: 500;
@@ -284,6 +326,10 @@ body[data-reduce-motion='true'] .je-icon-btn {
   border-radius: var(--radius-chip);
   padding: 3px 10px;
   line-height: 1.4;
+}
+
+.je-hours-badge__icon {
+  flex-shrink: 0;
 }
 
 .je-spoiler-badge {
