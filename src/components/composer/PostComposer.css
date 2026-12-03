@@ -1,0 +1,440 @@
+/* Post composer, inside CenteredModal (steady="fill").
+   Same template as the review / journal / Q&A boxes (.rnc-*, .jnc-*,
+   .qa-cmp-*): Cancel · title · Post over a hairline, 44 x 60 cover header,
+   surface fields, grouped switch rows. The popup shell (.cm-card) owns the
+   surface, rounding, centering and keyboard lift. */
+
+/* ── Top row: Cancel | New post | Post ───────────────────────────────────── */
+
+.pc-topbar {
+  flex-shrink: 0;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--space-16);
+  border-bottom: 0.5px solid var(--border-subtle);
+}
+
+.pc-topbar-cancel,
+.pc-topbar-post {
+  font-family: var(--font-body);
+  /* 16px: the locked top-bar size across every composer. */
+  font-size: 16px;
+  font-weight: var(--font-weight-normal);
+  line-height: 1;
+  color: var(--theme-primary-ink);
+  background: none;
+  border: none;
+  padding: 0;
+  min-width: 56px;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 120ms var(--ease-fade);
+}
+
+.pc-topbar-cancel {
+  justify-content: flex-start;
+}
+
+.pc-topbar-post {
+  font-weight: var(--font-weight-bold);
+  justify-content: flex-end;
+}
+
+.pc-topbar-post--disabled {
+  opacity: 0.4;
+  cursor: default;
+  pointer-events: none;
+}
+
+.pc-topbar-cancel:active,
+.pc-topbar-post:not(.pc-topbar-post--disabled):active {
+  opacity: 0.6;
+}
+
+.pc-topbar-title {
+  flex: 1;
+  font-family: var(--font-body);
+  font-size: 16px;
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.pc-post-spinner {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 2px solid color-mix(in srgb, var(--theme-primary-ink) 35%, transparent);
+  border-top-color: var(--theme-primary-ink);
+  border-radius: var(--radius-full);
+  animation: pcSpin 700ms linear infinite;
+}
+
+/* ── Scrollable body ─────────────────────────────────────────────────────── */
+
+.pc-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  padding: var(--space-16);
+}
+
+.pc-notice {
+  padding: var(--space-12) var(--space-16);
+  background: var(--bg-surface-2);
+  border: 0.5px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+}
+
+/* ── Game header ─────────────────────────────────────────────────────────── */
+
+.pc-game-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.pc-game-cover {
+  width: 44px;
+  height: 60px;
+  flex-shrink: 0;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+}
+
+.pc-game-cover--placeholder {
+  display: block;
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  box-shadow: none;
+}
+
+.pc-game-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.pc-game-title {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-title);
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pc-game-meta.text-caption {
+  margin: var(--space-4) 0 0;
+  color: var(--text-secondary);
+  font-weight: var(--font-weight-normal);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The 44px tap area is the button; the word sits at its right edge. */
+.pc-change {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0;
+  background: none;
+  border: none;
+  font-family: var(--font-body);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  color: var(--theme-primary-ink);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pc-change:active {
+  opacity: 0.6;
+}
+
+/* ── Fields ──────────────────────────────────────────────────────────────── */
+
+.pc-title-input,
+.pc-textarea,
+.pc-option-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  /* 16px prevents iOS Safari auto-zoom on focus */
+  font-size: 16px;
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+  transition: border-color 160ms var(--ease-fade);
+}
+
+.pc-title-input,
+.pc-textarea {
+  padding: var(--space-12) var(--space-16);
+  background: var(--bg-surface);
+  border: 0.5px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.pc-title-input {
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.4;
+}
+
+.pc-title-input::placeholder,
+.pc-textarea::placeholder,
+.pc-option-input::placeholder {
+  color: var(--text-tertiary);
+  font-weight: var(--font-weight-normal);
+}
+
+.pc-title-input:focus,
+.pc-textarea:focus,
+.pc-option-input:focus {
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+}
+
+.pc-textarea-wrap {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Grows with its text (height is set from scrollHeight); the popup's body
+   scrolls, never the field. */
+.pc-textarea {
+  min-height: 150px;
+  font-weight: var(--font-weight-normal);
+  line-height: 1.5;
+  resize: none;
+  overflow: hidden;
+}
+
+.pc-count {
+  align-self: flex-end;
+  margin-top: var(--space-4);
+  font-family: var(--font-body);
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-caption);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.pc-count--limit {
+  color: var(--theme-danger);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* ── Grouped rows ────────────────────────────────────────────────────────── */
+
+.pc-group {
+  background: var(--bg-surface);
+  border: 0.5px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  /* clip, not hidden: hidden makes this a scroll container and iOS stops
+     scrolling the focused field into view inside .cm-scroll. */
+  overflow: clip;
+}
+
+.pc-group-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-height: 48px;
+  padding: 0 var(--space-16);
+}
+
+.pc-group-row--divided,
+.pc-poll {
+  border-top: 0.5px solid var(--border-subtle);
+}
+
+.pc-group-icon {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.pc-group-label {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-body);
+  font-size: var(--font-size-body);
+  color: var(--text-primary);
+}
+
+/* ── Poll ────────────────────────────────────────────────────────────────── */
+
+.pc-poll {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-12) var(--space-16);
+}
+
+.pc-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.pc-option-input {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-8) var(--space-12);
+  min-height: 44px;
+  background: var(--bg-surface-2);
+  border: 0.5px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  font-weight: var(--font-weight-normal);
+  line-height: 1.4;
+}
+
+/* 44px tap area (index.css), drawn as a 24px circle. */
+.pc-option-remove {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pc-option-remove-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-full);
+  background: var(--theme-fill);
+}
+
+.pc-option-remove:active .pc-option-remove-dot {
+  background: var(--bg-surface-2);
+}
+
+.pc-add-option {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  background: none;
+  border: none;
+  font-family: var(--font-body);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  color: var(--theme-primary-ink);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pc-add-option:active {
+  opacity: 0.6;
+}
+
+.pc-poll-label.text-label {
+  margin: var(--space-4) 0 0;
+  color: var(--text-tertiary);
+}
+
+/* Segmented control: each button is the 44px tap area; the pill is drawn
+   inside it. */
+.pc-seg {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 0 var(--space-4);
+  background: var(--bg-surface-2);
+  border-radius: var(--radius-md);
+}
+
+.pc-seg-btn {
+  display: flex;
+  align-items: center;
+  justify-content: stretch;
+  padding: 0;
+  background: none;
+  border: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pc-seg-pill {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-medium);
+  color: var(--text-secondary);
+  transition:
+    background var(--motion-seg-in) var(--ease-fade),
+    color var(--motion-seg-in) var(--ease-fade);
+}
+
+.pc-seg-pill--on {
+  background: var(--accent);
+  color: var(--theme-on-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* ── Hint ────────────────────────────────────────────────────────────────── */
+
+.pc-hint.text-caption {
+  margin: 0;
+  color: var(--text-secondary);
+  font-weight: var(--font-weight-normal);
+}
+
+@keyframes pcSpin {
+  to { transform: rotate(360deg); }
+}
+
+/* ── Reduced motion ──────────────────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .pc-topbar-cancel,
+  .pc-topbar-post,
+  .pc-title-input,
+  .pc-textarea,
+  .pc-option-input {
+    transition: none;
+  }
+
+  .pc-seg-pill {
+    transition-duration: var(--motion-reduced-fade);
+  }
+
+  .pc-post-spinner {
+    animation-duration: 1400ms;
+  }
+}
+
+body[data-reduce-motion='true'] .pc-seg-pill {
+  transition-duration: var(--motion-reduced-fade);
+}
+
+body[data-reduce-motion='true'] .pc-post-spinner {
+  animation-duration: 1400ms;
+}

@@ -1,0 +1,473 @@
+import { supabase } from './supabase'
+import { coverUrl, imageIdFromCoverUrl } from './igdbImage'
+
+/**
+ * Posts and polls (supabase/migrations/20261203160000_posts_and_polls.sql).
+ *
+ * Reads and every post / poll / save write go through the RPCs, which apply
+ * the blocklist, limits, report auto-hide and the 'posts' kill switch.
+ * Likes and replies, and editing or deleting your own post, hit the tables
+ * directly; RLS enforces the same rules there.
+ *
+ * Reads return camelCase objects (toPost) or throw an Error with `.code`.
+ * Writes return { data } or { error: { code } } and never throw. Codes:
+ *   content_blocked | account_suspended | limit_reached | flag_off |
+ *   poll_closed | not_visible | invalid | not_allowed | offline | unknown
+ *
+ * 'postsUpdated' fires on window after a post is created, edited or deleted,
+ * so open lists can refresh.
+ */
+
+export const POSTS_UPDATED_EVENT = 'postsUpdated'
+
+export const POST_TITLE_MIN = 3
+export const POST_TITLE_MAX = 100
+export const POST_BODY_MAX = 5000
+export const POLL_OPTION_MAX = 60
+export const POLL_OPTIONS_MIN = 2
+export const POLL_OPTIONS_MAX = 4
+export const POLL_DAYS = [1, 3, 7]
+
+function fail(code) {
+  return { error: { code } }
+}
+
+function isOffline(error) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return true
+  const msg = `${error?.message || ''} ${error?.details || ''}`
+  return /failed to fetch|network|load failed|offline|timeout/i.test(msg)
+}
+
+function toReadError(error) {
+  const err = new Error(error?.message || 'Could not load posts')
+  if (isOffline(error)) err.code = 'offline'
+  else if (error?.code) err.code = error.code
+  else err.code = 'unknown'
+  return err
+}
+
+async function callRpc(fn, args) {
+  try {
+    const { data, error } = await supabase.rpc(fn, args)
+    if (error) throw toReadError(error)
+    return data
+  } catch (err) {
+    if (err?.code) throw err
+    throw toReadError(err)
+  }
+}
+
+/** The server's message names the rule; SQLSTATE is the fallback. */
+function classifyError(error) {
+  if (!error) return null
+  if (isOffline(error)) return 'offline'
+  const msg = `${error.message || ''} ${error.details || ''}`
+  if (msg.includes('content_blocked')) return 'content_blocked'
+  if (msg.includes('account_suspended')) return 'account_suspended'
+  if (msg.includes('post_limit')) return 'limit_reached'
+  if (msg.includes('posts_disabled')) return 'flag_off'
+  if (msg.includes('poll_closed')) return 'poll_closed'
+  if (error.code === 'P0002') return 'not_visible'
+  if (error.code === '23514') return 'invalid'
+  if (error.code === '42501' || error.code === '28000') return 'not_allowed'
+  return 'unknown'
+}
+
+async function rpcWrite(fn, args) {
+  try {
+    const { data, error } = await supabase.rpc(fn, args)
+    if (error) return fail(classifyError(error))
+    return { data }
+  } catch (err) {
+    return fail(isOffline(err) ? 'offline' : 'unknown')
+  }
+}
+
+async function requireUser() {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return fail('offline')
+  try {
+    const { data, error } = await supabase.auth.getUser()
+    if (error) return isOffline(error) ? fail('offline') : fail('not_allowed')
+    if (!data?.user?.id) return fail('not_allowed')
+    return { userId: data.user.id }
+  } catch (err) {
+    return isOffline(err) ? fail('offline') : fail('unknown')
+  }
+}
+
+function announce() {
+  try { window.dispatchEvent(new Event(POSTS_UPDATED_EVENT)) } catch {}
+}
+
+/* ============================================================
+   Shape mapping — RPC jsonb (snake_case) → UI (camelCase)
+   ============================================================ */
+
+function toAuthor(row) {
+  if (!row || !row.id) return null
+  return {
+    id: row.id,
+    username: row.username ?? null,
+    displayName: row.display_name ?? null,
+    avatarUrl: row.avatar_url ?? null,
+    level: row.level ?? null,
+  }
+}
+
+export function toPoll(row) {
+  if (!row || typeof row !== 'object') return null
+  const options = Array.isArray(row.options) ? row.options : []
+  return {
+    closesAt: row.closes_at ?? null,
+    closed: !!row.closed,
+    totalVotes: Number(row.total_votes) || 0,
+    myOptionId: row.my_option_id ?? null,
+    showResults: !!row.show_results,
+    options: options.map((option) => ({
+      id: option.id,
+      position: Number(option.position) || 0,
+      label: option.label ?? '',
+      votes: option.votes == null ? null : Number(option.votes) || 0,
+    })),
+  }
+}
+
+export function toPost(item) {
+  if (!item || typeof item !== 'object' || !item.id) return null
+  const coverImageId = item.game_cover_image_id ?? null
+  return {
+    id: item.id,
+    igdbGameId: item.igdb_game_id == null ? null : Number(item.igdb_game_id),
+    gameTitle: item.game_title ?? '',
+    gameCoverImageId: coverImageId,
+    coverUrl: coverUrl(coverImageId, 'cover_big'),
+    title: item.title ?? '',
+    body: item.body ?? '',
+    bodyLength: Number(item.body_length) || 0,
+    readMinutes: Number(item.read_minutes) || 1,
+    isSpoiler: !!item.is_spoiler,
+    poll: toPoll(item.poll),
+    likeCount: Number(item.like_count) || 0,
+    liked: !!item.liked,
+    replyCount: Number(item.reply_count) || 0,
+    saveCount: Number(item.save_count) || 0,
+    saved: !!item.saved,
+    createdAt: item.created_at ?? null,
+    editedAt: item.edited_at ?? null,
+    removed: !!item.removed,
+    isOwn: !!item.is_own,
+    author: toAuthor(item.author),
+  }
+}
+
+function toReply(row) {
+  if (!row || !row.id) return null
+  return {
+    id: row.id,
+    body: row.body ?? '',
+    createdAt: row.created_at ?? null,
+    editedAt: row.edited_at ?? null,
+    isOwn: !!row.is_own,
+    author: toAuthor(row.author),
+    replyTo: toAuthor(row.reply_to),
+  }
+}
+
+function toPostList(data) {
+  return Array.isArray(data) ? data.map(toPost).filter(Boolean) : []
+}
+
+/** The igdb id / title / cover id a post copies from the game the caller already has. */
+function snapshotGame(game) {
+  if (!game || typeof game !== 'object') return null
+  const igdbGameId = Number(game.igdb_game_id ?? game.igdbId ?? game.id)
+  const gameTitle = String(game.game_title ?? game.title ?? game.name ?? '').trim()
+  const rawCover =
+    game.game_cover_image_id ??
+    game.coverImageId ??
+    game.cover?.image_id ??
+    imageIdFromCoverUrl(game.coverUrl || game.image || game.game_image)
+  if (!Number.isInteger(igdbGameId) || igdbGameId <= 0 || !gameTitle) return null
+  return { igdbGameId, gameTitle, gameCoverImageId: rawCover ? String(rawCover) : null }
+}
+
+/* ============================================================
+   Reads
+   ============================================================ */
+
+/** One post in full with its replies (oldest first), or null when not visible. */
+export async function getPost(id) {
+  const data = await callRpc('post_get', { p_id: id })
+  if (!data?.post) return null
+  return {
+    post: toPost(data.post),
+    replies: Array.isArray(data.replies) ? data.replies.map(toReply).filter(Boolean) : [],
+  }
+}
+
+export async function postsPulse({ limit = 10, before = null } = {}) {
+  return toPostList(await callRpc('posts_pulse', { p_limit: limit, p_before: before }))
+}
+
+export async function postsForGame(igdbGameId, { limit = 20, before = null } = {}) {
+  return toPostList(await callRpc('posts_for_game', {
+    p_igdb_game_id: Number(igdbGameId),
+    p_limit: limit,
+    p_before: before,
+  }))
+}
+
+export async function postsForUser(userId, { limit = 20, before = null } = {}) {
+  return toPostList(await callRpc('posts_for_user', {
+    p_user_id: userId,
+    p_limit: limit,
+    p_before: before,
+  }))
+}
+
+export async function postsGameSummary(igdbGameId) {
+  const data = await callRpc('posts_game_summary', { p_igdb_game_id: Number(igdbGameId) })
+  return {
+    count: Number(data?.count) || 0,
+    openPolls: Number(data?.open_polls) || 0,
+  }
+}
+
+/**
+ * Save counts for Pulse boxes. `targets` is [{ type, id }]; the result is
+ * keyed "type:id" → { count, saved }. Targets nobody saved are left out.
+ */
+export async function pulseSaveCounts(targets) {
+  const list = (Array.isArray(targets) ? targets : [])
+    .filter((t) => t?.type && t?.id != null)
+    .map((t) => ({ type: t.type, id: String(t.id) }))
+  if (!list.length) return {}
+  const data = await callRpc('pulse_save_counts', { p_targets: list })
+  const out = {}
+  for (const [key, value] of Object.entries(data || {})) {
+    out[key] = { count: Number(value?.count) || 0, saved: !!value?.saved }
+  }
+  return out
+}
+
+/* ============================================================
+   Writes — { data } or { error: { code } }. Never throw.
+   ============================================================ */
+
+/**
+ * @param {{ game: object, title: string, body?: string, isSpoiler?: boolean,
+ *   pollOptions?: string[]|null, pollDays?: 1|3|7|null }} input
+ * `pollOptions` null or empty means no poll. Resolves { data: toPost(item) }.
+ */
+export async function createPost({ game, title, body = '', isSpoiler = false, pollOptions = null, pollDays = null }) {
+  const snap = snapshotGame(game)
+  if (!snap || !String(title || '').trim()) return fail('invalid')
+  const options = Array.isArray(pollOptions)
+    ? pollOptions.map((label) => String(label ?? '').trim()).filter(Boolean)
+    : []
+  const hasPoll = options.length > 0
+
+  const result = await rpcWrite('post_create', {
+    p_igdb_game_id: snap.igdbGameId,
+    p_game_title: snap.gameTitle,
+    p_game_cover_image_id: snap.gameCoverImageId,
+    p_title: String(title).trim(),
+    p_body: body ?? '',
+    p_is_spoiler: !!isSpoiler,
+    p_poll_options: hasPoll ? options : null,
+    p_poll_days: hasPoll ? pollDays : null,
+  })
+  if (result.error) return result
+  const post = toPost(result.data)
+  if (!post) return fail('unknown')
+  announce()
+  return { data: post }
+}
+
+const POST_PATCH = { title: 'title', body: 'body', isSpoiler: 'is_spoiler' }
+
+/** Edit your own post: any of { title, body, isSpoiler }. */
+export async function editPost(id, patch = {}) {
+  const who = await requireUser()
+  if (who.error) return who
+  if (!id) return fail('invalid')
+
+  const next = {}
+  for (const [key, column] of Object.entries(POST_PATCH)) {
+    if (!Object.prototype.hasOwnProperty.call(patch, key)) continue
+    next[column] = key === 'isSpoiler' ? !!patch[key] : String(patch[key] ?? '')
+  }
+  if (Object.keys(next).length === 0) return fail('invalid')
+
+  const { data, error } = await supabase
+    .from('posts')
+    .update(next)
+    .eq('id', id)
+    .eq('user_id', who.userId)
+    .select('id, title, body, is_spoiler, edited_at')
+    .maybeSingle()
+
+  if (error) return fail(classifyError(error))
+  if (!data) return fail('not_allowed')
+  announce()
+  return {
+    data: {
+      id: data.id,
+      title: data.title,
+      body: data.body,
+      isSpoiler: !!data.is_spoiler,
+      editedAt: data.edited_at ?? null,
+    },
+  }
+}
+
+export async function deletePost(id) {
+  const who = await requireUser()
+  if (who.error) return who
+  if (!id) return fail('invalid')
+
+  const { data, error } = await supabase
+    .from('posts')
+    .delete()
+    .eq('id', id)
+    .eq('user_id', who.userId)
+    .select('id')
+
+  if (error) return fail(classifyError(error))
+  if (!data?.length) return fail('not_allowed')
+  announce()
+  return { data: { id } }
+}
+
+/** Vote, change the vote, or (optionId null) take it back. Resolves { data: toPoll }. */
+export async function votePoll(postId, optionId = null) {
+  if (!postId) return fail('invalid')
+  const result = await rpcWrite('post_vote', { p_post_id: postId, p_option_id: optionId || null })
+  if (result.error) return result
+  return { data: toPoll(result.data) }
+}
+
+/**
+ * Heart or un-heart a post, optimistically. `onChange({ liked, likeCount })`
+ * runs at once with the new state, and again with the old one if the write
+ * fails. Resolves { data: { liked, likeCount } } or { error }.
+ */
+export async function setPostLiked(post, liked, onChange) {
+  const prev = { liked: !!post?.liked, likeCount: Number(post?.likeCount) || 0 }
+  const want = !!liked
+  if (!post?.id) return fail('invalid')
+  if (prev.liked === want) return { data: prev }
+
+  const next = { liked: want, likeCount: Math.max(0, prev.likeCount + (want ? 1 : -1)) }
+  onChange?.(next)
+
+  const who = await requireUser()
+  if (who.error) {
+    onChange?.(prev)
+    return who
+  }
+
+  const { error } = want
+    ? await supabase.from('post_likes').insert({ post_id: post.id, user_id: who.userId })
+    : await supabase.from('post_likes').delete().eq('post_id', post.id).eq('user_id', who.userId)
+
+  // Already hearted (another tab, a retried tap): the row is there, so the
+  // state we showed is the true one.
+  if (error && !(want && error.code === '23505')) {
+    onChange?.(prev)
+    return fail(error.code === '42501' ? 'not_visible' : classifyError(error))
+  }
+  return { data: next }
+}
+
+async function postStillVisible(postId) {
+  try {
+    const data = await callRpc('post_get', { p_id: postId })
+    return !!data?.post
+  } catch (err) {
+    return err?.code === 'offline' ? 'offline' : false
+  }
+}
+
+/** Resolves { data: { id, postId } }. */
+export async function addReply({ postId, body, replyToUserId = null }) {
+  const who = await requireUser()
+  if (who.error) return who
+  if (!postId || !String(body || '').trim()) return fail('invalid')
+
+  const { data, error } = await supabase
+    .from('post_replies')
+    .insert({
+      post_id: postId,
+      user_id: who.userId,
+      body,
+      reply_to_user_id: replyToUserId || null,
+    })
+    .select('id, post_id, created_at')
+    .single()
+
+  if (error) {
+    // RLS: over the daily reply limit, or the post is gone / hidden / blocked.
+    if (error.code === '42501' && !/content_blocked|account_suspended/.test(error.message || '')) {
+      const visible = await postStillVisible(postId)
+      if (visible === 'offline') return fail('offline')
+      return fail(visible ? 'limit_reached' : 'not_visible')
+    }
+    return fail(classifyError(error))
+  }
+  return { data: { id: data.id, postId: data.post_id, createdAt: data.created_at } }
+}
+
+export async function editReply(id, body) {
+  const who = await requireUser()
+  if (who.error) return who
+  if (!id || !String(body || '').trim()) return fail('invalid')
+
+  const { data, error } = await supabase
+    .from('post_replies')
+    .update({ body })
+    .eq('id', id)
+    .eq('user_id', who.userId)
+    .select('id, body, edited_at')
+    .maybeSingle()
+
+  if (error) return fail(classifyError(error))
+  if (!data) return fail('not_allowed')
+  return { data: { id: data.id, body: data.body, editedAt: data.edited_at ?? null } }
+}
+
+export async function deleteReply(id) {
+  const who = await requireUser()
+  if (who.error) return who
+  if (!id) return fail('invalid')
+
+  const { data, error } = await supabase
+    .from('post_replies')
+    .delete()
+    .eq('id', id)
+    .eq('user_id', who.userId)
+    .select('id')
+
+  if (error) return fail(classifyError(error))
+  if (!data?.length) return fail('not_allowed')
+  return { data: { id } }
+}
+
+/** "Added to Backlog from this Pulse box". Resolves { data: { count, saved } }. */
+export async function pulseSave(type, id, igdbGameId) {
+  if (!type || id == null) return fail('invalid')
+  const result = await rpcWrite('pulse_save', {
+    p_type: type,
+    p_id: String(id),
+    p_igdb_game_id: Number(igdbGameId),
+  })
+  if (result.error) return result
+  return { data: { count: Number(result.data?.count) || 0, saved: true } }
+}
+
+export async function pulseUnsave(type, id) {
+  if (!type || id == null) return fail('invalid')
+  const result = await rpcWrite('pulse_unsave', { p_type: type, p_id: String(id) })
+  if (result.error) return result
+  return { data: { count: Number(result.data?.count) || 0, saved: false } }
+}

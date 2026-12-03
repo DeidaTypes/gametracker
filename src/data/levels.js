@@ -152,6 +152,7 @@ export const XP_SOURCE_LABELS = Object.freeze({
   review: 'Review posted',
   journal: 'Journal entry',
   list: 'Made a list',
+  post: 'Wrote a post',
   qa_answer: 'Answered a question',
   qa_best: 'Best answer picked',
   qa_ask: 'Asked a question',

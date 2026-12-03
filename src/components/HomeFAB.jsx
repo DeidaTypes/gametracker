@@ -8,6 +8,7 @@ import {
   LuListPlus,
   LuClock,
   LuMessageCircle,
+  LuFileText,
 } from 'react-icons/lu'
 import CreateListModal from './CreateListModal'
 import GamePickerSheet from './GamePickerSheet'
@@ -17,14 +18,14 @@ import { createList, addGameToList } from '../services/listService'
 import { logSession } from '../services/sessionService'
 import { useMotionPreference } from '../hooks/useMotionPreference'
 import { showToast } from './Toast'
-import { openReviewComposer as openReviewBox } from './composer/ComposerHost'
+import { openReviewComposer as openReviewBox, openPostComposer } from './composer/ComposerHost'
 import { hapticImpact, hapticSuccess } from '../utils/haptics'
 import './HomeFAB.css'
 
 // ── Radial item positions (from FAB center) ────────────────────────────────
-// Quarter-circle arc: 0° (straight up) → 90° (straight left), radius 100px.
+// Quarter-circle arc: 0° (straight up) → 90° (straight left), radius 136px.
 // tx = -r·sin(θ),  ty = -r·cos(θ)  where θ=0 is straight up, increasing CCW.
-// Items are evenly spaced at 30° so chord ≈ 52px > 44px button — no overlap.
+// Five items 22.5° apart, so chord ≈ 53px > 44px button — no overlap.
 // The icon CENTER lands at (tx, ty). Icon-only — no visible label pill; each
 // button still carries a descriptive aria-label for screen readers.
 const RADIAL_ITEMS = [
@@ -32,27 +33,34 @@ const RADIAL_ITEMS = [
     id: 'log',
     Icon: LuClock,
     tx: 0,
-    ty: -100,
+    ty: -136,
     ariaLabel: 'Log a session',
   },
   {
     id: 'review',
     Icon: LuPencilLine,
-    tx: -50,
-    ty: -87,
+    tx: -52,
+    ty: -126,
     ariaLabel: 'Write a review',
+  },
+  {
+    id: 'post',
+    Icon: LuFileText,
+    tx: -96,
+    ty: -96,
+    ariaLabel: 'Write a post',
   },
   {
     id: 'list',
     Icon: LuListPlus,
-    tx: -87,
-    ty: -50,
+    tx: -126,
+    ty: -52,
     ariaLabel: 'Create a list',
   },
   {
     id: 'message',
     Icon: LuMessageCircle,
-    tx: -100,
+    tx: -136,
     ty: 0,
     ariaLabel: 'Open messages',
   },
@@ -60,9 +68,9 @@ const RADIAL_ITEMS = [
 
 // ── Motion variants ────────────────────────────────────────────────────────
 
-// Stagger: 25ms × 3 intervals = 75ms offset for last item.
+// Stagger: 25ms × 4 intervals = 100ms offset for last item.
 // Spring stiffness:500, damping:36 settles visually in ~165ms.
-// Total perceived open time: 75 + 165 ≈ 240ms — within the 250ms target.
+// Total perceived open time: 100 + 165 ≈ 265ms.
 const containerVariants = {
   open: { transition: { staggerChildren: 0.025, delayChildren: 0 } },
   closed: { transition: { staggerChildren: 0.02, staggerDirection: -1 } },
@@ -98,6 +106,7 @@ function HomeFAB() {
   const [logGamePickerOpen, setLogGamePickerOpen] = useState(false)
   const [createListOpen, setCreateListOpen] = useState(false)
   const [gamePickerOpen, setGamePickerOpen] = useState(false)
+  const [postPickerOpen, setPostPickerOpen] = useState(false)
   const fabRef = useRef(null)
   const navigate = useNavigate()
   const { reduced } = useMotionPreference()
@@ -186,6 +195,11 @@ function HomeFAB() {
     setGamePickerOpen(true)
   }
 
+  const handlePost = () => {
+    closeRadial(false)
+    setPostPickerOpen(true)
+  }
+
   const handleList = () => {
     closeRadial(false)
     setCreateListOpen(true)
@@ -196,7 +210,13 @@ function HomeFAB() {
     navigate('/messages')
   }
 
-  const ITEM_HANDLERS = { log: handleLog, review: handleReview, list: handleList, message: handleMessage }
+  const ITEM_HANDLERS = {
+    log: handleLog,
+    review: handleReview,
+    post: handlePost,
+    list: handleList,
+    message: handleMessage,
+  }
 
   // ── List creation ────────────────────────────────────────────────────────
 
@@ -219,6 +239,13 @@ function HomeFAB() {
   const handleGamePicked = (game) => {
     setGamePickerOpen(false)
     openReviewBox({ game })
+  }
+
+  // ── Game picker (for Write a post) ──────────────────────────────────────
+
+  const handlePostGamePicked = (game) => {
+    setPostPickerOpen(false)
+    openPostComposer({ game })
   }
 
   // ── Render ───────────────────────────────────────────────────────────────
@@ -326,6 +353,15 @@ function HomeFAB() {
         onSelect={handleGamePicked}
         onCancel={() => {
           setGamePickerOpen(false)
+          fabRef.current?.focus()
+        }}
+      />
+
+      <GamePickerSheet
+        isOpen={postPickerOpen}
+        onSelect={handlePostGamePicked}
+        onCancel={() => {
+          setPostPickerOpen(false)
           fabRef.current?.focus()
         }}
       />

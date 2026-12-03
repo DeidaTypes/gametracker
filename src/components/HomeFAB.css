@@ -123,10 +123,12 @@ body[data-reduce-motion='true']:not([data-tab-shown='home']) .home-fab-root {
 }
 
 /* Per-item accent colours — session log reads as system cobalt, review
-   reads as review-green, list & message read as journal-purple (list is
-   social/curatorial, message is social/DM — same "social" hue). */
+   reads as review-green, post, list & message read as journal-purple (a
+   post is social writing, list is social/curatorial, message is social/DM —
+   same "social" hue). */
 .home-fab-item__btn--log     { --item-accent: var(--accent); }
 .home-fab-item__btn--review  { --item-accent: var(--accent-review); }
+.home-fab-item__btn--post    { --item-accent: var(--accent-journal); }
 .home-fab-item__btn--list    { --item-accent: var(--accent-journal); }
 .home-fab-item__btn--message { --item-accent: var(--accent-journal); }
 
