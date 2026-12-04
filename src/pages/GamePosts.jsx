@@ -170,6 +170,24 @@ export default function GamePosts() {
 
   const items = useMemo(() => posts.map(postToPulseItem).filter(Boolean), [posts])
 
+  // The top button shows once, only where the page has no button of its own:
+  // with a list of posts (it arrives with the list) and in the error state
+  // (whose own button is "Try again"). Loading shows none; empty shows only
+  // the centered one.
+  const writeAction = (
+    <div className="gp-actions">
+      <button
+        type="button"
+        className="gp-write"
+        onClick={writePost}
+        disabled={!composerGame}
+      >
+        <PenLine size={16} aria-hidden="true" />
+        Write a post
+      </button>
+    </div>
+  )
+
   let body
   if (status === 'loading') {
     body = (
@@ -206,6 +224,7 @@ export default function GamePosts() {
   } else {
     body = (
       <div className="gp-list">
+        {writeAction}
         {items.map((item, i) => (
           <PulsePost key={item.id} entry={{ kind: 'post', item }} followsReview={i === 0} />
         ))}
@@ -240,17 +259,7 @@ export default function GamePosts() {
         <span className="gp-header__spacer" aria-hidden="true" />
       </header>
 
-      <div className="gp-actions">
-        <button
-          type="button"
-          className="gp-write"
-          onClick={writePost}
-          disabled={!composerGame}
-        >
-          <PenLine size={16} aria-hidden="true" />
-          Write a post
-        </button>
-      </div>
+      {status === 'error' ? writeAction : null}
 
       {body}
     </div>

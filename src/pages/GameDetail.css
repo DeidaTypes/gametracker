@@ -522,7 +522,7 @@ html[data-app-theme="paper"] .gd-hero::after {
   position: relative;
   /* Stack above the hero's extended glow (z-index 0–2 of .gd-hero). */
   z-index: 3;
-  padding: 32px 20px 0;
+  padding: var(--space-12) 20px 0;
   /* Transparent — the ambient body gradient supplies the page background and
      the hero's glow has already faded into it by this point. */
   background: transparent;
