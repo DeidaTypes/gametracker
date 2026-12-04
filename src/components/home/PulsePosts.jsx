@@ -12,6 +12,7 @@ import { useReactions } from '../../hooks/useReactions'
 import { useLikeState, publishLikeState } from '../../hooks/useLikeState'
 import { likeReview, unlikeReview } from '../../services/likeService'
 import { ActionRow, EVENT_REACTION_EMOJI } from './HomeReviewCard'
+import { pulseSaveTarget } from '../../services/postService'
 import { formatActivityDate } from '../../utils/formatActivityDate'
 import { useMotionPreference } from '../../hooks/useMotionPreference'
 import { useListPreview } from '../../hooks/useListPreview'
@@ -235,18 +236,31 @@ function PulseActions({
 
   if (!showHeart) return null
 
+  // Backlog is for other people's posts only.
+  const backlog = showBacklog && !item.isOwn && item.game ? item.game : null
+
   return (
     <ActionRow
-      bare
       likeActive={active}
       likeInteractive={!heartReadOnly}
       likeCount={count}
       commentCount={item.commentCount ?? 0}
       onLike={onHeart}
       onComment={onComments}
-      backlogGame={showBacklog ? item.game : null}
+      backlogGame={backlog}
+      backlogSaveTarget={backlog ? pulseSaveTarget(item) : null}
     />
   )
+}
+
+/**
+ * The box: one rounded container holding the tappable body (a band, moment
+ * card or cluster row, each its own <button>) and, under it, the action row.
+ * The row is a sibling of that button, never inside it, so a tap on a row
+ * button cannot reach the body.
+ */
+function PulseBox({ kind, children }) {
+  return <div className={`pulse-post__box pulse-post__box--${kind}`}>{children}</div>
 }
 
 function MomentCard({ game, title, icon: Icon, detail, onClick, coverPriority }) {
@@ -352,12 +366,14 @@ function FinishedPost({ item, coverPriority, followsReview, navigate }) {
           <span className="pulse-post__verb pulse-post__verb--status">finished</span>
           <PulseTime when={when} />
         </p>
-        <FinishedBand
-          item={item}
-          coverPriority={coverPriority}
-          onGameClick={(e) => goGame(navigate, item.game, e)}
-        />
-        <PulseActions item={item} onComments={onComments} showBacklog />
+        <PulseBox kind="band">
+          <FinishedBand
+            item={item}
+            coverPriority={coverPriority}
+            onGameClick={(e) => goGame(navigate, item.game, e)}
+          />
+          <PulseActions item={item} onComments={onComments} showBacklog />
+        </PulseBox>
       </div>
     </PulseShell>
   )
@@ -384,13 +400,15 @@ function RatedPost({ item, coverPriority, followsReview, navigate }) {
           <span className="pulse-post__verb pulse-post__verb--opinion">rated</span>
           <PulseTime when={when} />
         </p>
-        <FinishedBand
-          item={item}
-          coverPriority={coverPriority}
-          showFinishedBadge={false}
-          onGameClick={(e) => goGame(navigate, item.game, e)}
-        />
-        <PulseActions item={item} isReviewType onComments={onComments} />
+        <PulseBox kind="band">
+          <FinishedBand
+            item={item}
+            coverPriority={coverPriority}
+            showFinishedBadge={false}
+            onGameClick={(e) => goGame(navigate, item.game, e)}
+          />
+          <PulseActions item={item} isReviewType onComments={onComments} />
+        </PulseBox>
       </div>
     </PulseShell>
   )
@@ -423,33 +441,35 @@ function ClusterPost({ entry, coverPriority, followsReview, navigate }) {
           <span className="pulse-post__verb pulse-post__verb--status">finished</span>
           <span className="pulse-post__time">{'\u00b7'} this week</span>
         </p>
-        <button
-          type="button"
-          className="pulse-post__cl"
-          onClick={(e) => goGame(navigate, lead.game, e)}
-        >
-          <img
-            className="pulse-post__cl-cover"
-            src={coverSrc(lead, 21)}
-            alt=""
-            width={42}
-            height={56}
-            onError={handleImgError}
-            {...(coverPriority || { loading: 'lazy', decoding: 'async' })}
-          />
-          <span className="pulse-post__cl-text">
-            <b>{lead.game?.title || ''}</b>
-            <span>{joinNames(members)}</span>
-          </span>
-          <span className="pulse-post__stack" aria-hidden="true">
-            {stack.map((m) => (
-              <span key={m.id} className="pulse-post__stack-av">
-                <Avatar user={m.author} size="xs" />
-              </span>
-            ))}
-          </span>
-        </button>
-        <PulseActions item={heartItem} onComments={onComments} showBacklog />
+        <PulseBox kind="cl">
+          <button
+            type="button"
+            className="pulse-post__cl"
+            onClick={(e) => goGame(navigate, lead.game, e)}
+          >
+            <img
+              className="pulse-post__cl-cover"
+              src={coverSrc(lead, 21)}
+              alt=""
+              width={42}
+              height={56}
+              onError={handleImgError}
+              {...(coverPriority || { loading: 'lazy', decoding: 'async' })}
+            />
+            <span className="pulse-post__cl-text">
+              <b>{lead.game?.title || ''}</b>
+              <span>{joinNames(members)}</span>
+            </span>
+            <span className="pulse-post__stack" aria-hidden="true">
+              {stack.map((m) => (
+                <span key={m.id} className="pulse-post__stack-av">
+                  <Avatar user={m.author} size="xs" />
+                </span>
+              ))}
+            </span>
+          </button>
+          <PulseActions item={heartItem} onComments={onComments} showBacklog />
+        </PulseBox>
       </div>
     </PulseShell>
   )
@@ -568,14 +588,16 @@ function SessionsPost({ entry, coverPriority, followsReview, navigate }) {
           <span className="pulse-post__verb pulse-post__verb--status">{verb}</span>
           <PulseTime when={when} />
         </p>
-        <MomentCard
-          game={item.game}
-          icon={Gamepad2}
-          detail={detail}
-          coverPriority={coverPriority}
-          onClick={(e) => goGame(navigate, item.game, e)}
-        />
-        <PulseActions item={item} onComments={onComments} showBacklog />
+        <PulseBox kind="mom">
+          <MomentCard
+            game={item.game}
+            icon={Gamepad2}
+            detail={detail}
+            coverPriority={coverPriority}
+            onClick={(e) => goGame(navigate, item.game, e)}
+          />
+          <PulseActions item={item} onComments={onComments} showBacklog />
+        </PulseBox>
       </div>
     </PulseShell>
   )
@@ -665,56 +687,58 @@ function ListPost({ item, preview, gameCount, coverPriority, followsReview, navi
           <span className="pulse-post__verb pulse-post__verb--journal">made a list</span>
           <PulseTime when={when} />
         </p>
-        <button
-          type="button"
-          className={lbClass}
-          onClick={(e) => {
-            e.stopPropagation()
-            if (item.listId) navigate(`/list/${item.listId}`)
-          }}
-        >
-          {hasBackdropArt && (
-            <>
-              {backdropCoverUrl ? (
-                <span
-                  className="pulse-post__lb-bg pulse-post__lb-bg--single"
-                  style={{ '--pulse-lb-cover': `url("${backdropCoverUrl}")` }}
-                  aria-hidden="true"
-                />
-              ) : (
-                <span className="pulse-post__lb-bg pulse-post__lb-bg--grid" aria-hidden="true">
-                  {gridCovers.map((url, i) => (
-                    <span
-                      key={url || i}
-                      className="pulse-post__lb-bg-cell"
-                      style={{ '--pulse-lb-cover': `url("${url}")` }}
-                    />
-                  ))}
-                </span>
-              )}
-              <span className="pulse-post__lb-tint" aria-hidden="true" />
-            </>
-          )}
-          <span className="pulse-post__lb-fan">
-            <ListCoverCluster
-              variant="poster"
-              games={games}
-              coverImageUrl={coverImageUrl}
-              name={listName || ''}
-            />
-          </span>
-          <span className="pulse-post__fin-text">
-            <span className="pulse-post__fin-badge">
-              <Layers size={13} aria-hidden="true" />
-              List
+        <PulseBox kind="band">
+          <button
+            type="button"
+            className={lbClass}
+            onClick={(e) => {
+              e.stopPropagation()
+              if (item.listId) navigate(`/list/${item.listId}`)
+            }}
+          >
+            {hasBackdropArt && (
+              <>
+                {backdropCoverUrl ? (
+                  <span
+                    className="pulse-post__lb-bg pulse-post__lb-bg--single"
+                    style={{ '--pulse-lb-cover': `url("${backdropCoverUrl}")` }}
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <span className="pulse-post__lb-bg pulse-post__lb-bg--grid" aria-hidden="true">
+                    {gridCovers.map((url, i) => (
+                      <span
+                        key={url || i}
+                        className="pulse-post__lb-bg-cell"
+                        style={{ '--pulse-lb-cover': `url("${url}")` }}
+                      />
+                    ))}
+                  </span>
+                )}
+                <span className="pulse-post__lb-tint" aria-hidden="true" />
+              </>
+            )}
+            <span className="pulse-post__lb-fan">
+              <ListCoverCluster
+                variant="poster"
+                games={games}
+                coverImageUrl={coverImageUrl}
+                name={listName || ''}
+              />
             </span>
-            <span className="pulse-post__fin-title pulse-post__lb-title">
-              {listName || 'Untitled list'}
+            <span className="pulse-post__fin-text">
+              <span className="pulse-post__fin-badge">
+                <Layers size={13} aria-hidden="true" />
+                List
+              </span>
+              <span className="pulse-post__fin-title pulse-post__lb-title">
+                {listName || 'Untitled list'}
+              </span>
+              {subline && <span className="pulse-post__lb-sub">{subline}</span>}
             </span>
-            {subline && <span className="pulse-post__lb-sub">{subline}</span>}
-          </span>
-        </button>
-        <PulseActions item={item} onComments={onComments} />
+          </button>
+          <PulseActions item={item} onComments={onComments} />
+        </PulseBox>
       </div>
     </PulseShell>
   )
@@ -748,18 +772,20 @@ function StartedRunPost({ entry, coverPriority, followsReview, navigate }) {
           </span>
           <PulseTime when={when} />
         </p>
-        <MomentCard
-          game={item.game}
-          title={titleLine}
-          icon={Play}
-          detail="Started playing"
-          coverPriority={coverPriority}
-          onClick={(e) => {
-            e.stopPropagation()
-            goUserActivity(navigate, item.author)
-          }}
-        />
-        <PulseActions item={item} onComments={onComments} />
+        <PulseBox kind="mom">
+          <MomentCard
+            game={item.game}
+            title={titleLine}
+            icon={Play}
+            detail="Started playing"
+            coverPriority={coverPriority}
+            onClick={(e) => {
+              e.stopPropagation()
+              goUserActivity(navigate, item.author)
+            }}
+          />
+          <PulseActions item={item} onComments={onComments} />
+        </PulseBox>
       </div>
     </PulseShell>
   )
@@ -786,14 +812,16 @@ function StartedPost({ item, coverPriority, followsReview, navigate }) {
           <span className="pulse-post__verb pulse-post__verb--status">started</span>
           <PulseTime when={when} />
         </p>
-        <MomentCard
-          game={item.game}
-          icon={Play}
-          detail="Started playing"
-          coverPriority={coverPriority}
-          onClick={(e) => goGame(navigate, item.game, e)}
-        />
-        <PulseActions item={item} onComments={onComments} showBacklog />
+        <PulseBox kind="mom">
+          <MomentCard
+            game={item.game}
+            icon={Play}
+            detail="Started playing"
+            coverPriority={coverPriority}
+            onClick={(e) => goGame(navigate, item.game, e)}
+          />
+          <PulseActions item={item} onComments={onComments} showBacklog />
+        </PulseBox>
       </div>
     </PulseShell>
   )
@@ -820,14 +848,16 @@ function OwnPost({ item, coverPriority, followsReview, navigate }) {
           <span className="pulse-post__verb pulse-post__verb--status">finished</span>
           <PulseTime when={when} />
         </p>
-        <MomentCard
-          game={item.game}
-          icon={HiOutlineFlag}
-          detail="Finished"
-          coverPriority={coverPriority}
-          onClick={(e) => goGame(navigate, item.game, e)}
-        />
-        <PulseActions item={item} onComments={onComments} heartReadOnly />
+        <PulseBox kind="mom">
+          <MomentCard
+            game={item.game}
+            icon={HiOutlineFlag}
+            detail="Finished"
+            coverPriority={coverPriority}
+            onClick={(e) => goGame(navigate, item.game, e)}
+          />
+          <PulseActions item={item} onComments={onComments} heartReadOnly />
+        </PulseBox>
       </div>
     </PulseShell>
   )
@@ -894,21 +924,23 @@ function CompactPost({ item, coverPriority, followsReview, navigate }) {
           </span>
           <PulseTime when={when} />
         </p>
-        {(cardGame || cardTitle) && (
-          <MomentCard
-            game={cardGame}
-            title={cardTitle}
-            icon={cardIcon}
-            detail={detail}
-            coverPriority={coverPriority}
-            onClick={onCardClick}
+        <PulseBox kind="mom">
+          {(cardGame || cardTitle) && (
+            <MomentCard
+              game={cardGame}
+              title={cardTitle}
+              icon={cardIcon}
+              detail={detail}
+              coverPriority={coverPriority}
+              onClick={onCardClick}
+            />
+          )}
+          <PulseActions
+            item={item}
+            onComments={onComments}
+            showBacklog={Boolean(item.game) && item.type !== 'listed'}
           />
-        )}
-        <PulseActions
-          item={item}
-          onComments={onComments}
-          showBacklog={Boolean(item.game) && item.type !== 'listed'}
-        />
+        </PulseBox>
       </div>
     </PulseShell>
   )

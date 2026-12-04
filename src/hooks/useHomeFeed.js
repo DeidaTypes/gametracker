@@ -7,6 +7,7 @@ import { isQaQuestionHidden, useQaHides } from '../pages/qa/qaHides'
 import { ACTIVITY_EVENT_LOGGED, PULSE_ITEM_REMOVED, emitPulseItemRemoved } from '../services/activityEventsService'
 import { prefetchLikeStatesForReviews } from './useLikeState'
 import { prefetchReactionsBatch } from './useReactions'
+import { clearPulseSaveStates, loadPulseSaveCounts } from '../services/postService'
 import { APP_RESUMED_EVENT, isLongAbsence } from './useAppResume'
 import { getSWR, peekSWR, updateSWR } from '../services/swrCache'
 import { isDuplicateCompletionOrReview, isRepeatMoment } from '../utils/homeFeedDedupe'
@@ -38,7 +39,7 @@ export function removePulseFeedItem(userId, itemId, pageSize = 15) {
  * mark their ids in-flight synchronously, which is what stops the
  * about-to-mount cards from firing their own individual queries.
  */
-function prefetchRowInteractions(pageItems) {
+function prefetchRowInteractions(pageItems, { force = false } = {}) {
   const reviewRows = pageItems.filter((it) => REVIEW_ITEM_TYPES.has(it.type))
   const reviewIds = reviewRows.map((it) => it.id)
   if (reviewIds.length) {
@@ -52,6 +53,10 @@ function prefetchRowInteractions(pageItems) {
   // Only non-review rows carry a reactionTargetId (see getHomeFeed).
   const activityIds = pageItems.map((it) => it.reactionTargetId).filter(Boolean)
   if (activityIds.length) prefetchReactionsBatch('activity', activityIds)
+
+  // The Backlog count on each box: one pulse_save_counts call for the whole
+  // page. It does not hold the page back; the counts fill in when they land.
+  loadPulseSaveCounts(pageItems, { force })
 }
 
 
@@ -209,6 +214,14 @@ export function useHomeFeed({ pageSize = 15 } = {}) {
   const [scope, setScope] = useState(cachedPageOne?.scope ?? 'following')
   const [error, setError] = useState(null)
 
+  // The saved flags belong to whoever is signed in.
+  const lastUserIdRef = useRef(user?.id ?? null)
+  useEffect(() => {
+    const id = user?.id ?? null
+    if (lastUserIdRef.current !== id) clearPulseSaveStates()
+    lastUserIdRef.current = id
+  }, [user?.id])
+
   const cursorRef = useRef(cachedPageOne?.nextCursor ?? null)
   const scopeRef = useRef(cachedPageOne?.scope ?? null)
 
@@ -234,7 +247,7 @@ export function useHomeFeed({ pageSize = 15 } = {}) {
         ttlMs: FEED_TTL_MS,
         force,
       })
-      prefetchRowInteractions(result.items)
+      prefetchRowInteractions(result.items, { force })
       setItems(result.items)
       setHasMore(result.hasMore)
       setScope(result.scope)

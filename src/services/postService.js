@@ -251,6 +251,96 @@ export async function pulseSaveCounts(targets) {
 }
 
 /* ============================================================
+   Backlog save counts — the number on a Pulse box's Backlog button
+   ============================================================ */
+
+const SAVE_COUNTS_MAX = 60
+// Same lifetime as page 1 of the feed (useHomeFeed's FEED_TTL_MS), so a
+// quick return to Home reuses what is on screen and makes no request.
+const SAVE_COUNTS_TTL_MS = 60 * 1000
+const NO_SAVE = Object.freeze({ count: 0, saved: false })
+const QA_ITEM_TYPES = new Set(['qa_asked', 'qa_best'])
+const REVIEW_ITEM_TYPES = new Set(['reviewed', 'rated'])
+
+const saveStates = new Map() // "type:id" -> { count, saved }
+const saveFetchedAt = new Map() // "type:id" -> ms of the last server read
+const saveListeners = new Set()
+
+export function pulseSaveKey(target) {
+  return target ? `${target.type}:${target.id}` : null
+}
+
+/**
+ * What a Pulse item is saved under: a review or rating by its review id,
+ * every other activity row by its activity event id. Null when the item
+ * has nothing to save (own posts, Q&A rows, no game).
+ */
+export function pulseSaveTarget(item) {
+  if (!item?.id || item.isOwn || item.game?.id == null) return null
+  if (QA_ITEM_TYPES.has(item.type)) return null
+  return { type: REVIEW_ITEM_TYPES.has(item.type) ? 'review' : 'activity', id: String(item.id) }
+}
+
+/** A stable object per key: same reference until the key changes, so it suits useSyncExternalStore. */
+export function getPulseSaveState(key) {
+  return (key && saveStates.get(key)) || NO_SAVE
+}
+
+export function setPulseSaveState(key, state) {
+  if (!key) return
+  saveStates.set(key, { count: Math.max(0, Number(state?.count) || 0), saved: !!state?.saved })
+  saveListeners.forEach((listener) => listener())
+}
+
+/** `saved` is per account, so a different signed-in user starts from nothing. */
+export function clearPulseSaveStates() {
+  saveStates.clear()
+  saveFetchedAt.clear()
+  saveListeners.forEach((listener) => listener())
+}
+
+export function subscribePulseSaves(listener) {
+  saveListeners.add(listener)
+  return () => saveListeners.delete(listener)
+}
+
+/**
+ * One pulse_save_counts call for a page of Pulse items (at most 60 targets),
+ * kept in the module Map above. Targets read within the last minute are not
+ * asked for again; `force` (pull to refresh) asks for all of them. Never
+ * throws: if the read fails the buttons simply show no count.
+ */
+export async function loadPulseSaveCounts(items, { force = false } = {}) {
+  const now = Date.now()
+  const targets = []
+  const seen = new Set()
+  for (const item of items || []) {
+    const target = pulseSaveTarget(item)
+    const key = pulseSaveKey(target)
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    if (!force && now - (saveFetchedAt.get(key) || 0) < SAVE_COUNTS_TTL_MS) continue
+    targets.push(target)
+    if (targets.length === SAVE_COUNTS_MAX) break
+  }
+  if (!targets.length) return
+  try {
+    const counts = await pulseSaveCounts(targets)
+    const readAt = Date.now()
+    for (const target of targets) {
+      const key = pulseSaveKey(target)
+      saveFetchedAt.set(key, readAt)
+      // Targets nobody saved are left out of the reply.
+      const state = counts[`${target.type}:${target.id}`] || NO_SAVE
+      saveStates.set(key, { count: state.count, saved: state.saved })
+    }
+    saveListeners.forEach((listener) => listener())
+  } catch {
+    // No counts this time; the Backlog buttons still work.
+  }
+}
+
+/* ============================================================
    Writes — { data } or { error: { code } }. Never throw.
    ============================================================ */
 

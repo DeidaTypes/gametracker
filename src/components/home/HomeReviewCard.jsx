@@ -22,6 +22,7 @@ import { formatActivityDate } from '../../utils/formatActivityDate'
 import { hapticImpact } from '../../utils/haptics'
 import { useMotionPreference } from '../../hooks/useMotionPreference'
 import BacklogPill from './BacklogPill'
+import { pulseSaveTarget } from '../../services/postService'
 import './HomeReviewCard.css'
 
 // Fixed single emoji so the generic cross-surface reactions table
@@ -185,11 +186,15 @@ function ExpandableBody({ text, onClick }) {
 }
 
 /**
- * ActionRow — Like + Reply pills beneath a top rule. Counts show from 1;
- * at zero the verb labels ("Like" / "Reply") show instead.
+ * ActionRow — one quiet row inside the box, under a hairline: heart,
+ * replies, Backlog. Flat buttons, icon + count, each a 44px tap area. A count
+ * of zero shows the icon alone.
+ *
+ * `backlogGame` (null on your own posts) adds the Backlog button;
+ * `backlogSaveTarget` is { type, id } for its count. The same row, with the
+ * same classes, sits inside the review card and every Pulse box.
  */
 export function ActionRow({
-  bare = false,
   likeActive,
   likeInteractive,
   likeCount,
@@ -197,6 +202,7 @@ export function ActionRow({
   onLike,
   onComment,
   backlogGame,
+  backlogSaveTarget = null,
 }) {
   const { reduced } = useMotionPreference()
   const [heartPop, setHeartPop] = useState(false)
@@ -212,21 +218,18 @@ export function ActionRow({
     prevLikeActive.current = likeActive
   }, [likeActive, likeInteractive, reduced])
 
-  const likeLabel = likeCount > 0 ? String(likeCount) : 'Like'
-  const commentLabel = commentCount > 0 ? String(commentCount) : 'Reply'
-
-  const likePillClass = [
-    'home-review-card__social-pill',
-    'home-review-card__social-pill--like',
-    likeActive && likeInteractive ? 'home-review-card__social-pill--like-active' : '',
-    !likeInteractive ? 'home-review-card__social-pill--inert' : '',
+  const likeClass = [
+    'home-review-card__fb',
+    'home-review-card__fb--like',
+    likeActive && likeInteractive ? 'home-review-card__fb--like-active' : '',
+    !likeInteractive ? 'home-review-card__fb--inert' : '',
   ]
     .filter(Boolean)
     .join(' ')
 
   const heartIconClass = [
-    'home-review-card__social-pill-icon',
-    heartPop ? 'home-review-card__social-pill-icon--pop' : '',
+    'home-review-card__fb-icon',
+    heartPop ? 'home-review-card__fb-icon--pop' : '',
   ]
     .filter(Boolean)
     .join(' ')
@@ -236,22 +239,15 @@ export function ActionRow({
       <span className={heartIconClass} aria-hidden="true">
         {likeActive ? <HiHeart /> : <HiOutlineHeart />}
       </span>
-      <span className="home-review-card__social-pill-label">{likeLabel}</span>
+      {likeCount > 0 && <span className="home-review-card__fb-count">{likeCount}</span>}
     </>
   )
 
-  const actionsClass = [
-    'home-review-card__actions',
-    bare ? 'home-review-card__actions--bare' : '',
-  ]
-    .filter(Boolean)
-    .join(' ')
-
   return (
-    <div className={actionsClass}>
+    <div className="home-review-card__actions">
       {likeInteractive ? (
         <Pressable
-          className={likePillClass}
+          className={likeClass}
           onClick={(e) => {
             onLike(e)
             if (e.detail !== 0) e.currentTarget.blur()
@@ -262,25 +258,30 @@ export function ActionRow({
           {likeInner}
         </Pressable>
       ) : (
-        <span className={likePillClass} aria-disabled="true" aria-label={likeLabel}>
+        <span
+          className={likeClass}
+          aria-disabled="true"
+          aria-label={likeCount > 0 ? `${likeCount} reactions` : 'Reactions'}
+        >
           {likeInner}
         </span>
       )}
 
       <Pressable
-        className="home-review-card__social-pill home-review-card__social-pill--comment"
+        className="home-review-card__fb home-review-card__fb--comment"
         onClick={(e) => {
           onComment(e)
           if (e.detail !== 0) e.currentTarget.blur()
         }}
         aria-label={commentCount > 0 ? `${commentCount} replies` : 'Reply'}
       >
-        <span className="home-review-card__social-pill-icon" aria-hidden="true">
+        <span className="home-review-card__fb-icon" aria-hidden="true">
           <HiOutlineChat />
         </span>
-        <span className="home-review-card__social-pill-label">{commentLabel}</span>
+        {commentCount > 0 && <span className="home-review-card__fb-count">{commentCount}</span>}
       </Pressable>
-      {backlogGame ? <BacklogPill game={backlogGame} className="backlog-pill--review" /> : null}
+
+      {backlogGame ? <BacklogPill game={backlogGame} saveTarget={backlogSaveTarget} /> : null}
     </div>
   )
 }
@@ -442,10 +443,10 @@ function GameZone({
  *      bare rating is a genuinely short card. See <ExpandableBody/>.
  *      Tap routes to the review's own detail (`/review/:id`) when one
  *      exists, else `/game/:id` — see goToBody.
- *   C+D. FOOTER — one line: byline (small avatar + username + the
- *      type-colored verb + compact timestamp) on the left, like +
- *      comment inline on the right — no divider between them. See
- *      <ActionRow inline/>.
+ *   C. FOOTER — the byline (small avatar + username + the type-colored
+ *      verb + compact timestamp).
+ *   D. ACTIONS — heart, replies, Backlog in one quiet row inside the
+ *      card, under a hairline. See <ActionRow/>.
  *
  * Card height follows content: nothing is fixed-height and nothing
  * reserves space for a zone the event doesn't have.
@@ -698,6 +699,7 @@ export default function HomeReviewCard({
         onLike={handleHeartClick}
         onComment={handleComment}
         backlogGame={!item.isOwn ? item.game : null}
+        backlogSaveTarget={!item.isOwn ? pulseSaveTarget(item) : null}
       />
     </ReviewCardShell>
   )

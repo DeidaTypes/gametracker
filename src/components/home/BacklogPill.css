@@ -1,61 +1,25 @@
-.backlog-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-4);
-  box-sizing: border-box;
-  height: 30px;
-  padding: 0 11px;
-  margin: 0;
-  border-radius: var(--radius-full);
-  border: 1px solid var(--color-border);
-  background: none;
-  color: var(--color-text-secondary);
-  font-family: var(--font-body);
-  font-size: 12.5px;
-  font-weight: var(--font-weight-semibold);
-  line-height: 1;
-  cursor: pointer;
-  flex: none;
-  min-width: 0;
-  min-height: 0;
-  -webkit-tap-highlight-color: transparent;
-  transition:
-    background 200ms var(--ease-fade),
-    color 200ms var(--ease-fade),
-    border-color 200ms var(--ease-fade);
-}
+/* Backlog button in the action row. The row's shared look (flat, 44px tap
+   area, icon + count) lives in HomeReviewCard.css; this is only what is
+   particular to Backlog. */
 
-.backlog-pill svg {
-  flex: none;
-}
-
-.backlog-pill--on {
-  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
-  border-color: transparent;
-  color: var(--accent-review-text);
+/* In the Backlog: the bookmark fills in the review green. Not tappable.
+   The extra class keeps this above the row's base color whatever order
+   the two stylesheets load in. */
+.home-review-card__actions .home-review-card__fb.home-review-card__fb--saved {
+  color: var(--accent-review);
   cursor: default;
 }
 
-.backlog-pill--review {
-  margin-left: auto;
-  height: 34px;
-  padding: 0 13px;
-  background: var(--bg-surface-2);
-  border: 1px solid var(--color-border);
-  font-size: 11.5px;
+.home-review-card__actions .home-review-card__fb.home-review-card__fb--saved svg {
+  fill: currentColor;
 }
 
-.backlog-pill--review svg {
-  width: 14px;
-  height: 14px;
-}
-
-.backlog-pill--started {
-  flex: none;
+.home-review-card__fb--backlog {
+  transition: color 200ms var(--ease-fade);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .backlog-pill {
+  .home-review-card__fb--backlog {
     transition-duration: 0ms;
   }
 }

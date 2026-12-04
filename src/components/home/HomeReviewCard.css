@@ -18,8 +18,8 @@
         "more". Absent entirely when the event has no text.
      C. Footer (home-review-card__footer) — byline only (small avatar +
         muted username + type-colored verb + compact timestamp).
-     D. Actions (home-review-card__actions) — Like + Reply pills below
-        a top rule.
+     D. Actions (home-review-card__actions) — heart, replies and Backlog
+        as one flat row inside the card, under a hairline.
 
    Nothing here sets a height. Card height follows content: a bare
    rating is a short card, a long review is a tall one.
@@ -463,45 +463,56 @@ button.home-review-card__game-title:focus-visible {
   white-space: nowrap;
 }
 
-/* ── D — ACTIONS: Like + Reply pills below a top rule. ── */
+/* ── D — ACTIONS: one quiet row inside the box, under a hairline.
+   Heart, replies, Backlog: flat buttons (no border, no pill), icon + count,
+   each a 44px tap area. The row is shared by the review card and every
+   Pulse box (see PulsePosts.css for how a box carries it).
+   Inside this card the row bleeds past the card padding so the first icon
+   lines up with the text above it, and it takes the card's bottom padding
+   so the 46px sits flush on the card's edge. ── */
 .home-review-card__actions {
   display: flex;
   align-items: center;
-  gap: var(--space-8);
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--color-border);
+  /* 14px between buttons is the approved row (checkpoint_posts_and_polls.html .foot). */
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  gap: 14px;
+  box-sizing: border-box;
+  height: 46px;
+  margin: var(--space-12) calc(-1 * var(--space-8)) calc(-1 * var(--space-12));
+  padding: 0;
+  border-top: 1px solid var(--border-subtle);
 }
 
-.home-review-card__actions--bare {
-  margin-top: var(--space-8);
-  padding-top: 0;
-  border-top: none;
-}
-
-.home-review-card__social-pill {
+/* The 44px tap area is explicit: Pulse boxes switch the global 44px
+   minimum off for their buttons (.pulse-post button), and a row button
+   must keep it. */
+.home-review-card__actions .home-review-card__fb {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-4);
+  /* Icon-to-count gap from the approved row (.fb). */
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  gap: 6px;
   box-sizing: border-box;
-  height: 34px;
-  padding: 0 13px;
-  border-radius: var(--radius-full);
-  background: var(--bg-surface-2);
-  border: 1px solid var(--color-border);
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 var(--space-8);
+  border: 0;
+  border-radius: 0;
+  background: none;
   font-family: var(--font-body);
-  font-size: 11.5px;
-  font-weight: var(--font-weight-semibold);
+  font-size: 13.5px;
+  font-weight: var(--font-weight-medium);
   line-height: 1;
-  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
   cursor: pointer;
-  min-width: 0;
-  min-height: 0;
   -webkit-tap-highlight-color: transparent;
   outline: none;
 }
 
-.home-review-card__social-pill-icon {
+.home-review-card__fb-icon {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -509,12 +520,13 @@ button.home-review-card__game-title:focus-visible {
   color: inherit;
 }
 
-.home-review-card__social-pill-icon svg {
-  width: 14px;
-  height: 14px;
+.home-review-card__actions .home-review-card__fb svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
 }
 
-.home-review-card__social-pill-icon--pop {
+.home-review-card__fb-icon--pop {
   animation: home-review-card-heart-pop 180ms ease;
 }
 
@@ -532,38 +544,27 @@ button.home-review-card__game-title:focus-visible {
   }
 }
 
-.home-review-card__social-pill-label {
+.home-review-card__fb-count {
   flex-shrink: 0;
 }
 
-.home-review-card__social-pill--like-active {
-  background: var(--bg-surface-2);
-  background: color-mix(in srgb, var(--accent-journal) 16%, transparent);
-  border-color: var(--color-border);
-  border-color: color-mix(in srgb, var(--accent-journal) 55%, transparent);
-  color: var(--accent-journal-text);
+/* Heart on: danger, filled (the icon swaps to the solid heart). */
+.home-review-card__actions .home-review-card__fb--like-active {
+  color: var(--status-danger);
 }
 
-.home-review-card__social-pill--inert {
+.home-review-card__actions .home-review-card__fb--inert {
   cursor: default;
-  color: var(--color-text-tertiary);
 }
 
-.home-review-card__social-pill--inert.home-review-card__social-pill--like-active {
-  background: var(--bg-surface-2);
-  border-color: var(--color-border);
-  color: var(--color-text-tertiary);
-}
-
-@media (hover: hover) {
-  .home-review-card__social-pill:focus-visible {
-    outline: 2px solid var(--color-border-focus);
-    outline-offset: 2px;
-  }
+.home-review-card__actions .home-review-card__fb:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: -2px;
+  border-radius: var(--radius-sm);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .home-review-card__social-pill-icon--pop {
+  .home-review-card__fb-icon--pop {
     animation: none;
   }
 }

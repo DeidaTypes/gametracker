@@ -1,66 +1,92 @@
-import React, { useEffect, useRef, useState } from 'react'
-import { BookmarkPlus, Check } from 'lucide-react'
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Bookmark } from 'lucide-react'
 import Pressable from '../Pressable'
 import { addGameToBacklog, getGameStatus } from '../../services/libraryService'
+import {
+  getPulseSaveState,
+  pulseSave,
+  pulseSaveKey,
+  setPulseSaveState,
+  subscribePulseSaves,
+} from '../../services/postService'
 import { showToast } from '../Toast'
 import { hapticImpact } from '../../utils/haptics'
 import './BacklogPill.css'
 
 /**
- * Quick-add to Backlog (Want to Play) on someone else's game post.
- * Visible only when the game was not in the viewer's library at mount.
+ * The Backlog button in a Pulse box's action row: a bookmark and the number
+ * of people who added the game to their Backlog from this box. (The file
+ * keeps its old "pill" name; it is a flat row button now.)
+ *
+ * Tap: the existing addGameToBacklog flow and toast, then pulse_save. The
+ * icon fills and the count goes up by one at once; if the Backlog write
+ * fails both are put back. If only pulse_save fails the game is in the
+ * Backlog, so the icon stays filled and just the count is put back.
+ *
+ * Already in the library (when the box shows, or once any box adds it):
+ * filled and not tappable. The caller leaves this out on your own posts.
+ *
+ * @param {{ game: object, saveTarget?: { type: string, id: string } | null, className?: string }} props
+ *   `saveTarget` is what the count is kept under; without one the button
+ *   works and shows no number.
  */
-export default function BacklogPill({ game, isOwn = false, className = '' }) {
+export default function BacklogPill({ game, saveTarget = null, className = '' }) {
   const gameId = game?.id
-  const eligibleAtMount = useRef(
-    !isOwn && gameId != null && getGameStatus(gameId) == null
-  ).current
+  const key = pulseSaveKey(saveTarget)
+  const save = useSyncExternalStore(subscribePulseSaves, () => getPulseSaveState(key))
+  const [inLibrary, setInLibrary] = useState(() => gameId != null && getGameStatus(gameId) != null)
   const [addedHere, setAddedHere] = useState(false)
-  const [hiddenElsewhere, setHiddenElsewhere] = useState(false)
-  const [saving, setSaving] = useState(false)
+  const busyRef = useRef(false)
 
   useEffect(() => {
-    if (!eligibleAtMount || addedHere || gameId == null) return undefined
-    const onLibraryUpdated = () => {
-      if (getGameStatus(gameId) != null) setHiddenElsewhere(true)
-    }
-    window.addEventListener('libraryUpdated', onLibraryUpdated)
-    return () => window.removeEventListener('libraryUpdated', onLibraryUpdated)
-  }, [addedHere, eligibleAtMount, gameId])
+    if (gameId == null) return undefined
+    const sync = () => setInLibrary(getGameStatus(gameId) != null)
+    sync()
+    window.addEventListener('libraryUpdated', sync)
+    return () => window.removeEventListener('libraryUpdated', sync)
+  }, [gameId])
 
-  if (!eligibleAtMount && !addedHere) return null
-  if (hiddenElsewhere && !addedHere) return null
-  if (isOwn || gameId == null) return null
+  if (gameId == null) return null
 
-  const inBacklog = addedHere
+  const filled = inLibrary || addedHere
 
   const handleClick = async (e) => {
     e.stopPropagation()
     e.preventDefault()
-    if (saving || inBacklog) return
-    setSaving(true)
+    if (busyRef.current || filled) return
+    busyRef.current = true
     hapticImpact('Light')
+
+    const before = getPulseSaveState(key)
+    setAddedHere(true)
+    if (key && !before.saved) setPulseSaveState(key, { count: before.count + 1, saved: true })
+
     try {
-      await addGameToBacklog({
-        id: gameId,
-        title: game.title,
-        image: game.image,
-      })
-      if (getGameStatus(gameId) != null) {
-        setAddedHere(true)
-      } else {
-        showToast("Couldn't add to Backlog", 'error', null, null, null, { sub: 'Try again' })
-      }
+      await addGameToBacklog({ id: gameId, title: game.title, image: game.image })
     } catch {
-      showToast("Couldn't add to Backlog", 'error', null, null, null, { sub: 'Try again' })
-    } finally {
-      setSaving(false)
+      // Judged by the library below.
     }
+
+    if (getGameStatus(gameId) == null) {
+      setAddedHere(false)
+      if (key) setPulseSaveState(key, before)
+      showToast("Couldn't add to Backlog", 'error', null, null, null, { sub: 'Try again' })
+      busyRef.current = false
+      return
+    }
+
+    if (saveTarget) {
+      const result = await pulseSave(saveTarget.type, saveTarget.id, gameId)
+      if (result.error) setPulseSaveState(key, before)
+      else setPulseSaveState(key, result.data)
+    }
+    busyRef.current = false
   }
 
   const rootClass = [
-    'backlog-pill',
-    inBacklog ? 'backlog-pill--on' : '',
+    'home-review-card__fb',
+    'home-review-card__fb--backlog',
+    filled ? 'home-review-card__fb--saved' : '',
     className,
   ]
     .filter(Boolean)
@@ -70,16 +96,11 @@ export default function BacklogPill({ game, isOwn = false, className = '' }) {
     <Pressable
       className={rootClass}
       onClick={handleClick}
-      disabled={saving || inBacklog}
-      aria-disabled={inBacklog || saving || undefined}
-      aria-label={inBacklog ? `${game.title} in your Backlog` : `Add ${game.title} to Backlog`}
+      disabled={filled}
+      aria-label={filled ? 'In Backlog' : 'Add to Backlog'}
     >
-      {inBacklog ? (
-        <Check size={15} strokeWidth={2.25} aria-hidden="true" />
-      ) : (
-        <BookmarkPlus size={15} strokeWidth={2.25} aria-hidden="true" />
-      )}
-      <span className="backlog-pill__label">{inBacklog ? 'In Backlog' : 'Backlog'}</span>
+      <Bookmark size={18} strokeWidth={2} aria-hidden="true" />
+      {save.count > 0 && <span className="home-review-card__fb-count">{save.count}</span>}
     </Pressable>
   )
 }

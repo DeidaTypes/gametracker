@@ -106,6 +106,35 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* The box: one rounded container for the tappable body (moment card,
+   band or cluster row, each its own button) and the action row under it.
+   The corners and the surface under the row live here, so the body and
+   the row read as one box. The gap between posts is still the post's own
+   padding. */
+.pulse-post__box {
+  margin-top: var(--space-8);
+  overflow: hidden;
+  background: var(--bg-surface-2);
+}
+
+.pulse-post__box--mom {
+  border-radius: var(--space-12);
+}
+
+.pulse-post__box--band {
+  border-radius: 14px;
+}
+
+.pulse-post__box--cl {
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+/* The row sits flush under the body, its hairline inset from the box edge. */
+.pulse-post__box .home-review-card__actions {
+  margin: 0 var(--space-8);
+}
+
 /* Slim moment card */
 .pulse-post__mom {
   position: relative;
@@ -114,10 +143,9 @@
   gap: var(--space-12);
   width: 100%;
   height: var(--space-64);
-  margin-top: var(--space-8);
   padding: 0 var(--space-12) 0 var(--space-8);
   border: 0;
-  border-radius: var(--space-12);
+  border-radius: 0;
   overflow: hidden;
   cursor: pointer;
   text-align: left;
@@ -224,11 +252,10 @@
   align-items: center;
   gap: var(--space-12);
   width: 100%;
-  margin-top: var(--space-8);
   padding: var(--space-12);
   height: 112px;
   border: 0;
-  border-radius: 14px;
+  border-radius: 0;
   overflow: hidden;
   cursor: pointer;
   text-align: left;
@@ -324,11 +351,10 @@
   align-items: center;
   gap: var(--space-12);
   width: 100%;
-  margin-top: var(--space-8);
   padding: var(--space-8);
   border: 0;
-  border-radius: var(--radius-md);
-  background: var(--bg-surface);
+  border-radius: 0;
+  background: none;
   color: var(--text-primary);
   font: inherit;
   cursor: pointer;
@@ -461,11 +487,10 @@
   align-items: center;
   gap: 14px;
   width: 100%;
-  margin-top: var(--space-8);
   padding: var(--space-12) 14px var(--space-12) var(--space-12);
   height: 112px;
   border: 0;
-  border-radius: 14px;
+  border-radius: 0;
   overflow: hidden;
   cursor: pointer;
   text-align: left;
