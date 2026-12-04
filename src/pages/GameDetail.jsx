@@ -42,8 +42,10 @@ import { APP_RESUMED_EVENT, isLongAbsence } from '../hooks/useAppResume'
 import { getSWR, peekSWR } from '../services/swrCache'
 import { useCachedResource } from '../hooks/useCachedResource'
 import GameDetailQuestionsRow from '../components/GameDetailQuestionsRow'
+import GameDetailPostsRow from '../components/GameDetailPostsRow'
 import PullToRefresh from '../components/PullToRefresh'
 import { qaGame, qaGameKey } from '../services/qaService'
+import { POSTS_UPDATED_EVENT, postsGameSummary } from '../services/postService'
 
 /**
  * Game metadata from IGDB barely changes, so it is held longer than the
@@ -276,6 +278,18 @@ function GameDetail() {
   )
   const qaHeader = qaPreview?.header
   const qaCountsReady = qaPreview !== undefined
+  // Posts row — { count, openPolls }. Same gate as Questions: reads after the
+  // page transition (or at once when already cached). A failed read leaves
+  // the row's line blank; the row still opens the posts page.
+  const postsSummaryKey = gameId ? `game:posts-summary:${gameId}` : null
+  const postsSummaryWarm = postsSummaryKey != null && peekSWR(postsSummaryKey) !== undefined
+  const loadPostsSummary = useCallback(() => postsGameSummary(gameId), [gameId])
+  const { data: postsSummary, refresh: refreshPostsSummary } = useCachedResource(
+    postsSummaryKey,
+    loadPostsSummary,
+    { enabled: !!gameId && (transitionComplete || postsSummaryWarm) }
+  )
+  const postsCountsReady = postsSummary !== undefined
   const reviews = social?.reviews ?? []
   const reviewLikeCounts = social?.likeCounts ?? EMPTY_LIKE_COUNTS
   const reviewCommentCounts = social?.commentCounts ?? EMPTY_LIKE_COUNTS
@@ -469,6 +483,7 @@ function GameDetail() {
       refreshFromStore()
       refreshSocial().catch(() => {})
       refreshQaPreview().catch(() => {})
+      refreshPostsSummary().catch(() => {})
       // A failed read must not replace the sessions already on screen.
       getManualSessionsForGame(gameId).then((data) => setSessions(data)).catch(() => {})
     }
@@ -479,7 +494,19 @@ function GameDetail() {
     refreshFromStore,
     refreshSocial,
     refreshQaPreview,
+    refreshPostsSummary,
   ])
+
+  // A post written, edited or deleted (the composer, the posts page, a post
+  // page) moves the count and the open polls: re-read them in place.
+  useEffect(() => {
+    if (!gameId) return undefined
+    const onPostsUpdated = () => {
+      refreshPostsSummary().catch(() => {})
+    }
+    window.addEventListener(POSTS_UPDATED_EVENT, onPostsUpdated)
+    return () => window.removeEventListener(POSTS_UPDATED_EVENT, onPostsUpdated)
+  }, [gameId, refreshPostsSummary])
 
   const handlePullToRefresh = useCallback(async () => {
     if (!gameId) return
@@ -506,12 +533,14 @@ function GameDetail() {
         .catch(() => {}),
     ]
     tasks.push(refreshQaPreview().catch(() => {}))
+    tasks.push(refreshPostsSummary().catch(() => {}))
     await Promise.all(tasks)
   }, [
     gameId,
     refreshFromStore,
     refreshSocial,
     refreshQaPreview,
+    refreshPostsSummary,
     refreshSessions,
   ])
 
@@ -527,6 +556,10 @@ function GameDetail() {
 
   const openGameQuestions = useCallback(() => {
     navigate(`/qa/game/${gameId}`, { state: { game } })
+  }, [navigate, gameId, game])
+
+  const openGamePosts = useCallback(() => {
+    navigate(`/game/${gameId}/posts`, { state: { game } })
   }, [navigate, gameId, game])
 
   // Mirrors AddToListButton's internal handleStatusTap exactly — same
@@ -833,6 +866,12 @@ function GameDetail() {
         header={qaHeader}
         ready={qaCountsReady}
         onOpen={openGameQuestions}
+      />
+
+      <GameDetailPostsRow
+        summary={postsSummary}
+        ready={postsCountsReady}
+        onOpen={openGamePosts}
       />
 
       {/* ── At a Glance ── one card: time to beat, genres and themes,

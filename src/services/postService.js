@@ -234,6 +234,95 @@ export async function postsGameSummary(igdbGameId) {
 }
 
 /**
+ * One post -> the Pulse item shape PulsePosts' post card renders (the same
+ * shape useHomeFeed builds for the feed). Null for a post that cannot be shown.
+ */
+export function postToPulseItem(post) {
+  if (!post?.id || post.removed || !post.createdAt) return null
+  return {
+    id: post.id,
+    type: 'post',
+    createdAt: post.createdAt,
+    isOwn: post.isOwn,
+    // A deleted author arrives as null; the card shows "[deleted user]".
+    author: post.author,
+    game:
+      post.igdbGameId != null
+        ? { id: post.igdbGameId, title: post.gameTitle, image: post.coverUrl }
+        : null,
+    post,
+  }
+}
+
+const ownPostCache = new Map() // post id -> true when the signed-in user wrote it
+
+/**
+ * Which of these posts did the signed-in user write? Notifications use it to
+ * tell "replied to your post" from "replied to you" (the notification carries
+ * only the post id). Reads the posts table, which RLS already limits to posts
+ * the caller may see. Resolves a Set of post ids, or null when it cannot be
+ * read; never throws.
+ */
+export async function ownedPostIds(ids) {
+  const wanted = [...new Set((ids || []).filter(Boolean).map(String))]
+  const owned = new Set()
+  const missing = []
+  for (const id of wanted) {
+    if (ownPostCache.get(id) === true) owned.add(id)
+    else if (ownPostCache.get(id) === false) continue
+    else missing.push(id)
+  }
+  if (!missing.length) return owned
+  const who = await requireUser()
+  if (who.error) return null
+  try {
+    const { data, error } = await supabase
+      .from('posts')
+      .select('id')
+      .in('id', missing)
+      .eq('user_id', who.userId)
+    if (error) return null
+    const found = new Set((data || []).map((row) => String(row.id)))
+    for (const id of missing) {
+      ownPostCache.set(id, found.has(id))
+      if (found.has(id)) owned.add(id)
+    }
+    return owned
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The first `count` posts of a list, read a page at a time (newest first).
+ * `fetchPage({ limit, before })` is postsForGame / postsForUser with its
+ * subject bound. Pages come back fresh from the server, so their votes and
+ * hearts replace what the card state held. Resolves { posts, hasMore }.
+ * Throws when the first page fails; a later page failing just ends the read.
+ */
+export async function readPostPages(fetchPage, count, pageSize = 20) {
+  let posts = []
+  let before = null
+  let more = true
+  while (more && posts.length < count) {
+    let page
+    try {
+      page = await fetchPage({ limit: pageSize, before })
+    } catch (err) {
+      if (posts.length === 0) throw err
+      break
+    }
+    seedPostStates(page)
+    // A page can come back short when the server leaves out hidden posts, so
+    // only an empty page means the end.
+    more = page.length > 0
+    posts = posts.concat(page)
+    before = page.length ? page[page.length - 1].createdAt : before
+  }
+  return { posts, hasMore: more }
+}
+
+/**
  * Save counts for Pulse boxes. `targets` is [{ type, id }]; the result is
  * keyed "type:id" → { count, saved }. Targets nobody saved are left out.
  */
@@ -386,6 +475,7 @@ export function seedPostStates(posts) {
 /** Votes and hearts belong to whoever is signed in. */
 export function clearPostStates() {
   postStates.clear()
+  ownPostCache.clear()
   postStateListeners.forEach((listener) => listener())
 }
 

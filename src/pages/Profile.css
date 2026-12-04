@@ -1200,6 +1200,72 @@ body[data-reduce-motion='true'] .profile-favorite-card__cover--lifted {
   margin-top: var(--space-16);
 }
 
+/* ── Reviews · Posts filter (shown only when the person has posts) ──
+   The button is the 44px tap area; the 34px pill is drawn inside it. */
+
+.profile-reviews__filter {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin-bottom: var(--space-8);
+}
+
+.profile-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font-family: var(--font-body);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.profile-filter-pill__face {
+  display: inline-flex;
+  align-items: center;
+  height: calc(var(--space-32) + var(--space-2));
+  padding: 0 var(--space-16);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-full);
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-medium);
+  transition: background var(--motion-arrive) var(--ease-fade), color var(--motion-arrive) var(--ease-fade);
+}
+
+.profile-filter-pill--on .profile-filter-pill__face {
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* ── Posts on a profile: Pulse's post card, no head line ── */
+
+.profile-posts {
+  /* The card carries its own side padding (and hairline) like in Pulse. */
+  margin: 0 calc(-1 * var(--page-padding));
+}
+
+.profile-posts .pulse-post__head {
+  display: none;
+}
+
+.profile-posts__loading {
+  display: block;
+  height: var(--space-64);
+  margin: var(--space-12) var(--page-padding) 0;
+  border-radius: var(--radius-lg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .profile-filter-pill__face {
+    transition: none;
+  }
+}
+
 /* ── V4-06 review rows (full + compact) ─────────────────────── */
 
 .profile-review-row {

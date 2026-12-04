@@ -97,6 +97,8 @@ import RouteChunkPlaceholder from './components/RouteChunkPlaceholder'
 // declared here because that file is not part of this change, so it has no
 // idle prefetch yet.
 const PostDetail = React.lazy(() => import('./pages/PostDetail'))
+// All the posts about one game: /game/:gameId/posts.
+const GamePosts = React.lazy(() => import('./pages/GamePosts'))
 // Dev-only visual harnesses. Lazily imported and only registered when
 // import.meta.env.DEV is true so they're stripped from production bundles.
 const ReviewCardDemo = import.meta.env.DEV
@@ -1528,6 +1530,16 @@ function AppContent() {
                 <RequireAuth>
                   <ErrorBoundary>
                     <PageTransition swipeBack><LazyScreen><GameReviewsAll /></LazyScreen></PageTransition>
+                  </ErrorBoundary>
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/game/:gameId/posts"
+              element={
+                <RequireAuth>
+                  <ErrorBoundary>
+                    <PageTransition swipeBack><LazyScreen><GamePosts /></LazyScreen></PageTransition>
                   </ErrorBoundary>
                 </RequireAuth>
               }

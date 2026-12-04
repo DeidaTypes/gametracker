@@ -27,6 +27,20 @@ function reasonsFor(contentType) {
 
 const DETAILS_MAX = 280
 
+// What the dialog calls each kind of content. A type not listed here gets its
+// own name capitalised, with underscores read as spaces.
+const CONTENT_LABELS = {
+  post: 'Post',
+  post_reply: 'Post reply',
+}
+
+function contentLabel(contentType) {
+  if (!contentType) return 'Content'
+  if (CONTENT_LABELS[contentType]) return CONTENT_LABELS[contentType]
+  const spaced = String(contentType).replace(/_/g, ' ')
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1)
+}
+
 /**
  * Shared report dialog — presented as a centered popup (CenteredModal).
  *
@@ -34,6 +48,7 @@ const DETAILS_MAX = 280
  *   isOpen      – boolean
  *   onClose     – () => void
  *   contentType – 'review' | 'comment' | 'message' | 'profile' | 'list' | 'question' | 'answer'
+ *                 | 'post' | 'post_reply'
  *   contentId   – uuid string of the content being reported
  */
 function ReportSheet({ isOpen, onClose, contentType, contentId, onSubmitted }) {
@@ -81,9 +96,7 @@ function ReportSheet({ isOpen, onClose, contentType, contentId, onSubmitted }) {
 
   const reasons = reasonsFor(contentType)
 
-  const displayType = contentType
-    ? contentType.charAt(0).toUpperCase() + contentType.slice(1)
-    : 'Content'
+  const displayType = contentLabel(contentType)
 
   return (
     <CenteredModal

@@ -1,0 +1,162 @@
+/* =====================================================
+   GAME POSTS
+   Route: /game/:gameId/posts
+   Every post about one game, in the same card Pulse uses.
+   ===================================================== */
+
+.gp-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding-bottom: var(--bottom-nav-safe-area);
+}
+
+/* ── Header: Back · Posts / game title · spacer ── */
+
+.gp-header {
+  display: grid;
+  grid-template-columns: var(--space-48) 1fr var(--space-48);
+  align-items: center;
+  padding: var(--space-8) var(--page-padding);
+  padding-top: calc(var(--space-8) + var(--safe-area-inset-top));
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: var(--bg-base);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.gp-header__back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.gp-header__back:active {
+  background: var(--bg-surface);
+}
+
+.gp-header__text {
+  min-width: 0;
+  text-align: center;
+}
+
+.gp-header__title {
+  margin: 0;
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+
+.gp-header__game {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+/* ── Write a post ── */
+
+.gp-actions {
+  display: flex;
+  justify-content: flex-start;
+  padding: var(--space-16) var(--page-padding) var(--space-8);
+}
+
+.gp-write {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  height: var(--space-48);
+  padding: 0 var(--space-20);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--grad-cta);
+  color: var(--color-on-accent);
+  font-family: var(--font-body);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.gp-write:active {
+  transform: scale(0.97);
+}
+
+.gp-write:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ── The list: Pulse's post card, without its game row ── */
+
+.gp-list {
+  display: flex;
+  flex-direction: column;
+  /* Content arrives by a crossfade, in a box already at its final size. */
+  animation: gp-arrive var(--motion-arrive) var(--ease-fade) both;
+}
+
+@keyframes gp-arrive {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.gp-list .pulse-post__grow {
+  display: none;
+}
+
+.gp-sentinel {
+  height: var(--space-4);
+}
+
+/* ── Loading ── */
+
+.gp-skeleton {
+  display: flex;
+  flex-direction: column;
+}
+
+.gp-skeleton__card {
+  display: grid;
+  grid-template-columns: var(--space-32) 1fr;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--page-padding);
+}
+
+.gp-skeleton__avatar {
+  width: var(--space-32);
+  height: var(--space-32);
+  border-radius: var(--radius-full);
+}
+
+.gp-skeleton__box {
+  height: var(--space-64);
+  border-radius: var(--radius-lg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gp-write:active {
+    transform: none;
+  }
+
+  .gp-list {
+    animation-duration: var(--motion-reduced-fade);
+  }
+}

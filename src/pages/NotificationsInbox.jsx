@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { LuChevronLeft } from 'react-icons/lu'
 import { Bell, Flag, Users } from 'lucide-react'
@@ -10,6 +10,7 @@ import PullToRefresh from '../components/PullToRefresh'
 import { coverUrlFromImageId } from '../services/igdb'
 import { getGamesFromList } from '../services/libraryService'
 import { getGameNavStub } from '../utils/gameNavStub'
+import { ownedPostIds } from '../services/postService'
 import './NotificationsInbox.css'
 
 /* ============================================================
@@ -38,8 +39,10 @@ function relativeTime(timestamp) {
 
 /**
  * Copy per type. `actor: false` rows are anonymous by design (the stuck
- * notice, and admin reports, which never name the reporter). Types not
- * listed here are not rendered.
+ * notice, and admin reports, which never name the reporter). `text` gets the
+ * payload and a context ({ ownPosts, resolvedPosts }: the ids of posts the
+ * signed-in user wrote, and the ids whose author has been looked up). A type not listed here (a newer
+ * server than this build) falls back to NEUTRAL_COPY.
  */
 const COPY = {
   follow: { actor: true, text: () => 'started following you' },
@@ -53,10 +56,38 @@ const COPY = {
   qa_best: { actor: true, text: () => 'picked your answer as best' },
   qa_stuck_answered: { actor: false, text: () => "A question you're stuck on was answered", icon: Users },
   admin_report: { actor: false, text: () => 'New report to review', icon: Flag },
+  post_reply: {
+    actor: true,
+    // The server tells the post's author about every reply, and tells the
+    // person a reply was addressed to only when that is someone else, so a
+    // post that is not yours means the reply was to you.
+    text: (p, ctx) => {
+      const id = p.post_id ? String(p.post_id) : null
+      if (!id || !ctx.resolvedPosts.has(id)) return 'replied on a post'
+      return ctx.ownPosts.has(id) ? 'replied to your post' : 'replied to you'
+    },
+    title: (p) => p.post_title,
+  },
+  post_like: { actor: true, text: () => 'liked your post', title: (p) => p.post_title },
+}
+
+/** An unknown future type: a quiet row that opens nothing, never a crash. */
+const NEUTRAL_COPY = { actor: false, text: () => 'New notification' }
+
+function copyFor(type) {
+  return COPY[type] || NEUTRAL_COPY
 }
 
 /** Bursts on the same thing collapse into one row: "nightowl and 4 others…". */
-const GROUPABLE = new Set(['review_like', 'reaction', 'comment', 'list_comment', 'qa_answer'])
+const GROUPABLE = new Set([
+  'review_like',
+  'reaction',
+  'comment',
+  'list_comment',
+  'qa_answer',
+  'post_like',
+  'post_reply',
+])
 const GROUP_WINDOW_MS = 48 * 60 * 60 * 1000
 
 function groupKey(n) {
@@ -74,7 +105,6 @@ function groupNotifications(rows) {
   const groups = []
   const open = new Map()
   for (const n of rows) {
-    if (!COPY[n.type]) continue
     const key = groupKey(n)
     const existing = key ? open.get(key) : null
     if (
@@ -149,6 +179,12 @@ function routeFor(n) {
       return null
     case 'admin_report':
       return { to: '/settings/moderation' }
+    case 'post_reply':
+    case 'post_like': {
+      // entity_id is the post id too; the payload's copy comes first.
+      const postId = p.post_id || n.entity_id
+      return postId ? { to: `/post/${postId}` } : null
+    }
     default:
       return null
   }
@@ -158,13 +194,13 @@ function routeFor(n) {
    Notification item
    ============================================================ */
 
-function NotificationItem({ group, onTap }) {
+function NotificationItem({ group, onTap, ctx }) {
   const { lead, rows, actorIds } = group
-  const copy = COPY[lead.type]
+  const copy = copyFor(lead.type)
   const read = rows.every((r) => r.read)
   const name = copy.actor ? actorName(lead.actor) : null
   const others = copy.actor ? othersLabel(actorIds.size - 1) : ''
-  const action = copy.text(lead.payload || {})
+  const action = copy.text(lead.payload || {}, ctx)
   const title = copy.title ? copy.title(lead.payload || {}) : null
   const thumb = thumbnailFor(lead.payload)
   const Icon = copy.icon || Bell
@@ -231,6 +267,38 @@ function NotificationsInbox() {
 
   const groups = useMemo(() => groupNotifications(notifications), [notifications])
 
+  // Which of the posts people replied on are the signed-in user's own. The
+  // wording waits on this (neutral until it is known); answers are kept, so
+  // it is one small read the first time and none after.
+  const [postOwners, setPostOwners] = useState(() => ({ own: new Set(), resolved: new Set() }))
+  const replyPostIds = useMemo(() => {
+    const ids = new Set()
+    for (const g of groups) {
+      if (g.lead.type === 'post_reply' && g.lead.payload?.post_id) ids.add(String(g.lead.payload.post_id))
+    }
+    return [...ids].sort().join(',')
+  }, [groups])
+  useEffect(() => {
+    if (!replyPostIds) return undefined
+    let alive = true
+    const asked = replyPostIds.split(',')
+    ownedPostIds(asked).then((owned) => {
+      // null: could not be read, so those rows keep the neutral wording.
+      if (!alive || !owned) return
+      setPostOwners((prev) => ({
+        own: new Set([...prev.own, ...owned]),
+        resolved: new Set([...prev.resolved, ...asked]),
+      }))
+    })
+    return () => {
+      alive = false
+    }
+  }, [replyPostIds])
+  const ctx = useMemo(
+    () => ({ ownPosts: postOwners.own, resolvedPosts: postOwners.resolved }),
+    [postOwners]
+  )
+
   const handlePullToRefresh = useCallback(
     () => refresh().catch(() => undefined),
     [refresh]
@@ -281,7 +349,7 @@ function NotificationsInbox() {
           ) : (
             groups.map((g) => (
               <div key={g.lead.id} role="listitem">
-                <NotificationItem group={g} onTap={() => handleTap(g)} />
+                <NotificationItem group={g} onTap={() => handleTap(g)} ctx={ctx} />
               </div>
             ))
           )}

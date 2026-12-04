@@ -127,7 +127,107 @@ import { qaBestKey, qaUserBestCount } from '../services/qaService'
 import { canMessageUser } from '../services/messageService'
 import { getGameNavStub } from '../utils/gameNavStub'
 import { openReviewComposer as openReviewBox } from '../components/composer/ComposerHost'
+import PulsePost from '../components/home/PulsePosts'
+import {
+  POSTS_UPDATED_EVENT,
+  loadPulseSaveCounts,
+  postToPulseItem,
+  postsForUser,
+  readPostPages,
+  seedPostStates,
+} from '../services/postService'
 import './Profile.css'
+
+/* ============================================================
+   Posts on a profile — the "Posts" side of the Reviews tab's filter.
+   Read for any profile (own or a visitor's) as soon as the person is
+   known, so the filter can stay hidden until there is a post to show.
+   ============================================================ */
+
+const PROFILE_POSTS_PAGE = 20
+// A refresh re-reads as many posts as are on screen, but never more than this.
+const PROFILE_POSTS_REFRESH_MAX = 100
+
+function useProfilePosts(userId) {
+  const [posts, setPosts] = useState([])
+  const [hasMore, setHasMore] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const postsRef = useRef(posts)
+  postsRef.current = posts
+  const hasMoreRef = useRef(false)
+  hasMoreRef.current = hasMore
+  const busyRef = useRef(false)
+  // Bumped by every read and by a change of person, so a slow answer for an
+  // older read (or the previous profile) is dropped.
+  const readIdRef = useRef(0)
+
+  const reload = useCallback(async () => {
+    if (!userId) return
+    const id = ++readIdRef.current
+    const keep = Math.min(
+      Math.max(postsRef.current.length, PROFILE_POSTS_PAGE),
+      PROFILE_POSTS_REFRESH_MAX
+    )
+    try {
+      const result = await readPostPages(
+        (opts) => postsForUser(userId, opts),
+        keep,
+        PROFILE_POSTS_PAGE
+      )
+      if (id !== readIdRef.current) return
+      setPosts(result.posts)
+      setHasMore(result.hasMore)
+      loadPulseSaveCounts(result.posts.map(postToPulseItem).filter(Boolean), { force: true })
+    } catch (err) {
+      // No posts known this time: the filter stays hidden, the reviews stay.
+      console.error('[profile] posts load failed:', err)
+    }
+  }, [userId])
+
+  useEffect(() => {
+    setPosts([])
+    setHasMore(false)
+    reload()
+    return () => {
+      readIdRef.current += 1
+    }
+  }, [reload])
+
+  useEffect(() => {
+    window.addEventListener(POSTS_UPDATED_EVENT, reload)
+    return () => window.removeEventListener(POSTS_UPDATED_EVENT, reload)
+  }, [reload])
+
+  const loadMore = useCallback(async () => {
+    const current = postsRef.current
+    if (busyRef.current || !hasMoreRef.current || !userId || current.length === 0) return
+    busyRef.current = true
+    setLoadingMore(true)
+    const id = readIdRef.current
+    try {
+      const page = await postsForUser(userId, {
+        limit: PROFILE_POSTS_PAGE,
+        before: current[current.length - 1].createdAt,
+      })
+      if (id !== readIdRef.current) return
+      seedPostStates(page)
+      setPosts((prev) => {
+        const seen = new Set(prev.map((p) => p.id))
+        return [...prev, ...page.filter((p) => !seen.has(p.id))]
+      })
+      setHasMore(page.length > 0)
+      loadPulseSaveCounts(page.map(postToPulseItem).filter(Boolean))
+    } catch (err) {
+      console.error('[profile] more posts failed:', err)
+      setHasMore(false)
+    } finally {
+      busyRef.current = false
+      setLoadingMore(false)
+    }
+  }, [userId])
+
+  return { posts, hasMore, loadingMore, loadMore, reload }
+}
 
 /* ============================================================
    fetchWithTimeout — resolves to `fallback` after `ms` ms rather than
@@ -1003,7 +1103,18 @@ function Profile() {
   // sorted above) and reveal them in pages of REVIEWS_PAGE_SIZE.
   const REVIEWS_PAGE_SIZE = 10
   const [reviewsPage, setReviewsPage] = useState(1)
-  const reviewsSentinelRef = useRef(null)
+  // A callback ref held in state: the sentinel mounts only after a pane swap
+  // (tab change, or Reviews <-> Posts) has finished fading, so the observer
+  // below must follow the node, not run once for the node that was there.
+  const [reviewsSentinelNode, setReviewsSentinelNode] = useState(null)
+
+  // Reviews tab filter: "Reviews" (default) or "Posts". In-page state only:
+  // no navigate, no URL change. The filter shows once the person has a post.
+  const profilePosts = useProfilePosts(targetUserId)
+  const [reviewsFilter, setReviewsFilter] = useState('reviews')
+  useEffect(() => {
+    setReviewsFilter('reviews')
+  }, [targetUserId])
 
   /* ── Data loading ──────────────────────────────────────────────── */
 
@@ -1287,8 +1398,8 @@ function Profile() {
   // swrCache bundle (reviews/lists/activities/pins/goal/journal/etc.),
   // refreshFollows revalidates profile:follows.
   const handlePullToRefresh = useCallback(
-    () => Promise.all([loadProfileData({ force: true }), refreshFollows()]),
-    [loadProfileData, refreshFollows]
+    () => Promise.all([loadProfileData({ force: true }), refreshFollows(), profilePosts.reload()]),
+    [loadProfileData, refreshFollows, profilePosts.reload]
   )
 
   // /edit-profile still redirects here with openEditModal. Consume that
@@ -1410,7 +1521,7 @@ function Profile() {
 
   useEffect(() => {
     if (activeTab !== 'reviews') return undefined
-    const node = reviewsSentinelRef.current
+    const node = reviewsSentinelNode
     if (!node || !hasMoreReviews) return undefined
     const obs = new IntersectionObserver(
       (entries) => {
@@ -1422,7 +1533,7 @@ function Profile() {
     )
     obs.observe(node)
     return () => obs.disconnect()
-  }, [activeTab, hasMoreReviews, visibleReviews.length])
+  }, [activeTab, hasMoreReviews, visibleReviews.length, reviewsSentinelNode])
 
   // Reset pagination when the sort changes or the underlying list
   // shrinks (e.g. after a delete) so we don't render an empty page.
@@ -2215,7 +2326,7 @@ function Profile() {
                   likeCounts={reviewLikeCounts}
                   commentCounts={reviewCommentCounts}
                   hasMore={hasMoreReviews}
-                  sentinelRef={reviewsSentinelRef}
+                  sentinelRef={setReviewsSentinelNode}
                   isOwnProfile={isOwnProfile}
                   displayName={profile.displayName || profile.username || ''}
                   onWriteReview={() => setShowGamePickerSheet(true)}
@@ -2224,6 +2335,12 @@ function Profile() {
                   onUnpinReview={handleUnpinReview}
                   onEditReview={isOwnProfile ? handleEditReview : undefined}
                   onOpenReorder={() => setShowReorderModal(true)}
+                  posts={profilePosts.posts}
+                  postsHasMore={profilePosts.hasMore}
+                  postsLoadingMore={profilePosts.loadingMore}
+                  onLoadMorePosts={profilePosts.loadMore}
+                  filter={reviewsFilter}
+                  onFilterChange={setReviewsFilter}
                 />
               )}
 
@@ -2967,6 +3084,65 @@ function ProfileReviewRow({
   )
 }
 
+/** "Reviews · Posts": two pills, shown only when the person has posts. */
+function ProfileReviewsFilter({ value, onChange }) {
+  const options = [
+    { id: 'reviews', label: 'Reviews' },
+    { id: 'posts', label: 'Posts' },
+  ]
+  return (
+    <div className="profile-reviews__filter" role="group" aria-label="Show">
+      {options.map((opt) => {
+        const on = value === opt.id
+        return (
+          <button
+            key={opt.id}
+            type="button"
+            className={`profile-filter-pill${on ? ' profile-filter-pill--on' : ''}`}
+            aria-pressed={on}
+            onClick={() => {
+              if (on) return
+              hapticImpact('Light')
+              onChange(opt.id)
+            }}
+          >
+            <span className="profile-filter-pill__face">{opt.label}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** The person's posts, in Pulse's post card without its head line. */
+function ProfilePostsList({ posts, hasMore, loadingMore, onLoadMore }) {
+  const sentinelRef = useRef(null)
+  const items = useMemo(() => posts.map(postToPulseItem).filter(Boolean), [posts])
+
+  useEffect(() => {
+    const node = sentinelRef.current
+    if (!node || !hasMore) return undefined
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) onLoadMore()
+      },
+      { rootMargin: '400px' }
+    )
+    obs.observe(node)
+    return () => obs.disconnect()
+  }, [hasMore, onLoadMore, items.length])
+
+  return (
+    <div className="profile-posts">
+      {items.map((item, i) => (
+        <PulsePost key={item.id} entry={{ kind: 'post', item }} followsReview={i === 0} />
+      ))}
+      {loadingMore && <span className="profile-posts__loading skeleton" aria-hidden="true" />}
+      {hasMore && <div ref={sentinelRef} className="profile-reviews__sentinel" aria-hidden="true" />}
+    </div>
+  )
+}
+
 function ReviewsTab({
   reviews,
   pinnedRows,
@@ -2982,31 +3158,18 @@ function ReviewsTab({
   onUnpinReview,
   onEditReview,
   onOpenReorder,
+  posts,
+  postsHasMore,
+  postsLoadingMore,
+  onLoadMorePosts,
+  filter,
+  onFilterChange,
 }) {
   const hasPins = pinnedRows.length > 0
-
-  if (!hasPins && reviews.length === 0) {
-    return (
-      <div className="profile-reviews">
-        <div className="profile-empty">
-          {isOwnProfile ? (
-            <EmptyState
-              icon={PenLine}
-              title="No reviews yet."
-              body="Share what you think about the games you've played."
-              cta="Write a review"
-              onCta={onWriteReview}
-            />
-          ) : (
-            <EmptyState
-              icon={PenLine}
-              title={`${displayName || 'They'} hasn't reviewed anything yet.`}
-            />
-          )}
-        </div>
-      </div>
-    )
-  }
+  // The filter exists only when there is something to filter to. If the last
+  // post goes away while "Posts" is picked, the tab falls back to Reviews.
+  const hasPosts = posts.length > 0
+  const showing = hasPosts && filter === 'posts' ? 'posts' : 'reviews'
 
   const renderRow = (row, { pinned = false } = {}) => {
     const own = currentUserId && row.user_id === currentUserId
@@ -3025,42 +3188,84 @@ function ReviewsTab({
     )
   }
 
+  let reviewsBody
+  if (!hasPins && reviews.length === 0) {
+    reviewsBody = (
+      <div className="profile-empty">
+        {isOwnProfile ? (
+          <EmptyState
+            icon={PenLine}
+            title="No reviews yet."
+            body="Share what you think about the games you've played."
+            cta="Write a review"
+            onCta={onWriteReview}
+          />
+        ) : (
+          <EmptyState
+            icon={PenLine}
+            title={`${displayName || 'They'} hasn't reviewed anything yet.`}
+          />
+        )}
+      </div>
+    )
+  } else {
+    reviewsBody = (
+      <>
+        {hasPins && (
+          <>
+            <section className="profile-pinned" aria-label="Pinned reviews">
+              <div className="profile-pinned__header">
+                <h3 className="profile-pinned__title">
+                  <LuPin size={16} aria-hidden="true" />
+                  <span>Pinned</span>
+                </h3>
+                {isOwnProfile && pinnedRows.length >= 2 && (
+                  <button
+                    type="button"
+                    className="profile-pinned__reorder"
+                    onClick={onOpenReorder}
+                    aria-label="Reorder pinned reviews"
+                  >
+                    <LuArrowUpDown size={16} aria-hidden="true" />
+                    <span>Reorder</span>
+                  </button>
+                )}
+              </div>
+              <div className="profile-reviews__list">
+                {pinnedRows.map(({ review: row }) => renderRow(row, { pinned: true }))}
+              </div>
+            </section>
+            <div className="profile-pinned__divider" aria-hidden="true" />
+          </>
+        )}
+
+        <div className="profile-reviews__list">
+          {reviews.map((row) => renderRow(row))}
+        </div>
+        {hasMore && (
+          <div ref={sentinelRef} className="profile-reviews__sentinel" aria-hidden="true" />
+        )}
+      </>
+    )
+  }
+
   return (
     <div className="profile-reviews">
-      {hasPins && (
-        <>
-          <section className="profile-pinned" aria-label="Pinned reviews">
-            <div className="profile-pinned__header">
-              <h3 className="profile-pinned__title">
-                <LuPin size={16} aria-hidden="true" />
-                <span>Pinned</span>
-              </h3>
-              {isOwnProfile && pinnedRows.length >= 2 && (
-                <button
-                  type="button"
-                  className="profile-pinned__reorder"
-                  onClick={onOpenReorder}
-                  aria-label="Reorder pinned reviews"
-                >
-                  <LuArrowUpDown size={16} aria-hidden="true" />
-                  <span>Reorder</span>
-                </button>
-              )}
-            </div>
-            <div className="profile-reviews__list">
-              {pinnedRows.map(({ review: row }) => renderRow(row, { pinned: true }))}
-            </div>
-          </section>
-          <div className="profile-pinned__divider" aria-hidden="true" />
-        </>
-      )}
-
-      <div className="profile-reviews__list">
-        {reviews.map((row) => renderRow(row))}
-      </div>
-      {hasMore && (
-        <div ref={sentinelRef} className="profile-reviews__sentinel" aria-hidden="true" />
-      )}
+      {hasPosts && <ProfileReviewsFilter value={showing} onChange={onFilterChange} />}
+      {/* The two lists swap in place (a crossfade in a box held at its size),
+          so the page keeps its scroll position. */}
+      <ContentSwap swapKey={showing}>
+        {showing === 'posts' ? (
+          <ProfilePostsList
+            posts={posts}
+            hasMore={postsHasMore}
+            loadingMore={postsLoadingMore}
+            onLoadMore={onLoadMorePosts}
+          />
+        ) : (
+          reviewsBody
+        )}
+      </ContentSwap>
     </div>
   )
 }
