@@ -1,8 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { HiOutlineFlag, HiOutlineCheck } from 'react-icons/hi'
-import { Gamepad2, Layers, Play } from 'lucide-react'
+import { ChartNoAxesColumn, Check, FileText, Gamepad2, Layers, Play } from 'lucide-react'
 import Avatar from '../Avatar'
+import SpoilerOverlay from '../SpoilerOverlay'
 import StarRatingDisplay from '../StarRatingDisplay'
 import ListCoverCluster from '../ListCoverCluster'
 import { COVER_FALLBACK } from '../../utils/coverFallback'
@@ -12,7 +13,16 @@ import { useReactions } from '../../hooks/useReactions'
 import { useLikeState, publishLikeState } from '../../hooks/useLikeState'
 import { likeReview, unlikeReview } from '../../services/likeService'
 import { ActionRow, EVENT_REACTION_EMOJI } from './HomeReviewCard'
-import { pulseSaveTarget } from '../../services/postService'
+import {
+  getPost,
+  getPostState,
+  pulseSaveTarget,
+  setPostLiked,
+  setPostState,
+  subscribePostStates,
+  votePoll,
+} from '../../services/postService'
+import { accountSuspendedMessage } from '../../services/moderationService'
 import { formatActivityDate } from '../../utils/formatActivityDate'
 import { useMotionPreference } from '../../hooks/useMotionPreference'
 import { useListPreview } from '../../hooks/useListPreview'
@@ -946,6 +956,329 @@ function CompactPost({ item, coverPriority, followsReview, navigate }) {
   )
 }
 
+/* ------------------------------------------------------------------ */
+/* Posts and polls (checkpoint_posts_and_polls.html, screen 1)         */
+/* ------------------------------------------------------------------ */
+
+const MINUTE_MS = 60 * 1000
+const HOUR_MS = 60 * MINUTE_MS
+const DAY_MS = 24 * HOUR_MS
+
+// One vote or heart at a time per post, even if the card remounts mid-write.
+const votingNow = new Set()
+const likingNow = new Set()
+
+// [title, second line]
+const VOTE_TOASTS = {
+  poll_closed: ['This poll has closed', null],
+  flag_off: ["Posts aren't available right now", null],
+  offline: ["You're offline", 'Check your connection and try again'],
+  not_visible: ["This post isn't available anymore", null],
+}
+const VOTE_FAILED = ["Couldn't save your vote", 'Try again']
+
+/** A write on a post failed: the message for its code, else `fallback` ([title, second line]). */
+function toastWriteError(code, fallback) {
+  if (code === 'account_suspended') {
+    showToast(accountSuspendedMessage(), 'error')
+    return
+  }
+  const [title, sub] = VOTE_TOASTS[code] || fallback
+  showToast(title, 'error', null, null, null, sub ? { sub } : null)
+}
+
+/** "2 days left", "5 hours left", "30 min left". Null once the poll has closed. */
+function timeLeftLabel(closesAt) {
+  const ms = new Date(closesAt).getTime() - Date.now()
+  if (!Number.isFinite(ms) || ms <= 0) return null
+  if (ms >= DAY_MS) {
+    const days = Math.floor(ms / DAY_MS)
+    return `${days} day${days === 1 ? '' : 's'} left`
+  }
+  if (ms >= HOUR_MS) {
+    const hours = Math.floor(ms / HOUR_MS)
+    return `${hours} hour${hours === 1 ? '' : 's'} left`
+  }
+  return `${Math.max(1, Math.floor(ms / MINUTE_MS))} min left`
+}
+
+function pollIsClosed(poll) {
+  if (poll.closed) return true
+  const ms = new Date(poll.closesAt).getTime()
+  return Number.isFinite(ms) && ms <= Date.now()
+}
+
+/** The line under the options. */
+function pollMetaLabel(poll, closed) {
+  const votes = `${poll.totalVotes} ${poll.totalVotes === 1 ? 'vote' : 'votes'}`
+  if (closed) return `${votes} \u00b7 Final results`
+  const parts = [votes]
+  const left = timeLeftLabel(poll.closesAt)
+  if (left) parts.push(left)
+  if (!poll.showResults) parts.push('Vote to see results')
+  else if (poll.myOptionId) parts.push('Tap another to change')
+  return parts.join(' \u00b7 ')
+}
+
+/**
+ * The poll as it will look once the vote lands: the pick moves, the total
+ * and the counts shift by one. Counts the viewer has not been shown yet
+ * stay unknown (the bars arrive with the server's reply). `optionId` null
+ * is taking the vote back.
+ */
+function pollAfterVote(poll, optionId, isOwn) {
+  const prevId = poll.myOptionId
+  const totalVotes = Math.max(
+    0,
+    poll.totalVotes + (optionId && !prevId ? 1 : 0) - (!optionId && prevId ? 1 : 0)
+  )
+  const showResults = optionId ? true : poll.closed || isOwn
+  const options = poll.options.map((o) => {
+    if (!showResults || o.votes == null) return { ...o, votes: showResults ? o.votes : null }
+    let votes = o.votes
+    if (o.id === prevId) votes -= 1
+    if (o.id === optionId) votes += 1
+    return { ...o, votes: Math.max(0, votes) }
+  })
+  return { ...poll, myOptionId: optionId, totalVotes, showResults, options }
+}
+
+/** Re-read one post (after poll_closed, or when its poll runs out while on screen). */
+async function reloadPostState(id) {
+  try {
+    const full = await getPost(id)
+    if (!full?.post) return
+    setPostState(id, {
+      poll: full.post.poll,
+      liked: full.post.liked,
+      likeCount: full.post.likeCount,
+      replyCount: full.post.replyCount,
+    })
+  } catch {
+    // The card keeps what it has.
+  }
+}
+
+/** The post's poll, heart and reply count: live state when there is any, else what the feed row carried. */
+function usePostLive(item) {
+  const live = useSyncExternalStore(subscribePostStates, () => getPostState(item.id))
+  const { post } = item
+  return {
+    poll: 'poll' in live ? live.poll : post.poll,
+    liked: 'liked' in live ? live.liked : post.liked,
+    likeCount: 'likeCount' in live ? live.likeCount : post.likeCount,
+    replyCount: 'replyCount' in live ? live.replyCount : post.replyCount,
+  }
+}
+
+function PollOption({ option, poll, closed, onVote }) {
+  const picked = poll.myOptionId === option.id
+  const counted = poll.showResults && option.votes != null
+  const pct = counted && poll.totalVotes > 0 ? Math.round((option.votes / poll.totalVotes) * 100) : 0
+  const showPick = poll.showResults && picked
+  const className = [
+    'pulse-post__opt',
+    showPick ? 'pulse-post__opt--mine' : '',
+    closed ? 'pulse-post__opt--closed' : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+
+  return (
+    <button
+      type="button"
+      className={className}
+      aria-pressed={picked}
+      aria-disabled={closed || undefined}
+      onClick={(e) => onVote(e, option)}
+    >
+      <span
+        className={`pulse-post__opt-bar${counted ? ' pulse-post__opt-bar--on' : ''}`}
+        style={{ width: `${pct}%` }}
+        aria-hidden="true"
+      />
+      {showPick && <Check className="pulse-post__opt-ck" size={16} strokeWidth={2} aria-hidden="true" />}
+      <span className="pulse-post__opt-label">{option.label}</span>
+      <span className={`pulse-post__opt-pc${counted ? ' pulse-post__opt-pc--on' : ''}`}>
+        {counted ? `${pct}%` : ''}
+      </span>
+    </button>
+  )
+}
+
+function PostPoll({ item, poll }) {
+  const closed = pollIsClosed(poll)
+  const postId = item.id
+
+  // A poll that runs out while it is on screen: read it again so the final
+  // results show up.
+  useEffect(() => {
+    if (poll.closed) return undefined
+    const ms = new Date(poll.closesAt).getTime() - Date.now()
+    if (!Number.isFinite(ms)) return undefined
+    if (ms <= 0) {
+      reloadPostState(postId)
+      return undefined
+    }
+    const timer = window.setTimeout(() => reloadPostState(postId), ms + 1000)
+    return () => window.clearTimeout(timer)
+  }, [postId, poll.closed, poll.closesAt])
+
+  const onVote = async (e, option) => {
+    // The poll is a sibling of the box body, so this tap never reaches the
+    // body's open-the-post handler; stopping it here keeps that true if the
+    // markup is ever nested.
+    e.stopPropagation()
+    if (closed || votingNow.has(postId)) return
+    votingNow.add(postId)
+    hapticImpact('Light')
+
+    const before = poll
+    const optionId = option.id === poll.myOptionId ? null : option.id
+    setPostState(postId, { poll: pollAfterVote(poll, optionId, item.isOwn) })
+
+    const result = await votePoll(postId, optionId)
+    votingNow.delete(postId)
+    if (result.error) {
+      const code = result.error.code
+      setPostState(postId, { poll: before })
+      if (code === 'poll_closed') reloadPostState(postId)
+      toastWriteError(code, VOTE_FAILED)
+      return
+    }
+    if (result.data) setPostState(postId, { poll: result.data })
+  }
+
+  return (
+    <>
+      <div className="pulse-post__poll" role="group" aria-label="Poll options">
+        {poll.options.map((option) => (
+          <PollOption key={option.id} option={option} poll={poll} closed={closed} onVote={onVote} />
+        ))}
+      </div>
+      <p className="pulse-post__pmeta">{pollMetaLabel(poll, closed)}</p>
+    </>
+  )
+}
+
+function PostExcerpt({ post, hidden }) {
+  const ref = useRef(null)
+  const [clipped, setClipped] = useState(false)
+
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    setClipped(el.scrollHeight > el.clientHeight + 1)
+  }, [post.body])
+
+  const text = <p ref={ref} className="pulse-post__exc">{post.body}</p>
+  const more = post.bodyLength > post.body.length || clipped
+
+  return (
+    <>
+      {hidden ? <SpoilerOverlay label={'Spoilers \u00b7 tap to show'}>{text}</SpoilerOverlay> : text}
+      {more && <span className="pulse-post__more">Read more {'\u00b7'} {post.readMinutes} min</span>}
+    </>
+  )
+}
+
+function PostPost({ item, coverPriority, followsReview, navigate }) {
+  const { post } = item
+  const live = usePostLive(item)
+  const { poll } = live
+  const hasText = post.body.trim().length > 0
+  const when = formatActivityDate(item.createdAt, { pulse: true })
+  const name = item.author ? actorLabel(item) : '[deleted user]'
+  const verb = poll && !hasText ? 'started a poll' : 'posted'
+  // Same rule as a review: the author is not asked to click through their own spoiler.
+  const blurred = post.isSpoiler && !item.isOwn && hasText
+  const ChipIcon = poll ? ChartNoAxesColumn : FileText
+
+  const openPost = () => navigate(`/post/${item.id}`)
+
+  const onHeart = async (e) => {
+    e.stopPropagation()
+    if (likingNow.has(item.id)) return
+    likingNow.add(item.id)
+    if (!live.liked) hapticImpact('Light')
+    const result = await setPostLiked(
+      { id: item.id, liked: live.liked, likeCount: live.likeCount },
+      !live.liked,
+      (next) => setPostState(item.id, next)
+    )
+    likingNow.delete(item.id)
+    if (result.error) {
+      toastWriteError(result.error.code, [live.liked ? "Couldn't unreact" : "Couldn't react", 'Try again'])
+    }
+  }
+
+  const onReplies = (e) => {
+    e?.stopPropagation?.()
+    openPost()
+  }
+
+  return (
+    <PulseShell followsReview={followsReview}>
+      <PulseAvatar
+        user={item.author}
+        onClick={(e) => {
+          e.stopPropagation()
+          goProfile(navigate, item.author)
+        }}
+      />
+      <div className="pulse-post__body">
+        <p className="pulse-post__head pulse-post__head--oneline">
+          <b>{name}</b>
+          <span className="pulse-post__verb pulse-post__verb--journal">{verb}</span>
+          <PulseTime when={when} />
+        </p>
+        <PulseBox kind="text">
+          <div className="pulse-post__pbody">
+            {/* The box body: one click handler, so the game row, title, text and
+                "Read more" all open the post. The title is a real button so the
+                body can be reached by keyboard; its click bubbles up here. The
+                poll and the action row are siblings of this div, not children,
+                so a tap on an option or a row button cannot reach it. */}
+            <div className="pulse-post__ptap" onClick={openPost}>
+              <div className="pulse-post__grow">
+                <img
+                  className="pulse-post__grow-cover"
+                  src={coverSrc(item, 30)}
+                  alt=""
+                  width={30}
+                  height={40}
+                  onError={handleImgError}
+                  {...(coverPriority || { loading: 'lazy', decoding: 'async' })}
+                />
+                <span className="pulse-post__grow-title">{post.gameTitle}</span>
+                <span className="pulse-post__chip">
+                  <ChipIcon size={13} strokeWidth={2} aria-hidden="true" />
+                  {poll ? 'Poll' : 'Post'}
+                </span>
+              </div>
+              <button type="button" className="pulse-post__ttl">
+                {post.title}
+              </button>
+              {hasText && <PostExcerpt post={post} hidden={blurred} />}
+            </div>
+            {poll && <PostPoll item={item} poll={poll} />}
+          </div>
+          <ActionRow
+            likeActive={live.liked}
+            likeInteractive
+            likeCount={live.likeCount}
+            commentCount={live.replyCount}
+            onLike={onHeart}
+            onComment={onReplies}
+            backlogGame={!item.isOwn ? item.game : null}
+            backlogSaveTarget={!item.isOwn ? pulseSaveTarget(item) : null}
+          />
+        </PulseBox>
+      </div>
+    </PulseShell>
+  )
+}
+
 /**
  * PulsePost — one shaped pulse entry from shapePulseFeedEntries.
  */
@@ -981,6 +1314,15 @@ export default function PulsePost({ entry, coverPriority, followsReview = false 
       )
     case 'qa':
       return <QaPost item={entry.item} followsReview={followsReview} navigate={navigate} />
+    case 'post':
+      return (
+        <PostPost
+          item={entry.item}
+          coverPriority={coverPriority}
+          followsReview={followsReview}
+          navigate={navigate}
+        />
+      )
     case 'sessions':
       return (
         <SessionsPost

@@ -272,12 +272,13 @@ export function pulseSaveKey(target) {
 
 /**
  * What a Pulse item is saved under: a review or rating by its review id,
- * every other activity row by its activity event id. Null when the item
- * has nothing to save (own posts, Q&A rows, no game).
+ * a post by its post id, every other activity row by its activity event id.
+ * Null when the item has nothing to save (own posts, Q&A rows, no game).
  */
 export function pulseSaveTarget(item) {
   if (!item?.id || item.isOwn || item.game?.id == null) return null
   if (QA_ITEM_TYPES.has(item.type)) return null
+  if (item.type === 'post') return { type: 'post', id: String(item.id) }
   return { type: REVIEW_ITEM_TYPES.has(item.type) ? 'review' : 'activity', id: String(item.id) }
 }
 
@@ -338,6 +339,59 @@ export async function loadPulseSaveCounts(items, { force = false } = {}) {
   } catch {
     // No counts this time; the Backlog buttons still work.
   }
+}
+
+/* ============================================================
+   Live post state — what a post card shows for its poll, heart and
+   reply count. Home's feed is cached and its cards unmount as they
+   scroll away, so a vote or heart lives here, not in the card.
+   ============================================================ */
+
+const NO_POST_STATE = Object.freeze({})
+const postStates = new Map() // post id -> { poll, liked, likeCount, replyCount }
+const postStateListeners = new Set()
+
+/** A stable object per id (same reference until it changes), so it suits useSyncExternalStore. */
+export function getPostState(id) {
+  return (id && postStates.get(id)) || NO_POST_STATE
+}
+
+/** Merge a change ({ poll } and / or { liked, likeCount } and / or { replyCount }) into one post's state. */
+export function setPostState(id, patch) {
+  if (!id || !patch) return
+  postStates.set(id, { ...(postStates.get(id) || {}), ...patch })
+  postStateListeners.forEach((listener) => listener())
+}
+
+/**
+ * Replace the state of every post in a page that was just read from the
+ * server. Call this with fresh reads only; a cached page would put an old
+ * vote back.
+ */
+export function seedPostStates(posts) {
+  let changed = false
+  for (const post of posts || []) {
+    if (!post?.id) continue
+    postStates.set(post.id, {
+      poll: post.poll,
+      liked: post.liked,
+      likeCount: post.likeCount,
+      replyCount: post.replyCount,
+    })
+    changed = true
+  }
+  if (changed) postStateListeners.forEach((listener) => listener())
+}
+
+/** Votes and hearts belong to whoever is signed in. */
+export function clearPostStates() {
+  postStates.clear()
+  postStateListeners.forEach((listener) => listener())
+}
+
+export function subscribePostStates(listener) {
+  postStateListeners.add(listener)
+  return () => postStateListeners.delete(listener)
 }
 
 /* ============================================================

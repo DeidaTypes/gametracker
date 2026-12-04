@@ -7,7 +7,14 @@ import { isQaQuestionHidden, useQaHides } from '../pages/qa/qaHides'
 import { ACTIVITY_EVENT_LOGGED, PULSE_ITEM_REMOVED, emitPulseItemRemoved } from '../services/activityEventsService'
 import { prefetchLikeStatesForReviews } from './useLikeState'
 import { prefetchReactionsBatch } from './useReactions'
-import { clearPulseSaveStates, loadPulseSaveCounts } from '../services/postService'
+import {
+  POSTS_UPDATED_EVENT,
+  clearPostStates,
+  clearPulseSaveStates,
+  loadPulseSaveCounts,
+  postsPulse,
+  seedPostStates,
+} from '../services/postService'
 import { APP_RESUMED_EVENT, isLongAbsence } from './useAppResume'
 import { getSWR, peekSWR, updateSWR } from '../services/swrCache'
 import { isDuplicateCompletionOrReview, isRepeatMoment } from '../utils/homeFeedDedupe'
@@ -141,10 +148,123 @@ function mergeQaIntoFeed(feedItems, qaEvents) {
   return out
 }
 
-/** Page 1: the feed and the Q&A events load in parallel and are cached as one. */
+/* ------------------------------------------------------------------ */
+/* Posts and polls                                                     */
+/* ------------------------------------------------------------------ */
+
+/** Posts come ten at a time (posts_pulse), newest first, paged by created_at. */
+const POSTS_PAGE = 10
+
+export function isPostPulseItem(item) {
+  return item?.type === 'post'
+}
+
+/** One post -> a Pulse item PostPost can render. Null for a post that cannot be shown. */
+function postToItem(post) {
+  if (!post?.id || post.removed || !post.createdAt) return null
+  return {
+    id: post.id,
+    type: 'post',
+    createdAt: post.createdAt,
+    isOwn: post.isOwn,
+    // A deleted author arrives as null; PostPost shows "[deleted user]".
+    author: post.author,
+    game:
+      post.igdbGameId != null
+        ? { id: post.igdbGameId, title: post.gameTitle, image: post.coverUrl }
+        : null,
+    post,
+  }
+}
+
+/**
+ * One page of posts, or null when the read fails. A failure here must never
+ * cost the feed anything, so callers treat null as "no posts this time".
+ */
+async function fetchPosts(before) {
+  try {
+    const posts = await postsPulse({ limit: POSTS_PAGE, before })
+    // Fresh from the server: their votes and hearts replace what was held.
+    seedPostStates(posts)
+    return posts
+  } catch {
+    return null
+  }
+}
+
+function feedFloorMs(feedItems, feedHasMore) {
+  if (!feedHasMore) return -Infinity
+  let floor = Infinity
+  for (const it of feedItems) {
+    const ms = new Date(it.createdAt).getTime()
+    if (Number.isFinite(ms) && ms < floor) floor = ms
+  }
+  return Number.isFinite(floor) ? floor : -Infinity
+}
+
+/**
+ * Which of a page of posts belong on screen next to this page of feed rows.
+ * While the feed has more pages, only posts as new as its oldest row show:
+ * an older post would sit above feed rows that are newer than it, and those
+ * arrive on the next page. The cursor is the oldest post shown, so a post
+ * held back here is asked for again next time (and dedupes by id if it was
+ * already on screen).
+ */
+function placePosts({ posts, feedItems, feedHasMore, prevBefore }) {
+  const floor = feedFloorMs(feedItems, feedHasMore)
+  const items = []
+  let held = 0
+  for (const post of posts) {
+    const ms = new Date(post.createdAt).getTime()
+    if (Number.isFinite(ms) && ms >= floor) {
+      const item = postToItem(post)
+      if (item) items.push(item)
+    } else {
+      held += 1
+    }
+  }
+  return {
+    items,
+    before: items.length ? items[items.length - 1].createdAt : prevBefore,
+    more: posts.length >= POSTS_PAGE || held > 0,
+  }
+}
+
+/** Drop each post into `list` at its place by time. Returns a new array. */
+function insertPostsByTime(list, postItems) {
+  if (!postItems.length) return list
+  const out = [...list]
+  const sorted = [...postItems].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+  for (const item of sorted) {
+    const at = new Date(item.createdAt).getTime()
+    let index = out.findIndex((it) => new Date(it.createdAt).getTime() < at)
+    if (index === -1) index = out.length
+    out.splice(index, 0, item)
+  }
+  return out
+}
+
+/**
+ * Page 1: the feed, the Q&A events and the posts load in parallel and are
+ * cached as one. A posts failure leaves a plain feed.
+ */
 async function fetchPageOne(pageSize) {
-  const [feed, qaEvents] = await Promise.all([getHomeFeed({ limit: pageSize }), qaPulse()])
-  return { ...feed, items: mergeQaIntoFeed(feed.items, qaEvents) }
+  const [feed, qaEvents, posts] = await Promise.all([
+    getHomeFeed({ limit: pageSize }),
+    qaPulse(),
+    fetchPosts(null),
+  ])
+  const placed = posts
+    ? placePosts({ posts, feedItems: feed.items, feedHasMore: feed.hasMore, prevBefore: null })
+    : { items: [], before: null, more: false }
+  return {
+    ...feed,
+    items: insertPostsByTime(mergeQaIntoFeed(feed.items, qaEvents), placed.items),
+    hasMore: feed.hasMore || placed.more,
+    feedHasMore: feed.hasMore,
+    postsBefore: placed.before,
+    postsMore: placed.more,
+  }
 }
 
 /** How long page 1 of the feed is reused before the next entry revalidates. */
@@ -218,12 +338,20 @@ export function useHomeFeed({ pageSize = 15 } = {}) {
   const lastUserIdRef = useRef(user?.id ?? null)
   useEffect(() => {
     const id = user?.id ?? null
-    if (lastUserIdRef.current !== id) clearPulseSaveStates()
+    if (lastUserIdRef.current !== id) {
+      clearPulseSaveStates()
+      clearPostStates()
+    }
     lastUserIdRef.current = id
   }, [user?.id])
 
   const cursorRef = useRef(cachedPageOne?.nextCursor ?? null)
   const scopeRef = useRef(cachedPageOne?.scope ?? null)
+  // The feed and the posts page on their own cursors. The feed's is
+  // `cursorRef`; the posts' is the created_at of the oldest post shown.
+  const feedMoreRef = useRef(cachedPageOne?.feedHasMore ?? cachedPageOne?.hasMore ?? true)
+  const postsMoreRef = useRef(cachedPageOne?.postsMore ?? false)
+  const postsBeforeRef = useRef(cachedPageOne?.postsBefore ?? null)
 
   const loadPageOne = useCallback(async ({ force }) => {
     if (!user?.id) {
@@ -253,6 +381,9 @@ export function useHomeFeed({ pageSize = 15 } = {}) {
       setScope(result.scope)
       cursorRef.current = result.nextCursor
       scopeRef.current = result.scope
+      feedMoreRef.current = result.feedHasMore ?? result.hasMore
+      postsMoreRef.current = !!result.postsMore
+      postsBeforeRef.current = result.postsBefore ?? null
     } catch (err) {
       setError(err)
       setHasMore(false)
@@ -267,15 +398,31 @@ export function useHomeFeed({ pageSize = 15 } = {}) {
 
   const loadMore = useCallback(async () => {
     if (!user?.id) return
-    if (loadingMore || !hasMore || !cursorRef.current) return
+    if (loadingMore || !hasMore) return
+    const feedMore = feedMoreRef.current && !!cursorRef.current
+    const postsMore = postsMoreRef.current
+    if (!feedMore && !postsMore) return
     setLoadingMore(true)
     try {
-      const result = await getHomeFeed({
-        cursor: cursorRef.current,
-        scope: scopeRef.current,
-        limit: pageSize,
-      })
-      prefetchRowInteractions(result.items)
+      const [result, posts] = await Promise.all([
+        feedMore
+          ? getHomeFeed({ cursor: cursorRef.current, scope: scopeRef.current, limit: pageSize })
+          : { items: [], hasMore: false, nextCursor: null },
+        postsMore ? fetchPosts(postsBeforeRef.current) : null,
+      ])
+      // Posts ask for the page older than the oldest post already shown, so
+      // one on screen is not asked for again; `seen` below is the backstop.
+      // A failed read changes nothing and is retried on the next scroll.
+      const placed = posts
+        ? placePosts({
+            posts,
+            feedItems: result.items,
+            feedHasMore: result.hasMore,
+            prevBefore: postsBeforeRef.current,
+          })
+        : null
+      const loaded = placed ? [...result.items, ...placed.items] : result.items
+      prefetchRowInteractions(loaded)
       setItems((prev) => {
         const seen = new Set(prev.map((it) => it.id))
         const merged = [...prev]
@@ -289,10 +436,22 @@ export function useHomeFeed({ pageSize = 15 } = {}) {
           if (isRepeatMoment(item, merged)) continue
           merged.push(item)
         }
-        return merged
+        if (!placed) return merged
+        // New posts go in by time among the rows this scroll added, never
+        // above them: nothing the reader has already scrolled past moves.
+        const added = merged.splice(prev.length)
+        const fresh = placed.items.filter((it) => !seen.has(it.id))
+        return [...merged, ...insertPostsByTime(added, fresh)]
       })
-      setHasMore(result.hasMore)
-      cursorRef.current = result.nextCursor
+      if (feedMore) {
+        feedMoreRef.current = result.hasMore
+        cursorRef.current = result.nextCursor
+      }
+      if (placed) {
+        postsMoreRef.current = placed.more
+        postsBeforeRef.current = placed.before
+      }
+      setHasMore(feedMoreRef.current || postsMoreRef.current)
     } catch (err) {
       setError(err)
       setHasMore(false)
@@ -328,11 +487,21 @@ export function useHomeFeed({ pageSize = 15 } = {}) {
         const fresh = result.items.filter(
           (it) =>
             !isQaPulseItem(it) &&
+            !isPostPulseItem(it) &&
             !seen.has(it.id) &&
             !isDuplicateCompletionOrReview(it, prev) &&
             !isRepeatMoment(it, prev)
         )
-        return fresh.length ? [...fresh, ...prev] : prev
+        const base = fresh.length ? [...fresh, ...prev] : prev
+
+        // Posts: one already on screen takes its fresh copy (an edit shows
+        // up), and a new one goes in by time, so a post the viewer just
+        // wrote lands at the top without pushing older rows above it.
+        const freshPosts = result.items.filter(isPostPulseItem)
+        if (!freshPosts.length) return base
+        const copies = new Map(freshPosts.map((it) => [it.id, it]))
+        const updated = base.map((it) => (isPostPulseItem(it) && copies.has(it.id) ? copies.get(it.id) : it))
+        return insertPostsByTime(updated, freshPosts.filter((it) => !seen.has(it.id)))
       })
       setScope(result.scope)
     } catch {
@@ -365,6 +534,13 @@ export function useHomeFeed({ pageSize = 15 } = {}) {
     window.addEventListener(ACTIVITY_EVENT_LOGGED, onActivityLogged)
     return () => window.removeEventListener(ACTIVITY_EVENT_LOGGED, onActivityLogged)
   }, [user?.id, silentRefresh])
+
+  // A post was written or edited (postService fires this after the write
+  // lands): pick it up without flipping the feed to a skeleton.
+  useEffect(() => {
+    window.addEventListener(POSTS_UPDATED_EVENT, silentRefresh)
+    return () => window.removeEventListener(POSTS_UPDATED_EVENT, silentRefresh)
+  }, [silentRefresh])
 
   useEffect(() => {
     function onPulseItemRemoved(e) {

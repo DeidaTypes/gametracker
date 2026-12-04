@@ -166,7 +166,17 @@ const HomePulseFeed = forwardRef(function HomePulseFeed(_props, ref) {
   // of the already-fetched, already-ordered `items`; does not change
   // what getHomeFeed returned or touch stored data. See
   // communityService.groupPulseFeedItems.
-  const displayList = useMemo(() => shapePulseFeedEntries(items), [items])
+  //
+  // Posts and polls ride in `items` as type 'post'. The shaper treats any type
+  // it does not know as a lone 'compact' row, so those rows are re-tagged here
+  // as kind 'post' for PulsePost (the order is untouched).
+  const displayList = useMemo(
+    () =>
+      shapePulseFeedEntries(items).map((entry) =>
+        entry.kind === 'compact' && entry.item.type === 'post' ? { kind: 'post', item: entry.item } : entry
+      ),
+    [items]
+  )
 
   useEffect(() => {
     const node = sentinelRef.current
@@ -248,7 +258,9 @@ const HomePulseFeed = forwardRef(function HomePulseFeed(_props, ref) {
                       ? `sessions-${entry.items[0].id}`
                       : entry.kind === 'startedRun'
                         ? `startedrun-${entry.items[0].id}`
-                        : entry.item.id
+                        : entry.kind === 'post'
+                          ? `post-${entry.item.id}`
+                          : entry.item.id
                 return (
                   <WindowedListItem key={postKey} className="pulse-feed__item pulse-feed__item--post">
                     <PulsePost

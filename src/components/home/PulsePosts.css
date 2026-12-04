@@ -651,3 +651,231 @@
   color: var(--text-secondary);
 }
 
+
+/* ------------------------------------------------------------------ */
+/* Post and poll (checkpoint_posts_and_polls.html, screen 1)           */
+/* .grow .chip .ttl .exc .more .poll .opt .pmeta                       */
+/* ------------------------------------------------------------------ */
+
+.pulse-post__box--text {
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  background: var(--bg-surface);
+}
+
+/* Everything above the action row. The row sits flush under it, so the
+   12px under the content is the gap to the row's hairline. */
+.pulse-post__pbody {
+  padding: var(--space-16) var(--space-16) var(--space-12);
+}
+
+/* The box body. Its one click handler opens the post. */
+.pulse-post__ptap {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* .grow: game row */
+.pulse-post__grow {
+  display: flex;
+  align-items: center;
+  /* 10px is the approved gap (checkpoint_posts_and_polls.html .grow). */
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  gap: 10px;
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  margin-bottom: 10px;
+}
+
+.pulse-post__grow-cover {
+  flex: none;
+  width: 30px;
+  height: 40px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.pulse-post__grow-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+}
+
+/* .chip: Post / Poll, social accent on a 14% tint */
+.pulse-post__chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  /* 5px icon-to-label and 9px side padding are the approved chip (.chip). */
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  gap: 5px;
+  height: 24px;
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  padding: 0 9px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--accent-journal) 14%, transparent);
+  color: var(--accent-journal-text);
+  font-size: 12px;
+  font-weight: var(--font-weight-semibold);
+}
+
+.pulse-post__chip svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* .ttl: a real button so the body can be reached by keyboard. */
+.pulse-post .pulse-post__ttl {
+  display: block;
+  width: 100%;
+  padding: 0;
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  margin: 0 0 6px;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 17.5px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1.25;
+  letter-spacing: -0.005em;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* .exc: three lines */
+.pulse-post__exc {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  color: var(--text-secondary);
+  font-size: 14.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* .more */
+.pulse-post__more {
+  display: inline-block;
+  margin-top: var(--space-8);
+  color: var(--accent);
+  font-size: 13.5px;
+  font-weight: var(--font-weight-semibold);
+}
+
+/* .poll: options are 44px rows. The extra class beats the Pulse-wide
+   `.pulse-post button { min-height: 0 }` so the tap area stays 44px. */
+.pulse-post__poll {
+  display: grid;
+  gap: var(--space-8);
+  margin-top: var(--space-12);
+}
+
+.pulse-post .pulse-post__opt {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: var(--space-8) var(--space-12);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-2);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 14.5px;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pulse-post .pulse-post__opt--closed {
+  cursor: default;
+}
+
+.pulse-post .pulse-post__opt--mine {
+  border-color: var(--accent-journal);
+}
+
+.pulse-post__opt > :not(.pulse-post__opt-bar) {
+  position: relative;
+}
+
+/* The bar sits behind the row at its percent. */
+.pulse-post__opt-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  background: color-mix(in srgb, var(--accent-journal) 20%, transparent);
+  transition: width var(--motion-slide) var(--ease-move);
+  pointer-events: none;
+}
+
+.pulse-post__opt-ck {
+  flex: none;
+  color: var(--accent-journal-text);
+}
+
+.pulse-post__opt-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pulse-post__opt-pc {
+  margin-left: auto;
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  transition: opacity var(--motion-arrive) var(--ease-fade);
+}
+
+.pulse-post__opt-pc--on {
+  opacity: 1;
+}
+
+/* .pmeta */
+.pulse-post__pmeta {
+  margin: var(--space-8) 0 0;
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+}
+
+/* Reduce Motion: the bars do not grow, they fade in (150ms), and the
+   percents fade on the same beat. */
+@media (prefers-reduced-motion: reduce) {
+  .pulse-post__opt-bar {
+    opacity: 0;
+    transition: opacity var(--motion-reduced-fade) var(--ease-fade);
+  }
+
+  .pulse-post__opt-bar--on {
+    opacity: 1;
+  }
+
+  .pulse-post__opt-pc {
+    transition-duration: var(--motion-reduced-fade);
+  }
+}
+
+body[data-reduce-motion='true'] .pulse-post__opt-bar {
+  opacity: 0;
+  transition: opacity var(--motion-reduced-fade) var(--ease-fade);
+}
+
+body[data-reduce-motion='true'] .pulse-post__opt-bar--on {
+  opacity: 1;
+}
+
+body[data-reduce-motion='true'] .pulse-post__opt-pc {
+  transition-duration: var(--motion-reduced-fade);
+}
