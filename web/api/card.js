@@ -24,11 +24,12 @@ const COLOR = {
 
 const WIDTH = 1200
 const HEIGHT = 630
-const KIND_WORD = { r: 'Review', l: 'List', g: 'Game', q: 'Question', u: 'Profile' }
+const KIND_WORD = { r: 'Review', l: 'List', g: 'Game', p: 'Post', q: 'Question', u: 'Profile' }
 const FALLBACK_TITLE = {
   r: 'A review on Checkpoint',
   l: 'A list on Checkpoint',
   g: 'A game on Checkpoint',
+  p: 'A post on Checkpoint',
   q: 'A question on Checkpoint',
   u: 'A profile on Checkpoint',
 }

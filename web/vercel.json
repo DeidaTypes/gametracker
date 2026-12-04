@@ -2,10 +2,10 @@
   "cleanUrls": true,
   "trailingSlash": false,
   "rewrites": [
-    { "source": "/:k(r|l|q|u|g)/:id", "destination": "/api/page?k=:k&id=:id" }
+    { "source": "/:k(r|l|q|u|g|p)/:id", "destination": "/api/page?k=:k&id=:id" }
   ],
   "functions": {
-    "api/page.js": { "includeFiles": "{r,l,q,u,g}/index.html" }
+    "api/page.js": { "includeFiles": "{r,l,q,u,g,p}/index.html" }
   },
   "headers": [
     {

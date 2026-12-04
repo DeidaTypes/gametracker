@@ -88,11 +88,12 @@
     q: 'A question on Checkpoint',
     u: 'A profile on Checkpoint',
     g: 'A game on Checkpoint',
+    p: 'A post on Checkpoint',
   }
   var ID_OK = /^[A-Za-z0-9._~-]{1,128}$/
 
   function readId() {
-    var match = window.location.pathname.match(/\/(?:r|l|q|u|g)\/([^/]+)\/?$/)
+    var match = window.location.pathname.match(/\/(?:r|l|q|u|g|p)\/([^/]+)\/?$/)
     var raw = match ? match[1] : ''
     // Opened as the file itself (local preview): fall back to ?id=
     if (!raw || raw === 'index.html') raw = new URLSearchParams(window.location.search).get('id')

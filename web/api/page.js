@@ -1,7 +1,7 @@
 /*
  * Share landing pages with link-preview tags.
  *
- * vercel.json sends /r|l|q|u|g/<id> here (k = kind, id = the path id, plus the
+ * vercel.json sends /r|l|q|u|g|p/<id> here (k = kind, id = the path id, plus the
  * link's own query). The page body is the kind's index.html, unchanged; only
  * <head> gains a <title> and the og:/twitter: tags that Messages, X, WhatsApp
  * and Slack read for the preview card.
@@ -13,11 +13,12 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const KINDS = new Set(['r', 'l', 'q', 'u', 'g'])
+const KINDS = new Set(['r', 'l', 'q', 'u', 'g', 'p'])
 const FALLBACK_TITLE = {
   r: 'A review on Checkpoint',
   l: 'A list on Checkpoint',
   g: 'A game on Checkpoint',
+  p: 'A post on Checkpoint',
   q: 'A question on Checkpoint',
   u: 'A profile on Checkpoint',
 }
