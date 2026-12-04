@@ -28,10 +28,42 @@ function sublineAria(sub) {
  * the line fades in once `ready`.
  *
  * summary: { count, openPolls } from posts_game_summary.
+ *
+ * `compact` draws the quiet-link form used on the game page (no box: icon,
+ * bold label, then the post count or "Write" and a chevron on the right).
+ * The button is always 44px tall, so the right-hand text fades in without
+ * moving anything. Default keeps the boxed row.
  */
-export default function GameDetailPostsRow({ summary, ready, onOpen }) {
+export default function GameDetailPostsRow({ summary, ready, onOpen, compact = false }) {
   const sub = ready ? buildSubline(summary) : null
   const aria = sublineAria(sub)
+
+  if (compact) {
+    return (
+      <button
+        type="button"
+        className="gd-talk-link"
+        onClick={onOpen}
+        aria-label={`Posts, ${aria}`}
+      >
+        <LuFileText
+          className="gd-talk-link__icon"
+          size={18}
+          strokeWidth={1.9}
+          aria-hidden="true"
+        />
+        <span className="gd-talk-link__label">Posts</span>
+        <span className="gd-talk-link__meta">
+          <span
+            className={`gd-talk-link__value${sub ? ' gd-talk-link__value--visible' : ''}`}
+          >
+            {sub ? (sub.empty ? 'Write' : sub.count.toLocaleString()) : '\u00a0'}
+          </span>
+          <ChevronRight size={16} strokeWidth={2.2} aria-hidden="true" />
+        </span>
+      </button>
+    )
+  }
 
   return (
     <button

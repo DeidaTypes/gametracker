@@ -456,6 +456,65 @@ html[data-app-theme="paper"] .gd-hero::after {
    statuses carry their own color (via --status-* tokens) instead of a
    single tile style everyone shares. */
 
+/* Joined status bar. The four tiles sit inside ONE rounded container; the
+   tiles lose their own border and fill, and a hairline divider separates
+   neighbours. Scoped to .gd-status-row so StatusChip's tile look is
+   unchanged everywhere else. The picked tile keeps StatusChip's own active
+   color (--chip-color, i.e. the --status-* tokens incl. the color-blind
+   ones) as a tint plus a 1px inset ring. */
+.gd-status-row .gd-status-grid {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  /* Spec: 3px bar padding and tile gap (tighter than the 4px grid). */
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  padding: 3px;
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  gap: 3px;
+}
+
+.gd-status-row .status-chip--tile {
+  position: relative;
+  height: 58px;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+}
+
+/* Divider between neighbours: drawn in the gap, inset 14px top and bottom. */
+.gd-status-row .status-chip--tile + .status-chip--tile::before {
+  content: '';
+  position: absolute;
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  top: 14px;
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  bottom: 14px;
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  left: -2px;
+  width: 1px;
+  background: var(--border-subtle);
+  pointer-events: none;
+}
+
+/* Hidden on both sides of the active tile. */
+.gd-status-row .status-chip--tile.status-chip--active::before,
+.gd-status-row .status-chip--tile.status-chip--active + .status-chip--tile::before {
+  display: none;
+}
+
+.gd-status-row .status-chip--tile.status-chip--active {
+  background: color-mix(in srgb, var(--chip-color) 24%, var(--bg-surface));
+  box-shadow: inset 0 0 0 1px var(--chip-color);
+}
+
+@media (hover: hover) {
+  .gd-status-row .status-chip--tile:not(.status-chip--active):hover {
+    background: var(--bg-surface-2);
+    border-color: transparent;
+  }
+}
+
 /* =====================================================
    CONTENT AREA (below the fold)
    ===================================================== */
@@ -603,56 +662,6 @@ html[data-app-theme="paper"] .gd-hero::after {
 /* A divider separates two sections; nothing sits above the first one. */
 .gd-content > .gd-divider:first-child {
   display: none;
-}
-
-/* ── From People You Follow — community row above the reviews list ──
-   Same thin card surface as .gd-pulse-row (Your Circle block) for visual
-   consistency, sized up slightly to give the avatar stack + two-line
-   sentence room to breathe. */
-.gd-follow-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 14px 16px;
-  border-radius: var(--radius-md);
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.gd-follow-avatars {
-  display: flex;
-  flex-shrink: 0;
-}
-
-/* Sizing + fallback color owned by the shared Avatar component
-   (src/components/Avatar.jsx / Avatar.css) — this just adds the
-   stacked-circle border + overlap. */
-.gd-follow-avatar {
-  flex-shrink: 0;
-}
-
-.gd-follow-avatar.avatar,
-.gd-follow-avatar .avatar {
-  border: 2px solid var(--color-bg-primary);
-  flex-shrink: 0;
-}
-
-.gd-follow-avatar + .gd-follow-avatar {
-  margin-left: -10px;
-}
-
-.gd-follow-text {
-  flex: 1;
-  margin: 0;
-  font-family: var(--font-body);
-  font-size: var(--font-size-body);
-  color: var(--color-text-secondary);
-  line-height: 1.4;
-}
-
-.gd-follow-text strong {
-  color: var(--color-text-primary);
-  font-weight: var(--font-weight-semibold);
 }
 
 /* ── Screenshots — scroll-snap + lightbox ── */
@@ -1026,14 +1035,16 @@ html[data-app-theme="paper"] .gd-hero::after {
 }
 
 /* ── Review / Journal quick-action pair ─────────────────────────────────
-   Two equal-width outline buttons below the genre pills, above Your Progress.
-   Surface fill (var(--color-surface)) + accent border/text — not a solid
-   fill. Uses --accent-review / --accent-journal tokens from theme.css.
+   Add a Review (gradient, wider) + Journal (plain surface button), columns
+   1.5fr / 1fr. Journal uses surface fill, hairline border, primary text and
+   the journal accent only on its icon. The gradient lives in the override
+   block at the end of this file and belongs to Add a Review alone.
    ======================================================================= */
 .gd-action-pair {
   position: relative;
   z-index: 3;
-  display: flex;
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
   gap: 10px;
   padding: 16px 20px 0;
   max-width: var(--page-max-width);
@@ -1041,7 +1052,7 @@ html[data-app-theme="paper"] .gd-hero::after {
 }
 
 .gd-action-pair-btn {
-  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1065,9 +1076,9 @@ html[data-app-theme="paper"] .gd-hero::after {
 }
 
 .gd-action-pair-btn--journal {
-  background: var(--color-surface);
-  border: 1px solid var(--accent-journal);
-  color: var(--accent-journal);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
 }
 
 /* Explicitly carry the accent token down to the span label and the SVG
@@ -1077,9 +1088,12 @@ html[data-app-theme="paper"] .gd-hero::after {
   color: var(--accent-review);
 }
 
-.gd-action-pair-btn--journal span,
+.gd-action-pair-btn--journal span {
+  color: var(--text-primary);
+}
+
 .gd-action-pair-btn--journal svg {
-  color: var(--accent-journal);
+  color: var(--accent-journal-text);
 }
 
 /* Force the CSS stroke property so it wins over the SVG presentational
@@ -1096,7 +1110,7 @@ html[data-app-theme="paper"] .gd-hero::after {
 }
 
 .gd-action-pair-btn--journal:hover {
-  background: color-mix(in srgb, var(--accent-journal) 12%, var(--color-surface));
+  background: var(--bg-surface-2);
 }
 
 .gd-action-pair-btn:active {
@@ -1196,47 +1210,98 @@ html[data-app-theme="paper"] .gd-hero::after {
   }
 }
 
+/* ── Questions / Posts quiet links (compact GameDetail*Row) ──
+   Two equal columns in one row. Each link is a 44px button with no box:
+   icon, bold label, then the count (or Ask / Write) pushed right with a
+   chevron. The right-hand text is the only thing that fades in, so the
+   row never changes size while counts load. */
+.gd-talk-row {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-8);
+  /* Spec: 10pt above the links. */
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  padding: 10px var(--space-20) 0;
+  max-width: var(--page-max-width);
+  margin: 0 auto;
+}
+
+.gd-talk-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  height: 44px;
+  padding: 0 var(--space-12);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-tertiary);
+  font-family: var(--font-body);
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.gd-talk-link:active {
+  background: var(--bg-surface-2);
+}
+
+.gd-talk-link__icon {
+  flex: none;
+  color: var(--accent-journal-text);
+}
+
+.gd-talk-link__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-caption);
+  color: var(--text-primary);
+}
+
+.gd-talk-link__meta {
+  margin-left: auto;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--text-tertiary);
+}
+
+.gd-talk-link__value {
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-caption);
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  transition: opacity var(--motion-arrive) var(--ease-fade);
+}
+
+.gd-talk-link__value--visible {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gd-talk-link__value {
+    transition-duration: var(--motion-reduced-fade);
+  }
+}
+
 /* =====================================================
    COMMUNITY PULSE BLOCK
    One card of circle-scoped rows: circle avg rating,
    active presence, and circle rank, divided by hairlines.
    Each hides independently when its data is absent. The
    whole block vanishes when all three are empty.
-   Sits above gd-content.
+   Lives in gd-content, below Top Reviews, under a .gd-section-label
+   heading. The People you follow rows share the same card.
    ===================================================== */
-
-.gd-pulse-block {
-  position: relative;
-  z-index: 3;
-  padding: 20px 20px 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-}
-
-@media (max-width: 359px) {
-  .gd-pulse-block { padding: 16px 16px 0; }
-}
-
-@media (min-width: 769px) {
-  .gd-pulse-block {
-    padding: 20px 48px 0;
-    max-width: var(--page-max-width);
-    margin-left: auto;
-    margin-right: auto;
-  }
-}
-
-/* Section eyebrow label — small all-caps muted */
-.gd-pulse-heading {
-  font-family: var(--font-body);
-  font-size: var(--font-size-label);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: var(--letter-spacing-label);
-  text-transform: uppercase;
-  color: var(--text-tertiary);
-  margin: 0;
-}
 
 .gd-pulse-card {
   background: var(--bg-surface);
@@ -1364,6 +1429,74 @@ html[data-app-theme="paper"] .gd-hero::after {
   .gd-pulse-live-dot { animation: none; }
 }
 
+/* "People you follow" inside the Your Circle card: a small label, then up
+   to three rows (30px avatar, name, their rating with a --star star). */
+.gd-circle-sub {
+  margin: 0;
+  padding: var(--space-12) var(--space-16) var(--space-4);
+  font-family: var(--font-body);
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-label);
+  letter-spacing: var(--letter-spacing-label);
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.gd-pulse-row + .gd-circle-sub {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.gd-circle-person {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-8) var(--space-16);
+}
+
+.gd-circle-person:last-child {
+  padding-bottom: var(--space-12);
+}
+
+/* Avatar primitive owns the photo/fallback; this only pins it to 30px. */
+.gd-circle-person__avatar.avatar,
+.gd-circle-person__avatar .avatar {
+  width: 30px;
+  height: 30px;
+  font-size: var(--font-size-label);
+}
+
+.gd-circle-person__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-body);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-body);
+  color: var(--text-primary);
+}
+
+.gd-circle-person__rating {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  font-family: var(--font-body);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-body);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.gd-circle-person__rating svg {
+  flex: none;
+  color: var(--star);
+}
+
 /* ── Headrow hero: short art strip + poster/title side-by-side ──
    Hero min-height = topbar footprint (72px + safe-area) + ~28px breathing
    room before the cover. Title section follows in normal flow — no negative
@@ -1397,15 +1530,13 @@ html[data-app-theme="paper"] .gd-hero::after {
 }
 
 /* =====================================================
-   REVIEW / JOURNAL QUICK-ACTION — GRADIENT FILL OVERRIDE
+   ADD A REVIEW — GRADIENT FILL OVERRIDE
    Appended last on purpose: at equal specificity this overrides the
-   outline treatment defined earlier in this file (.gd-action-pair-btn--review
-   / --journal, their :hover rules, and the span/svg accent-color rules)
-   without editing or removing any of it. Turns both buttons into gradient
-   fills instead of accent-outlined surfaces.
-   Review uses the existing --grad-cta token (cobalt → review-green).
-   Journal has no prebuilt token pairing --accent-journal with cobalt, so
-   it composes the same recipe by hand from existing variables.
+   outline treatment defined earlier in this file (.gd-action-pair-btn--review,
+   its :hover rule and its span/svg accent-color rules) without editing or
+   removing any of it. Add a Review is the one gradient button on the page
+   (existing --grad-cta token, cobalt → review-green). Journal is a plain
+   surface button — see its rules above.
    ===================================================== */
 .gd-action-pair-btn--review {
   background: var(--grad-cta);
@@ -1413,30 +1544,17 @@ html[data-app-theme="paper"] .gd-hero::after {
   color: var(--color-on-accent);
 }
 
-.gd-action-pair-btn--journal {
-  background: linear-gradient(120deg, var(--accent) 0%, var(--accent-journal) 100%);
-  border: none;
-  color: var(--color-on-accent);
-}
-
 .gd-action-pair-btn--review span,
-.gd-action-pair-btn--review svg,
-.gd-action-pair-btn--journal span,
-.gd-action-pair-btn--journal svg {
+.gd-action-pair-btn--review svg {
   color: var(--color-on-accent);
 }
 
-.gd-action-pair-btn--review svg,
-.gd-action-pair-btn--journal svg {
+.gd-action-pair-btn--review svg {
   stroke: currentColor;
 }
 
 .gd-action-pair-btn--review:hover {
   background: var(--grad-cta);
-}
-
-.gd-action-pair-btn--journal:hover {
-  background: linear-gradient(120deg, var(--accent) 0%, var(--accent-journal) 100%);
 }
 
 /* Light themes: hero copy and chrome sit on the page-colored scrim,

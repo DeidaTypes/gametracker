@@ -90,37 +90,6 @@ function getEffectiveColor(color) {
   return { r, g, b }
 }
 
-// Builds the "{name}, {name} and {N} others you follow rated this — avg
-// {X.X}★" sentence (with the shorter 1/2-follower phrasings) from
-// getFollowedRatingsForGame's `followers` array. Names are bolded inline
-// so no separate template strings are needed per count.
-function buildFollowSentence(followers, average) {
-  const names = followers.map((f) => f.displayName)
-  let namePart
-  if (names.length === 1) {
-    namePart = <strong>{names[0]}</strong>
-  } else if (names.length === 2) {
-    namePart = (
-      <>
-        <strong>{names[0]}</strong> and <strong>{names[1]}</strong>
-      </>
-    )
-  } else {
-    const othersCount = names.length - 2
-    namePart = (
-      <>
-        <strong>{names[0]}</strong>, <strong>{names[1]}</strong> and{' '}
-        <strong>{othersCount} other{othersCount === 1 ? '' : 's'}</strong>
-      </>
-    )
-  }
-  return (
-    <>
-      {namePart} you follow rated this — avg <strong>{average.toFixed(1)}</strong>★
-    </>
-  )
-}
-
 // "45m", "1.5h", "6h", "38h" — the header's played tag.
 function formatPlayedTime(hours) {
   if (hours < 1) return `${Math.max(1, Math.round(hours * 60))}m`
@@ -312,8 +281,8 @@ function GameDetail() {
   const { setSwatches: setGlobalSwatches } = useGameColor()
   const [lightboxSrc, setLightboxSrc] = useState(null)
   const circlePulse = social?.circlePulse ?? null
-  // "From people you follow" row — followed users who rated this game.
-  // Hidden entirely when count is 0 (no one followed has rated it).
+  // Followed users who rated this game — the "People you follow" rows inside
+  // the Your Circle card. Nothing renders when no one followed has rated it.
   const followedRatings = social?.followedRatings ?? null
   const statusChangeInFlight = useRef(false)
   const reviewScrollAttempted = useRef(false)
@@ -701,6 +670,15 @@ function GameDetail() {
   const tagsPending = !sessionsReady || ttbPending || (social === undefined && !socialError)
   const hasTags = hasPlayed || hasRatings || hasTtb
 
+  // Your Circle card: one card, hidden when it has nothing to show.
+  const circleHasRows =
+    !!circlePulse &&
+    (circlePulse.circleRatingCount > 0 ||
+      circlePulse.activePresence.length > 0 ||
+      circlePulse.circleRank != null)
+  const followedPeople = followedRatings?.followers?.slice(0, 3) ?? []
+  const showCircleCard = circleHasRows || followedPeople.length > 0
+
   const effectiveColor = getEffectiveColor(dominantColor)
 
   // Small poster glow — radial bloom directly behind the cover art
@@ -916,132 +894,30 @@ function GameDetail() {
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" />
           </svg>
-          <span>Journal Entry</span>
+          <span>Journal</span>
         </button>
       </div>
 
-      <GameDetailQuestionsRow
-        header={qaHeader}
-        ready={qaCountsReady}
-        onOpen={openGameQuestions}
-      />
+      {/* ── Questions / Posts — two quiet links, one row ── */}
+      <div className="gd-talk-row">
+        <GameDetailQuestionsRow
+          compact
+          header={qaHeader}
+          ready={qaCountsReady}
+          onOpen={openGameQuestions}
+        />
+        <GameDetailPostsRow
+          compact
+          summary={postsSummary}
+          ready={postsCountsReady}
+          onOpen={openGamePosts}
+        />
+      </div>
 
-      <GameDetailPostsRow
-        summary={postsSummary}
-        ready={postsCountsReady}
-        onOpen={openGamePosts}
-      />
-
-      {/* ── Community Pulse — circle-scoped signals ──
-           Three sub-rows rendered only when they have real data.
-           The entire block is suppressed when all three are empty,
-           so non-social or low-activity games stay clean.           */}
-      {circlePulse && (
-        circlePulse.circleRatingCount > 0 ||
-        circlePulse.activePresence.length > 0 ||
-        circlePulse.circleRank != null
-      ) && (
-        <div className="gd-pulse-block">
-          <p className="gd-pulse-heading">Your Circle</p>
-          <div className="gd-pulse-card">
-
-            {/* Sub-row 1: Circle avg rating */}
-            {circlePulse.circleRatingCount > 0 && (
-              <div className="gd-pulse-row">
-                <div className="gd-pulse-icon" aria-hidden="true">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
-                    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                  </svg>
-                </div>
-                <p className="gd-pulse-label">
-                  <span className="gd-pulse-rating-val">★ {circlePulse.circleAvgRating.toFixed(1)}</span>
-                  {' '}avg rating
-                </p>
-                <span className="gd-pulse-sub">
-                  {circlePulse.circleRatingCount === 1
-                    ? '1 person'
-                    : `${circlePulse.circleRatingCount} people`}
-                </span>
-              </div>
-            )}
-
-            {/* Sub-row 2: Active presence — who's playing now */}
-            {circlePulse.activePresence.length > 0 && (
-              <div className="gd-pulse-row">
-                <div className="gd-pulse-live-dot" aria-hidden="true" />
-                <div className="gd-pulse-avatars" aria-hidden="true">
-                  {circlePulse.activePresence.slice(0, 5).map((p) => (
-                    <Avatar
-                      key={p.userId}
-                      user={p}
-                      size="xs"
-                      className="gd-pulse-avatar"
-                    />
-                  ))}
-                  {circlePulse.activePresence.length > 5 && (
-                    <div className="gd-pulse-avatar-overflow">
-                      +{circlePulse.activePresence.length - 5}
-                    </div>
-                  )}
-                </div>
-                <p className="gd-pulse-label">
-                  {circlePulse.activePresence.length === 1
-                    ? `${circlePulse.activePresence[0].displayName} is playing`
-                    : shouldShowCount(circlePulse.activePresence.length)
-                      ? `${circlePulse.activePresence.length} friends playing now`
-                      : 'Friends playing now'}
-                </p>
-              </div>
-            )}
-
-            {/* Sub-row 3: Circle rank */}
-            {circlePulse.circleRank != null && (
-              <div className="gd-pulse-row">
-                <div className="gd-pulse-icon" aria-hidden="true">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="18 15 12 9 6 15" />
-                  </svg>
-                </div>
-                <p className="gd-pulse-label">
-                  <span className="gd-pulse-rank-num">#{circlePulse.circleRank}</span>
-                  {' '}in your circle
-                </p>
-                <span className="gd-pulse-sub">of {circlePulse.circleTotalGames}</span>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      {/* Where to buy goes here: after Questions/Posts, before Top reviews. */}
 
       {/* ── Content Area ── */}
       <div className="gd-content">
-
-        {/* From People You Follow — community row above the reviews list.
-             Hidden entirely when zero followed users rated this game; no
-             placeholders or fabricated names are ever rendered here. */}
-        {followedRatings && followedRatings.count > 0 && (
-          <>
-            <div className="gd-divider" />
-            <div className="gd-section">
-              <p className="gd-section-label">From People You Follow</p>
-              <div className="gd-follow-row">
-                <div className="gd-follow-avatars" aria-hidden="true">
-                  {followedRatings.followers.slice(0, 3).map((f) => (
-                    <Avatar
-                      key={f.userId}
-                      user={f}
-                      size="sm"
-                      className="gd-follow-avatar"
-                    />
-                  ))}
-                </div>
-                <p className="gd-follow-text">
-                  {buildFollowSentence(followedRatings.followers, followedRatings.average)}
-                </p>
-              </div>
-            </div>
-          </>
-        )}
 
         <div className="gd-divider" />
 
@@ -1128,6 +1004,114 @@ function GameDetail() {
             )
           })()}
         </div>
+
+        {/* Your Circle — one card: friends playing now, circle rank and
+             circle rating, then (when any followed player rated this game)
+             up to three of them with their stars. Every part hides on its
+             own, and the whole card hides when none has data — nothing is
+             fabricated. Rows are informational, as they were before the
+             move (no row has ever navigated). */}
+        {showCircleCard && (
+          <>
+            <div className="gd-divider" />
+            <div className="gd-section">
+              <p className="gd-section-label">Your Circle</p>
+              <div className="gd-pulse-card">
+
+                {/* Circle avg rating — stays here until the ratings popup (GP-3) carries it */}
+                {circlePulse && circlePulse.circleRatingCount > 0 && (
+                  <div className="gd-pulse-row">
+                    <div className="gd-pulse-icon" aria-hidden="true">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+                        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                      </svg>
+                    </div>
+                    <p className="gd-pulse-label">
+                      <span className="gd-pulse-rating-val">★ {circlePulse.circleAvgRating.toFixed(1)}</span>
+                      {' '}avg rating
+                    </p>
+                    <span className="gd-pulse-sub">
+                      {circlePulse.circleRatingCount === 1
+                        ? '1 person'
+                        : `${circlePulse.circleRatingCount} people`}
+                    </span>
+                  </div>
+                )}
+
+                {/* Active presence — who's playing now */}
+                {circlePulse && circlePulse.activePresence.length > 0 && (
+                  <div className="gd-pulse-row">
+                    <div className="gd-pulse-live-dot" aria-hidden="true" />
+                    <div className="gd-pulse-avatars" aria-hidden="true">
+                      {circlePulse.activePresence.slice(0, 5).map((p) => (
+                        <Avatar
+                          key={p.userId}
+                          user={p}
+                          size="xs"
+                          className="gd-pulse-avatar"
+                        />
+                      ))}
+                      {circlePulse.activePresence.length > 5 && (
+                        <div className="gd-pulse-avatar-overflow">
+                          +{circlePulse.activePresence.length - 5}
+                        </div>
+                      )}
+                    </div>
+                    <p className="gd-pulse-label">
+                      {circlePulse.activePresence.length === 1
+                        ? `${circlePulse.activePresence[0].displayName} is playing`
+                        : shouldShowCount(circlePulse.activePresence.length)
+                          ? `${circlePulse.activePresence.length} friends playing now`
+                          : 'Friends playing now'}
+                    </p>
+                  </div>
+                )}
+
+                {/* Circle rank */}
+                {circlePulse && circlePulse.circleRank != null && (
+                  <div className="gd-pulse-row">
+                    <div className="gd-pulse-icon" aria-hidden="true">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                        <polyline points="18 15 12 9 6 15" />
+                      </svg>
+                    </div>
+                    <p className="gd-pulse-label">
+                      <span className="gd-pulse-rank-num">#{circlePulse.circleRank}</span>
+                      {' '}in your circle
+                    </p>
+                    <span className="gd-pulse-sub">of {circlePulse.circleTotalGames}</span>
+                  </div>
+                )}
+
+                {/* People you follow — real ratings from getFollowedRatingsForGame */}
+                {followedPeople.length > 0 && (
+                  <>
+                    <p className="gd-circle-sub">People you follow</p>
+                    {followedPeople.map((f) => (
+                      <div key={f.userId} className="gd-circle-person">
+                        <Avatar
+                          user={f}
+                          size="sm"
+                          className="gd-circle-person__avatar"
+                        />
+                        <span className="gd-circle-person__name">{f.displayName}</span>
+                        <span
+                          className="gd-circle-person__rating"
+                          aria-label={`Rated ${f.rating.toFixed(1)} out of 5`}
+                        >
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                          </svg>
+                          {f.rating.toFixed(1)}
+                        </span>
+                      </div>
+                    ))}
+                  </>
+                )}
+              </div>
+            </div>
+          </>
+        )}
 
         {/* Screenshots — scroll-snap + lightbox. Another field a stub
              genuinely can't provide, so it skeletons (a row of blank

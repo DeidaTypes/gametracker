@@ -4,10 +4,11 @@ function buildSubline(header) {
   if (!header || typeof header !== 'object') return null
   const total = Number(header.question_count) || 0
   if (total === 0) {
-    return { empty: true, answered: 0, open: 0 }
+    return { empty: true, total: 0, answered: 0, open: 0 }
   }
   return {
     empty: false,
+    total,
     answered: Number(header.answered_count) || 0,
     open: Number(header.unanswered_count) || 0,
   }
@@ -29,10 +30,42 @@ function sublineAria(sub) {
 /**
  * Game Detail entry point into /qa/game/:igdbId (checkpoint C2b).
  * Caller reserves layout height; subline fades in once `ready`.
+ *
+ * `compact` draws the quiet-link form used on the game page (no box: icon,
+ * bold label, then the question count or "Ask" and a chevron on the right).
+ * The button is always 44px tall, so the right-hand text fades in without
+ * moving anything. Default keeps the boxed row.
  */
-export default function GameDetailQuestionsRow({ header, ready, onOpen }) {
+export default function GameDetailQuestionsRow({ header, ready, onOpen, compact = false }) {
   const sub = ready ? buildSubline(header) : null
   const aria = sublineAria(sub)
+
+  if (compact) {
+    return (
+      <button
+        type="button"
+        className="gd-talk-link"
+        onClick={onOpen}
+        aria-label={`Questions, ${aria}`}
+      >
+        <MessageCircleQuestion
+          className="gd-talk-link__icon"
+          size={18}
+          strokeWidth={1.9}
+          aria-hidden="true"
+        />
+        <span className="gd-talk-link__label">Questions</span>
+        <span className="gd-talk-link__meta">
+          <span
+            className={`gd-talk-link__value${sub ? ' gd-talk-link__value--visible' : ''}`}
+          >
+            {sub ? (sub.empty ? 'Ask' : sub.total.toLocaleString()) : '\u00a0'}
+          </span>
+          <ChevronRight size={16} strokeWidth={2.2} aria-hidden="true" />
+        </span>
+      </button>
+    )
+  }
 
   return (
     <button
