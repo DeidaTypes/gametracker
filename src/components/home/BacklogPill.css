@@ -2,12 +2,11 @@
    area, icon + count) lives in HomeReviewCard.css; this is only what is
    particular to Backlog. */
 
-/* In the Backlog: the bookmark fills in the review green. Not tappable.
-   The extra class keeps this above the row's base color whatever order
-   the two stylesheets load in. */
+/* In the Backlog: the bookmark fills in the review green. A tap takes it
+   back out. The extra class keeps this above the row's base color whatever
+   order the two stylesheets load in. */
 .home-review-card__actions .home-review-card__fb.home-review-card__fb--saved {
   color: var(--accent-review);
-  cursor: default;
 }
 
 .home-review-card__actions .home-review-card__fb.home-review-card__fb--saved svg {

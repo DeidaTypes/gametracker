@@ -690,7 +690,7 @@ export async function addGameToBacklog(game) {
   // when the game was actually newly added (`added`), never on the
   // already-in-backlog no-op.
   if (added) {
-    logActivityEvent({
+    logActivityEventOnce({
       type: ACTIVITY_EVENT_TYPES.BACKLOGGED,
       entityId: String(game.id),
       metadata: {
@@ -698,6 +698,7 @@ export async function addGameToBacklog(game) {
         game_title: game.title || null,
         game_image: game.image || null,
       },
+      withinDays: 30,
     })
   }
 

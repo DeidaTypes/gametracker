@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Bookmark } from 'lucide-react'
 import Pressable from '../Pressable'
-import { addGameToBacklog, getGameStatus } from '../../services/libraryService'
+import { addGameToBacklog, clearGameStatus, getGameStatus } from '../../services/libraryService'
 import {
   getPulseSaveState,
   pulseSave,
   pulseSaveKey,
+  pulseUnsave,
   setPulseSaveState,
   subscribePulseSaves,
 } from '../../services/postService'
@@ -55,13 +56,19 @@ export function RollingCount({ value, tapAt = 0, className }) {
  * of people who added the game to their Backlog from this box. (The file
  * keeps its old "pill" name; it is a flat row button now.)
  *
- * Tap: the existing addGameToBacklog flow and toast, then pulse_save. The
- * icon fills and the count goes up by one at once; if the Backlog write
- * fails both are put back. If only pulse_save fails the game is in the
- * Backlog, so the icon stays filled and just the count is put back.
+ * It follows your status for the game:
+ * - none: outline. Tap runs the existing addGameToBacklog flow and toast,
+ *   then pulse_save. The icon fills and the count goes up by one at once;
+ *   if the Backlog write fails both are put back. If only pulse_save fails
+ *   the game is in the Backlog, so the icon stays filled and just the count
+ *   is put back.
+ * - Backlog: filled. Tap takes it out of the Backlog (clearGameStatus, only
+ *   if it is still Backlog at that moment), and pulse_unsave when this box's
+ *   save is yours, with an Undo toast that runs the add again.
+ * - Currently Playing / Played / Dropped: nothing is rendered.
  *
- * Already in the library (when the box shows, or once any box adds it):
- * filled and not tappable. The caller leaves this out on your own posts.
+ * One write at a time: a tap while one is in flight does nothing. The
+ * caller leaves this out on your own posts.
  *
  * @param {{ game: object, saveTarget?: { type: string, id: string } | null, className?: string }} props
  *   `saveTarget` is what the count is kept under; without one the button
@@ -71,9 +78,10 @@ export default function BacklogPill({ game, saveTarget = null, className = '' })
   const gameId = game?.id
   const key = pulseSaveKey(saveTarget)
   const save = useSyncExternalStore(subscribePulseSaves, () => getPulseSaveState(key))
-  const [inLibrary, setInLibrary] = useState(() => gameId != null && getGameStatus(gameId) != null)
-  const [addedHere, setAddedHere] = useState(false)
+  const [status, setStatus] = useState(() => (gameId != null ? getGameStatus(gameId) : null))
   const busyRef = useRef(false)
+  // The write in flight, so an Undo tapped mid-write runs after it, not never.
+  const writeRef = useRef(null)
   const { reduced } = useMotionPreference()
   const tapAtRef = useRef(0)
   // Drives the drop-in. Only a tap sets it (never the first render, never a
@@ -88,30 +96,46 @@ export default function BacklogPill({ game, saveTarget = null, className = '' })
 
   useEffect(() => {
     if (gameId == null) return undefined
-    const sync = () => setInLibrary(getGameStatus(gameId) != null)
+    const sync = () => setStatus(getGameStatus(gameId))
     sync()
     window.addEventListener('libraryUpdated', sync)
     return () => window.removeEventListener('libraryUpdated', sync)
   }, [gameId])
 
   if (gameId == null) return null
+  if (status != null && status !== 'want') return null
 
-  const filled = inLibrary || addedHere
+  const filled = status === 'want'
 
-  const handleClick = async (e) => {
-    e.stopPropagation()
-    e.preventDefault()
-    if (busyRef.current || filled) return
+  /** Takes busyRef, runs `write`, gives it back. Callers check busyRef first. */
+  const exclusive = (write) => {
     busyRef.current = true
-    hapticImpact('Light')
+    const run = (async () => {
+      try {
+        await write()
+      } finally {
+        busyRef.current = false
+        writeRef.current = null
+      }
+    })()
+    writeRef.current = run
+    return run
+  }
+
+  /**
+   * The add. A tap adds the haptic and the drop; Undo has neither, and only
+   * saves again (`resave`) when the save it took back was yours.
+   */
+  const add = async ({ fromTap, resave }) => {
+    if (fromTap) hapticImpact('Light')
 
     tapAtRef.current = performance.now()
     const before = getPulseSaveState(key)
-    setAddedHere(true)
+    setStatus('want')
     // The drop plays as the bookmark fills, with the optimistic add. If the
     // write fails below, it is taken away again together with the fill.
-    if (!reduced) setDrop(true)
-    if (key && !before.saved) setPulseSaveState(key, { count: before.count + 1, saved: true })
+    if (fromTap && !reduced) setDrop(true)
+    if (key && resave && !before.saved) setPulseSaveState(key, { count: before.count + 1, saved: true })
 
     try {
       await addGameToBacklog({ id: gameId, title: game.title, image: game.image })
@@ -120,20 +144,68 @@ export default function BacklogPill({ game, saveTarget = null, className = '' })
     }
 
     if (getGameStatus(gameId) == null) {
-      setAddedHere(false)
+      setStatus(null)
       setDrop(false)
       if (key) setPulseSaveState(key, before)
       showToast("Couldn't add to Backlog", 'error', null, null, null, { sub: 'Try again' })
-      busyRef.current = false
       return
     }
 
-    if (saveTarget) {
+    if (saveTarget && resave) {
       const result = await pulseSave(saveTarget.type, saveTarget.id, gameId)
       if (result.error) setPulseSaveState(key, before)
       else setPulseSaveState(key, result.data)
     }
-    busyRef.current = false
+  }
+
+  const undoRemove = async (wasMine) => {
+    while (busyRef.current) await writeRef.current
+    // Only put it back if nothing else gave the game a status meanwhile.
+    if (getGameStatus(gameId) != null) return
+    await exclusive(() => add({ fromTap: false, resave: wasMine }))
+  }
+
+  const remove = async () => {
+    // Re-read: the button may be a frame behind the library.
+    if (getGameStatus(gameId) !== 'want') {
+      setStatus(getGameStatus(gameId))
+      return
+    }
+    if (!clearGameStatus(gameId)) {
+      showToast("Couldn't remove from Backlog", 'error', null, null, null, { sub: 'Try again' })
+      return
+    }
+    setStatus(null)
+    setDrop(false)
+    hapticImpact('Medium')
+
+    const before = getPulseSaveState(key)
+    const wasMine = !!(key && saveTarget && before.saved)
+    showToast(
+      'Removed from Backlog',
+      'success',
+      4000,
+      { label: 'Undo', onClick: () => undoRemove(wasMine) },
+      'bookmark',
+      { sub: game.title }
+    )
+
+    if (!wasMine) return
+    tapAtRef.current = performance.now()
+    setPulseSaveState(key, { count: before.count - 1, saved: false })
+    const result = await pulseUnsave(saveTarget.type, saveTarget.id)
+    if (result.error) setPulseSaveState(key, before)
+    else setPulseSaveState(key, result.data)
+  }
+
+  const handleClick = (e) => {
+    e.stopPropagation()
+    e.preventDefault()
+    if (busyRef.current) return
+    const current = getGameStatus(gameId)
+    if (current == null) exclusive(() => add({ fromTap: true, resave: true }))
+    else if (current === 'want') exclusive(remove)
+    else setStatus(current)
   }
 
   const rootClass = [
@@ -149,8 +221,8 @@ export default function BacklogPill({ game, saveTarget = null, className = '' })
     <Pressable
       className={rootClass}
       onClick={handleClick}
-      disabled={filled}
-      aria-label={filled ? 'In Backlog' : 'Add to Backlog'}
+      aria-pressed={filled}
+      aria-label={filled ? 'Remove from Backlog' : 'Add to Backlog'}
     >
       <Bookmark
         className={drop ? 'home-review-card__bookmark--drop' : undefined}
