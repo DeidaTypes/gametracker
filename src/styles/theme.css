@@ -130,6 +130,12 @@ body[data-larger-text='true'] {
   --container-padding: var(--space-20);
   --container-padding-sm: var(--space-16);
 
+  /* Room a clipping box gives a level ring so it is drawn whole. The ring
+     paints outside the photo by up to 7px a side (xl); 8px covers every
+     size. Pair as padding-inline + a matching negative margin-inline so
+     content does not move. */
+  --avatar-ring-room: 8px;
+
   /* ---- Font Families ----
      ONE typeface app-wide: DM Sans (weights 400/500/600/700, imported in
      src/main.jsx via @fontsource/dm-sans). There is no serif in the app;

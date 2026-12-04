@@ -101,7 +101,8 @@
   padding: 0;
   border: 0;
   background: none;
-  overflow: hidden;
+  /* No overflow clip here: it sliced the level ring on the avatar. The
+     name truncates on its own (.pulse-card__name). */
   color: var(--text-primary);
   font-family: inherit;
   font-size: inherit;

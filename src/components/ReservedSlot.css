@@ -22,6 +22,12 @@
 .reserved-slot__clip {
   overflow: hidden;
   min-height: 0;
+  /* Widen the clip box sideways so a level ring on an avatar at the left
+     or right edge is not sliced. Inline only: block padding would leak
+     content when the slot is collapsed. The pair cancels, so content
+     does not move. */
+  padding-inline: var(--avatar-ring-room);
+  margin-inline: calc(-1 * var(--avatar-ring-room));
 }
 
 @media (prefers-reduced-motion: reduce) {
