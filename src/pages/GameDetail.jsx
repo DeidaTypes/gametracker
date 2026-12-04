@@ -18,7 +18,7 @@ import SimilarGamesRow from '../components/SimilarGamesRow'
 import ReservedSlot from '../components/ReservedSlot'
 import { Arrive } from '../components/motion/ContentSwap'
 import { getSizedImageUrl } from '../services/imageUtils'
-import { getReviewsForGame, getRatingDistributionForGame } from '../services/reviewService'
+import { getReviewsForGame, getRatingDistributionForGame, getCachedUserReviews } from '../services/reviewService'
 import { getCirclePulseForGame, getFollowedRatingsForGame } from '../services/communityService'
 import { prefetchLikeStatesForReviews } from '../hooks/useLikeState'
 import { getCommentCountsForReviews } from '../services/commentService'
@@ -673,10 +673,20 @@ function GameDetail() {
   // Your Circle card: one card, hidden when it has nothing to show.
   const circleHasRows =
     !!circlePulse &&
-    (circlePulse.circleRatingCount > 0 ||
-      circlePulse.activePresence.length > 0 ||
-      circlePulse.circleRank != null)
+    (circlePulse.activePresence.length > 0 || circlePulse.circleRank != null)
   const followedPeople = followedRatings?.followers?.slice(0, 3) ?? []
+
+  // The viewer's own review for this game. The page's list holds only the 20
+  // newest reviews, so on a busy game it can miss theirs: fall back to the
+  // viewer's own cached reviews (loaded at sign-in, same row shape).
+  const ownReviewRow =
+    reviews.find((r) => r.user_id === user?.id) ??
+    getCachedUserReviews().find((r) => String(r.igdb_game_id) === String(gameId)) ??
+    null
+  const myRating = Number(ownReviewRow?.rating) > 0 ? Number(ownReviewRow.rating) : null
+  const ownReviewShape = ownReviewRow
+    ? toReviewCardShape(ownReviewRow, game, reviewLikeCounts, reviewCommentCounts)
+    : null
   const showCircleCard = circleHasRows || followedPeople.length > 0
 
   const effectiveColor = getEffectiveColor(dominantColor)
@@ -1018,26 +1028,6 @@ function GameDetail() {
               <p className="gd-section-label">Your Circle</p>
               <div className="gd-pulse-card">
 
-                {/* Circle avg rating — stays here until the ratings popup (GP-3) carries it */}
-                {circlePulse && circlePulse.circleRatingCount > 0 && (
-                  <div className="gd-pulse-row">
-                    <div className="gd-pulse-icon" aria-hidden="true">
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
-                        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                      </svg>
-                    </div>
-                    <p className="gd-pulse-label">
-                      <span className="gd-pulse-rating-val">★ {circlePulse.circleAvgRating.toFixed(1)}</span>
-                      {' '}avg rating
-                    </p>
-                    <span className="gd-pulse-sub">
-                      {circlePulse.circleRatingCount === 1
-                        ? '1 person'
-                        : `${circlePulse.circleRatingCount} people`}
-                    </span>
-                  </div>
-                )}
-
                 {/* Active presence — who's playing now */}
                 {circlePulse && circlePulse.activePresence.length > 0 && (
                   <div className="gd-pulse-row">
@@ -1225,6 +1215,16 @@ function GameDetail() {
         isOpen={ratingDistSheetOpen}
         onClose={() => setRatingDistSheetOpen(false)}
         ratingDist={ratingDist}
+        followedRatings={followedRatings}
+        myRating={myRating}
+        onRate={() => {
+          setRatingDistSheetOpen(false)
+          openReviewComposer(ownReviewShape || undefined)
+        }}
+        onEdit={() => {
+          setRatingDistSheetOpen(false)
+          openReviewComposer(ownReviewShape || undefined)
+        }}
       />
 
       <TimeToBeatSheet
