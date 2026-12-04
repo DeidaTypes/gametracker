@@ -1,7 +1,7 @@
 import React from 'react'
 import { useNavigate } from 'react-router-dom'
 import { shouldShowCount } from '../../utils/formatSocialCount'
-import { getSizedImageUrl } from '../../services/imageUtils'
+import ListArt from '../ListArt'
 import './CollectionCard.css'
 
 function curatorName(collection) {
@@ -14,7 +14,7 @@ function curatorName(collection) {
 }
 
 /**
- * CollectionCard — 2×2 cover mosaic + title + curator + game count + save
+ * CollectionCard — the list's cover (ListArt) + title + curator + game count + save
  * count. Shared by the Discover "Collections" shelf and the
  * `/discover/collections` browse-all page — do not fork.
  *
@@ -23,7 +23,6 @@ function curatorName(collection) {
  */
 export default function CollectionCard({ collection }) {
   const navigate = useNavigate()
-  const covers = collection.previewGames || []
 
   return (
     <button
@@ -33,26 +32,7 @@ export default function CollectionCard({ collection }) {
       aria-label={`${collection.name} — ${collection.gameCount} game${collection.gameCount !== 1 ? 's' : ''}, ${collection.isCurated ? 'curated by' : 'by'} ${curatorName(collection)}`}
     >
       <div className="collection-card__mosaic">
-        {Array.from({ length: 4 }, (_, i) => {
-          const game = covers[i]
-          return (
-            <div
-              key={i}
-              className={`collection-card__cell${game?.image ? '' : ' collection-card__cell--empty'}`}
-            >
-              {game?.image && (
-                <img
-                  src={getSizedImageUrl(game.image, 74)}
-                  alt=""
-                  width={74}
-                  height={74}
-                  loading="lazy"
-                  decoding="async"
-                />
-              )}
-            </div>
-          )
-        })}
+        <ListArt list={collection} />
         {collection.isCurated && (
           <span className="collection-card__badge">Checkpoint</span>
         )}

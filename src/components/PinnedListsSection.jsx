@@ -1,7 +1,7 @@
 import React from 'react'
 import { useNavigate } from 'react-router-dom'
 import { LuChevronRight } from 'react-icons/lu'
-import ListCoverCluster from './ListCoverCluster'
+import ListArt from './ListArt'
 import './PinnedListsSection.css'
 
 /**
@@ -9,7 +9,7 @@ import './PinnedListsSection.css'
  *
  * For each pinned list (is_pinned = true, ordered by pinned_at DESC,
  * cap 5) renders a pressable row containing:
- *   - A ListCoverCluster cover cluster
+ *   - The list's cover (ListArt)
  *   - List title + game count
  *
  * Tapping a row navigates to /list/:id.
@@ -46,12 +46,7 @@ function PinnedListsSection({ pinnedLists, onSeeAll }) {
             onClick={() => navigate(`/list/${list.id}`)}
             aria-label={list.name}
           >
-            <ListCoverCluster
-              games={list.previewGames}
-              coverImageUrl={list.coverImageUrl}
-              name={list.name}
-              size="lg"
-            />
+            <ListArt list={list} size={64} className="pinned-list-row__art" />
             <span className="pinned-list-row__body">
               <span className="pinned-list-row__name">{list.name}</span>
               <span className="pinned-list-row__meta">

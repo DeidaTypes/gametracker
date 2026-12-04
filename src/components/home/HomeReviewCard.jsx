@@ -11,6 +11,7 @@ import { getSizedImageUrl } from '../../services/imageUtils'
 import { useLikeState, publishLikeState } from '../../hooks/useLikeState'
 import { useReactions } from '../../hooks/useReactions'
 import { useListPreview } from '../../hooks/useListPreview'
+import ListArt from '../ListArt'
 import { likeReview, unlikeReview } from '../../services/likeService'
 import { showToast } from '../Toast'
 import { ReviewCardShell } from '../reviews/ReviewCardShell'
@@ -36,9 +37,11 @@ export const EVENT_REACTION_EMOJI = '\u2764\uFE0F'
 
 const REVIEW_TYPES = new Set(['reviewed', 'rated'])
 
-// Covers shown in the list-add mosaic. getListById returns up to 6
-// previewGames, so this never has to pad the row with placeholders.
-const LIST_MOSAIC_MAX = 5
+// The list-add cover (ListArt) is drawn at this width; its height keeps
+// the 59px the old cover row had.
+const LIST_ART_PX = 59
+// The created-list cover sits in the game cover's 48px-wide slot.
+const LIST_CREATED_ART_PX = 48
 
 /**
  * Formats `seconds` as "45m", "2h", or "2h 30m". Returns null below 60s
@@ -367,7 +370,7 @@ function GameZone({
   ratingOnly,
   listName,
   listGameCount,
-  listCovers,
+  listPreview,
   onGameClick,
   onListClick,
   coverPriority,
@@ -377,7 +380,6 @@ function GameZone({
   }
 
   if (item.type === 'listed' && item.listKind === 'created') {
-    const covers = (listCovers || []).slice(0, 4)
     return (
       <Pressable
         as="div"
@@ -385,19 +387,9 @@ function GameZone({
         onClick={onListClick}
         aria-label={`View ${listName || 'list'}`}
       >
-        <span className="home-review-card__cover home-review-card__cover--mosaic" aria-hidden="true">
-          {covers.length > 0 ? (
-            covers.map((src, i) => (
-              <img
-                key={i}
-                src={getSizedImageUrl(src, 24)}
-                alt=""
-                width={24}
-                height={36}
-                decoding="async"
-                {...(i === 0 ? coverPriority : { loading: 'lazy' })}
-              />
-            ))
+        <span className="home-review-card__cover home-review-card__cover--art" aria-hidden="true">
+          {listPreview ? (
+            <ListArt list={listPreview} size={LIST_CREATED_ART_PX} eager={coverPriority?.loading === 'eager'} />
           ) : (
             <ListIcon size={18} />
           )}
@@ -542,7 +534,7 @@ function GameZone({
  * @param {{ item: object }} props  See communityService.getHomeFeed's
  *   doc comment for the full item shape. Non-review types add: listId,
  *   listKind? ('created'|'added'), listName?, listGameCount?,
- *   listPreviewCovers?, reactionTargetId, durationSeconds? (all
+ *   reactionTargetId, durationSeconds? (all
  *   optional/omitted rather than fabricated).
  */
 export default function HomeReviewCard({
@@ -564,9 +556,6 @@ export default function HomeReviewCard({
   const listPreview = useListPreview(item.type === 'listed' ? item.listId : null)
   const listName = item.listName || listPreview?.name || null
   const listGameCount = item.listGameCount ?? listPreview?.gameCount ?? null
-  const listCovers =
-    item.listPreviewCovers ||
-    (listPreview?.previewGames || []).map((g) => g.image).filter(Boolean)
 
   const when = formatActivityDate(item.createdAt, { pulse: true })
   const body = (item.body || '').trim()
@@ -590,11 +579,11 @@ export default function HomeReviewCard({
   const heartCount = isReviewType ? displayedLikeCount : eventCount
   const heartActive = isReviewType ? likeState.liked : eventReacted
 
-  // The list-add mosaic — the destination list's other covers, so the
-  // card shows what the game was added *to*. Omitted when the preview
-  // read returned nothing rather than padded with placeholders.
+  // The list-add cover — the destination list's own cover, so the card
+  // shows what the game was added *to*. Omitted when the preview read
+  // returned nothing rather than padded with placeholders.
   const isListAdd = item.type === 'listed' && item.listKind !== 'created'
-  const mosaicCovers = isListAdd ? (listCovers || []).slice(0, LIST_MOSAIC_MAX) : []
+  const showListArt = isListAdd && listPreview != null
 
   const goToAuthor = (e) => {
     e.stopPropagation()
@@ -693,30 +682,20 @@ export default function HomeReviewCard({
         ratingOnly={ratingOnly}
         listName={listName}
         listGameCount={listGameCount}
-        listCovers={listCovers}
+        listPreview={listPreview}
         onGameClick={goToGame}
         onListClick={goToList}
         coverPriority={coverPriority}
       />
 
-      {mosaicCovers.length > 0 && (
+      {showListArt && (
         <Pressable
           as="div"
           className="home-review-card__mosaic"
           onClick={goToList}
           aria-label={`View ${listName || 'list'}`}
         >
-          {mosaicCovers.map((src, i) => (
-            <img
-              key={i}
-              src={getSizedImageUrl(src, 44)}
-              alt=""
-              width={44}
-              height={59}
-              loading="lazy"
-              decoding="async"
-            />
-          ))}
+          <ListArt list={listPreview} size={LIST_ART_PX} />
         </Pressable>
       )}
 

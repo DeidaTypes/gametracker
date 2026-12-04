@@ -21,6 +21,8 @@ import {
 import PostPoll, { toastPostWriteError } from '../posts/PostPoll'
 import { formatActivityDate } from '../../utils/formatActivityDate'
 import { useListPreview } from '../../hooks/useListPreview'
+import ListArt from '../ListArt'
+import { resolveCover } from '../../utils/listCover'
 import { useViewerGameStatus } from '../../hooks/useViewerGameStatus'
 import { warmQaQuestion } from '../../pages/qa/qaCache'
 import { showToast } from '../Toast'
@@ -533,35 +535,19 @@ function PulseListGate({ item, coverPriority, navigate }) {
   )
 }
 
-const STACK_SLOTS = ['front', 'mid', 'back']
-
-/** Up to three of the list's covers, front one on top. Space is held while the list loads. */
-function ListStack({ images, coverPriority }) {
+/** The list's cover at 60, in the same 60 x 61 slot the old stack held. Space is held while the list loads. */
+function ListCover({ list, coverPriority }) {
   return (
     <span className="pulse-card__stack">
-      {images
-        .map((src, i) => ({ src, slot: STACK_SLOTS[i] }))
-        .reverse()
-        .map(({ src, slot }) => (
-          <img
-            key={slot}
-            className={`pulse-card__stack-cover pulse-card__stack-cover--${slot}`}
-            src={getSizedImageUrl(src, 46)}
-            alt=""
-            onError={handleImgError}
-            {...(slot === 'front' && coverPriority ? coverPriority : LAZY_IMG)}
-          />
-        ))}
+      {list ? <ListArt list={list} size={60} eager={coverPriority?.loading === 'eager'} /> : null}
     </span>
   )
 }
 
 function ListPost({ item, preview, gameCount, coverPriority, navigate }) {
   const listName = item.listName || preview?.name || null
-  const images = (preview?.previewGames || []).map((g) => g?.image).filter(Boolean)
-  if (images.length === 0 && preview?.coverImageUrl) images.push(preview.coverImageUrl)
-  const stackImages = images.slice(0, 3)
-  const showStack = preview == null || stackImages.length > 0
+  const art = preview ? resolveCover(preview) : null
+  const showStack = preview == null || (art && !art.empty)
 
   const when = formatActivityDate(item.createdAt, { pulse: true })
   const onComments = (e) => {
@@ -571,7 +557,7 @@ function ListPost({ item, preview, gameCount, coverPriority, navigate }) {
 
   return (
     <CoverCard
-      lightImage={stackImages[0]}
+      lightImage={art?.lead?.image || art?.photoUrl || null}
       tap={
         item.listId ? (
           <CardTap
@@ -583,7 +569,7 @@ function ListPost({ item, preview, gameCount, coverPriority, navigate }) {
           />
         ) : null
       }
-      art={showStack ? <ListStack images={stackImages} coverPriority={coverPriority} /> : null}
+      art={showStack ? <ListCover list={preview} coverPriority={coverPriority} /> : null}
       meta={
         <MetaLine
           navigate={navigate}

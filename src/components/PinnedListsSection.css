@@ -89,6 +89,11 @@
   transition: background var(--transition-fast), transform var(--transition-fast);
 }
 
+/* The list's cover (ListArt, 64): keeps its width in the row. */
+.pinned-list-row__art {
+  flex: none;
+}
+
 @media (hover: hover) {
   .pinned-list-row:hover {
     background: color-mix(in srgb, var(--color-brand-primary) 6%, var(--color-bg-elevated));

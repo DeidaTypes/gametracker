@@ -56,7 +56,8 @@ import SharedCover from '../components/SharedCover'
 import { SearchResultSkeletonList } from '../components/skeletons/SearchResultRowSkeleton'
 import ReviewCard from '../components/ReviewCard'
 import Avatar from '../components/Avatar'
-import ListCoverCluster from '../components/ListCoverCluster'
+import ListArt from '../components/ListArt'
+import { resolveCover } from '../utils/listCover'
 import ContentSwap from '../components/motion/ContentSwap'
 import { APP_RESUMED_EVENT, isLongAbsence } from '../hooks/useAppResume'
 import { hapticImpact } from '../utils/haptics'
@@ -1022,12 +1023,7 @@ function ListRow({ list, onTap, onRemove, removeLabel }) {
         className="sp-list-row__main"
         onClick={() => onTap(list)}
       >
-        <ListCoverCluster
-          games={list.previewGames || list.games}
-          coverImageUrl={list.coverImageUrl}
-          name={list.name}
-          size="lg"
-        />
+        <ListArt list={list} size={64} className="sp-list-row__art" />
         <div className="sp-list-row__body">
           <h3 className="sp-list-row__title">{list.name}</h3>
           {list.description && (
@@ -1127,7 +1123,7 @@ function ListsTabResults({ rows, isLoading, onTapList }) {
       {rows.map((list) => (
         <ListRow
           key={list.id}
-          list={{ ...list, previewGames: list.games }}
+          list={list}
           onTap={onTapList}
         />
       ))}
@@ -1734,7 +1730,13 @@ function Search() {
         name: list.name,
         description: list.description || '',
         author: list.author || null,
-        previewGames: (list.games || list.previewGames || []).slice(0, 6),
+        // The games the cover draws (designed or automatic), so a recent
+        // row renders the same cover without the full list.
+        previewGames: resolveCover(list).games,
+        coverImageUrl: list.coverImageUrl || null,
+        cover: list.cover || null,
+        coverText: list.coverText || '',
+        coverSubtext: list.coverSubtext || '',
       })
       commitRecentQuery(trimmedQuery)
       navigate(`/list/${list.id}`)

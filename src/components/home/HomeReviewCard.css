@@ -127,30 +127,18 @@
   cursor: pointer;
 }
 
-/* list_created's mosaic/fallback-icon "cover" — same footprint as a
-   game cover so the zone's rhythm never shifts by type. */
-.home-review-card__cover--mosaic {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  grid-template-rows: repeat(2, 1fr);
-  gap: 2px;
-  overflow: hidden;
-  align-items: center;
+/* list_created's cover (ListArt, 48) or fallback icon: the slot keeps the
+   game cover's 48 x 72 footprint so the zone's rhythm never shifts by type. */
+.home-review-card__cover--art {
+  display: flex;
+  align-items: flex-start;
   justify-content: center;
+  background: none;
   color: var(--color-text-tertiary);
 }
 
-.home-review-card__cover--mosaic img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.home-review-card__cover--mosaic svg {
-  grid-column: 1 / -1;
-  grid-row: 1 / -1;
-  margin: 0 auto;
+.home-review-card__cover--art svg {
+  margin: var(--space-4) auto 0;
 }
 
 .home-review-card__game-meta {
@@ -285,14 +273,6 @@ button.home-review-card__game-title:focus-visible {
   border: none;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-}
-
-.home-review-card__mosaic img {
-  width: 44px;
-  aspect-ratio: var(--cover-ratio-thumb);
-  border-radius: var(--cover-radius);
-  object-fit: cover;
-  background: var(--color-bg-secondary);
 }
 
 .home-review-card__mosaic:focus-visible {

@@ -3,7 +3,12 @@ import { getListById } from '../services/listService'
 
 /**
  * useListPreview — lazily hydrates a list's name, item count, and cover
- * mosaic for the Home feed's "added a game to a list" card content zone.
+ * for the Home feed's list cards (Pulse "made a list", HomeReviewCard).
+ *
+ * getListById selects the whole lists row plus its games, so the list this
+ * returns already carries cover, coverText, coverSubtext, coverImageUrl and
+ * games — everything ListArt needs — from the same single request. Hand it
+ * to <ListArt list={...} /> as is.
  *
  * `communityService.getHomeFeed` doesn't return list-add rows today, and
  * even where a list-add row is later added upstream, its activity_events

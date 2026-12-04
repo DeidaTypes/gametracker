@@ -30,7 +30,7 @@ import {
   HiDotsVertical,
   HiOutlinePencil,
 } from 'react-icons/hi'
-import { PenLine, List, Plus } from 'lucide-react'
+import { PenLine, Plus } from 'lucide-react'
 import {
   FaInstagram,
   FaXTwitter,
@@ -97,6 +97,7 @@ import Pressable from '../components/Pressable'
 import { useLikeState, publishLikeState } from '../hooks/useLikeState'
 import { likeReview, unlikeReview } from '../services/likeService'
 import { getSizedImageUrl } from '../services/imageUtils'
+import ListArt from '../components/ListArt'
 import { COVER_FALLBACK } from '../utils/coverFallback'
 import EmptyState from '../components/EmptyState'
 import FavoriteGamesRow from '../components/FavoriteGamesRow'
@@ -300,6 +301,9 @@ function mapProfileLists(lists) {
     previewGames: l.previewGames || [],
     games: l.games || [],
     coverImageUrl: l.coverImageUrl || null,
+    cover: l.cover || null,
+    coverText: l.coverText || '',
+    coverSubtext: l.coverSubtext || '',
     isPinned: !!l.isPinned,
     likeCount: 0,
     commentCount: 0,
@@ -3274,39 +3278,6 @@ function ReviewsTab({
    ── Lists tab (V4-06)
    ============================================================ */
 
-function ProfileListStackThumb({ games = [], coverImageUrl = null, name = '' }) {
-  const label = name ? `${name} covers` : 'List covers'
-  const covers = coverImageUrl
-    ? [coverImageUrl]
-    : (games || [])
-        .map((g) => getSizedImageUrl(g?.image, 38))
-        .filter(Boolean)
-        .slice(0, 3)
-
-  if (covers.length === 0) {
-    return (
-      <div className="profile-list-stack profile-list-stack--empty" aria-hidden="true">
-        <List size={20} aria-hidden="true" />
-      </div>
-    )
-  }
-
-  return (
-    <div className="profile-list-stack" role="img" aria-label={label}>
-      {covers.map((src, i) => (
-        <img
-          key={`${src}-${i}`}
-          className="profile-list-stack__cover"
-          style={{ '--stack-index': i }}
-          src={src}
-          alt=""
-          loading="lazy"
-        />
-      ))}
-    </div>
-  )
-}
-
 function ProfileStartListCard({ onCreateList }) {
   return (
     <button type="button" className="profile-lists__start-card" onClick={onCreateList}>
@@ -3336,11 +3307,7 @@ function ListRow({ list, onTap }) {
         }
       }}
     >
-      <ProfileListStackThumb
-        games={list.previewGames || list.games}
-        coverImageUrl={list.coverImageUrl}
-        name={list.name}
-      />
+      <ListArt list={list} size={64} className="profile-list-row__art" />
 
       <div className="profile-list-row__body">
         <div className="profile-list-row__title-row">

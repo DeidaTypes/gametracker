@@ -351,46 +351,12 @@
   }
 }
 
-/* List made: three stacked covers, front one on top. */
+/* List made: the list's cover (ListArt, 60), held in a 60 x 61 slot. */
 .pulse-card__stack {
   position: relative;
   flex: none;
   width: 60px;
   height: 61px;
-}
-
-.pulse-card__stack-cover {
-  position: absolute;
-  border-radius: 7px;
-  object-fit: cover;
-  box-shadow: 0 8px 16px -6px var(--card-shade);
-}
-
-.pulse-card__stack-cover--front {
-  top: 0;
-  left: 0;
-  width: 46px;
-  height: 61px;
-}
-
-.pulse-card__stack-cover--mid {
-  top: var(--space-4);
-  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
-  left: 14px;
-  width: 40px;
-  height: 53px;
-  opacity: 0.75;
-}
-
-.pulse-card__stack-cover--back {
-  /* 9px down and 27px right are the approved stack (.stk). */
-  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
-  top: 9px;
-  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
-  left: 27px;
-  width: 33px;
-  height: 44px;
-  opacity: 0.45;
 }
 
 /* The action row: no hairline inside a card, icons in line with the text. */

@@ -1648,34 +1648,9 @@ body[data-reduce-motion='true'] .profile-favorite-card__cover--lifted {
   border-top: 1px solid var(--border-subtle);
 }
 
-/* V4-06 — 64×64 stacked-cover thumb (first 3 covers, 38px wide, 13px offset) */
-.profile-list-stack {
-  position: relative;
+/* The list's cover (ListArt, 64): keeps its width in the row. */
+.profile-list-row__art {
   flex: none;
-  width: var(--space-64);
-  height: var(--space-64);
-}
-
-.profile-list-stack--empty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-lg);
-  background: var(--color-bg-secondary);
-  color: var(--color-text-tertiary);
-}
-
-.profile-list-stack__cover {
-  position: absolute;
-  bottom: 0;
-  left: calc(var(--stack-index, 0) * 13px);
-  width: 38px;
-  aspect-ratio: var(--cover-ratio);
-  object-fit: cover;
-  border-radius: var(--radius-sm);
-  border: 2px solid var(--color-bg-primary);
-  background: var(--color-bg-secondary);
-  z-index: calc(var(--stack-index, 0) + 1);
 }
 
 .profile-lists__start-card {

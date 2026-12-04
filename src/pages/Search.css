@@ -843,6 +843,11 @@
   min-width: 0;
 }
 
+/* The list's cover (ListArt, 64): keeps its width in the row. */
+.sp-list-row__art {
+  flex: none;
+}
+
 .sp-list-row__main:active {
   opacity: 0.85;
 }
