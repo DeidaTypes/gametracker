@@ -220,12 +220,28 @@
   border-radius: 9px;
 }
 
-/* Over the cover, same size and radius (the glint is drawn in later). */
+/* Over the cover, same size and radius. */
 .pulse-card__foil {
   position: absolute;
   inset: 0;
   overflow: hidden;
   border-radius: 9px;
+  pointer-events: none;
+}
+
+/* The glint: a band half the cover wide, leaning 14deg. At rest it sits off
+   the left edge. Its travel is a transform, so nothing is laid out while it
+   runs. Percentages in translateX are of the band's own width (half the
+   cover), so the approved -70% -> 140% of the cover is -140% -> 280% here. */
+.pulse-card__foil::after {
+  content: '';
+  position: absolute;
+  top: -25%;
+  bottom: -25%;
+  left: 0;
+  width: 50%;
+  background: linear-gradient(100deg, transparent, var(--foil-glint) 50%, transparent);
+  transform: translateX(-140%) skewX(-14deg);
   pointer-events: none;
 }
 
@@ -269,6 +285,64 @@
 .pulse-card__stars {
   display: block;
   margin-top: var(--space-4);
+}
+
+/* ── Arrival (Home feed only: the wrapper is .pulse-feed__arrive) ──
+   Set by useSeenOnce, once per entry per app session; see HomePulseFeed.css.
+   data-shown='pending': not in view yet, the stars wait hidden.
+   data-shown='in': in view, so the shine crosses the cover once (1200ms, 350ms
+   after it arrives) and the five stars land one by one (400ms each, star 1 at
+   300ms, then 80ms apart). Both layers of StarRatingDisplay are matched by
+   index so star N lands in the base and the fill layer together. The
+   animations end on the resting look (backwards fill), so a seen card is the
+   plain card. Only transform and opacity change. Nothing here takes pointer
+   events. Reduce Motion (OS or in-app): none of this applies. */
+@media (prefers-reduced-motion: no-preference) {
+  body:not([data-reduce-motion='true']) .pulse-feed__arrive[data-shown='pending'] .pulse-card__stars .star-rating__layer > svg {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+
+  body:not([data-reduce-motion='true']) .pulse-feed__arrive[data-shown='in'] .pulse-card__stars .star-rating__layer > svg {
+    animation: pulse-card-star-land 400ms cubic-bezier(0.3, 1.7, 0.5, 1) backwards;
+  }
+
+  body:not([data-reduce-motion='true']) .pulse-feed__arrive[data-shown='in'] .pulse-card__stars .star-rating__layer > svg:nth-child(1) {
+    animation-delay: 300ms;
+  }
+
+  body:not([data-reduce-motion='true']) .pulse-feed__arrive[data-shown='in'] .pulse-card__stars .star-rating__layer > svg:nth-child(2) {
+    animation-delay: 380ms;
+  }
+
+  body:not([data-reduce-motion='true']) .pulse-feed__arrive[data-shown='in'] .pulse-card__stars .star-rating__layer > svg:nth-child(3) {
+    animation-delay: 460ms;
+  }
+
+  body:not([data-reduce-motion='true']) .pulse-feed__arrive[data-shown='in'] .pulse-card__stars .star-rating__layer > svg:nth-child(4) {
+    animation-delay: 540ms;
+  }
+
+  body:not([data-reduce-motion='true']) .pulse-feed__arrive[data-shown='in'] .pulse-card__stars .star-rating__layer > svg:nth-child(5) {
+    animation-delay: 620ms;
+  }
+
+  body:not([data-reduce-motion='true']) .pulse-feed__arrive[data-shown='in'] .pulse-card__foil::after {
+    animation: pulse-card-glint 1200ms cubic-bezier(0.4, 0, 0.2, 1) 350ms backwards;
+  }
+}
+
+@keyframes pulse-card-star-land {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+
+@keyframes pulse-card-glint {
+  to {
+    transform: translateX(280%) skewX(-14deg);
+  }
 }
 
 /* Finished: a green line along the top edge. */

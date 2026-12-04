@@ -2,6 +2,8 @@ import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, use
 import { UserPlus, WifiOff } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import useHomeFeed from '../../hooks/useHomeFeed'
+import { useSeenOnce } from '../../hooks/useSeenOnce'
+import { useMotionPreference } from '../../hooks/useMotionPreference'
 import { coverLoadingProps } from '../../services/imageUtils'
 import HomeReviewCard from './HomeReviewCard'
 import PulsePost from './PulsePosts'
@@ -152,6 +154,22 @@ function pulseEntryKey(entry) {
     default:
       return entry.item.id
   }
+}
+
+/**
+ * One feed entry's arrival. The wrapper only carries two data attributes
+ * (see useSeenOnce); HomePulseFeed.css and PulsePosts.css do the rest, so
+ * the card inside is never re-rendered by the motion. Once per entry id per
+ * app session. Reduce Motion: no wrapper state at all, the card is just there.
+ */
+function PulseArrive({ id, children }) {
+  const { reduced } = useMotionPreference()
+  const { ref, arrive, shown } = useSeenOnce(id, reduced)
+  return (
+    <div ref={ref} className="pulse-feed__arrive" data-arrive={arrive} data-shown={shown}>
+      {children}
+    </div>
+  )
 }
 
 /**
@@ -306,16 +324,21 @@ const HomePulseFeed = forwardRef(function HomePulseFeed(_props, ref) {
             <div className="pulse-feed__list">
               {displayList.map((entry, index) => {
                 const coverPriority = coverLoadingProps(index, 3)
+                const key = pulseEntryKey(entry)
                 if (entry.kind === 'review') {
                   return (
-                    <WindowedListItem key={pulseEntryKey(entry)} className="pulse-feed__item pulse-feed__item--full">
-                      <HomeReviewCard item={entry.item} coverPriority={coverPriority} />
+                    <WindowedListItem key={key} className="pulse-feed__item pulse-feed__item--full">
+                      <PulseArrive id={key}>
+                        <HomeReviewCard item={entry.item} coverPriority={coverPriority} />
+                      </PulseArrive>
                     </WindowedListItem>
                   )
                 }
                 return (
-                  <WindowedListItem key={pulseEntryKey(entry)} className="pulse-feed__item pulse-feed__item--post">
-                    <PulsePost entry={entry} coverPriority={coverPriority} />
+                  <WindowedListItem key={key} className="pulse-feed__item pulse-feed__item--post">
+                    <PulseArrive id={key}>
+                      <PulsePost entry={entry} coverPriority={coverPriority} />
+                    </PulseArrive>
                   </WindowedListItem>
                 )
               })}

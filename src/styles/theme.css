@@ -687,6 +687,8 @@ body[data-larger-text='true'] {
   --motion-reduced-fade: 150ms;
   --motion-card-flip: 640ms;
   --motion-card-sweep: 1400ms;
+  /* The finish shine on a Finished card's cover (PulsePosts.css). */
+  --foil-glint: rgba(255, 255, 255, 0.5);
   /* Aliases kept for existing callers (route stack, qa swap). */
   --motion-duration: var(--motion-slide);
   --motion-ease: var(--ease-move);
@@ -1299,6 +1301,7 @@ html[data-app-theme="sage"],
 html[data-app-theme="lemonade"],
 html[data-app-theme="paper"] {
   color-scheme: light;
+  --foil-glint: rgba(255, 255, 255, 0.7);
   --now-glow-alpha: 0.12;
   --theme-tint: 12%;
   --theme-fill-mix: 5%;

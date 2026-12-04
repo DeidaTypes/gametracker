@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import React, { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Check } from 'lucide-react'
 import Avatar from '../Avatar'
@@ -20,7 +20,6 @@ import {
 } from '../../services/postService'
 import PostPoll, { toastPostWriteError } from '../posts/PostPoll'
 import { formatActivityDate } from '../../utils/formatActivityDate'
-import { useMotionPreference } from '../../hooks/useMotionPreference'
 import { useListPreview } from '../../hooks/useListPreview'
 import { useViewerGameStatus } from '../../hooks/useViewerGameStatus'
 import { warmQaQuestion } from '../../pages/qa/qaCache'
@@ -85,28 +84,14 @@ function joinNames(members) {
 }
 
 function useActivityHeart(item) {
-  const { reduced } = useMotionPreference()
   const { reactions, toggle } = useReactions('activity', item.reactionTargetId)
   const reaction = reactions.find((r) => r.emoji === EVENT_REACTION_EMOJI)
-  const active = reaction?.reacted || false
-  const count = reaction?.count || 0
-  const [heartPop, setHeartPop] = useState(false)
-  const prevActiveRef = useRef(active)
 
-  useEffect(() => {
-    if (active && !prevActiveRef.current && !item.isOwn && !reduced) {
-      setHeartPop(true)
-      const t = window.setTimeout(() => setHeartPop(false), 180)
-      prevActiveRef.current = active
-      return () => window.clearTimeout(t)
-    }
-    prevActiveRef.current = active
-  }, [active, item.isOwn, reduced])
-
+  // The heart's burst lives in ActionRow (HomeReviewCard.jsx), the one place
+  // that animates a heart. This hook only reports the state.
   return {
-    active,
-    count,
-    heartPop,
+    active: reaction?.reacted || false,
+    count: reaction?.count || 0,
     toggle: () => toggle(EVENT_REACTION_EMOJI),
   }
 }

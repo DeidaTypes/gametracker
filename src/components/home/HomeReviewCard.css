@@ -545,21 +545,102 @@ button.home-review-card__game-title:focus-visible {
   flex-shrink: 0;
 }
 
-.home-review-card__fb-icon--pop {
-  animation: home-review-card-heart-pop 180ms ease;
+/* ── The heart's burst ──
+   Plays once, only when a like turns ON from a tap (ActionRow). A spring on
+   the icon, a ring behind it and six sparks round it, all centered on the
+   18px icon inside the 44px tap area. The burst layer is absolutely
+   positioned and takes no pointer events, so the row never changes size and
+   a second tap goes straight through to the button. Only transform and
+   opacity animate. Ring and sparks take the heart's own color
+   (currentColor, the like color) and --accent-journal-text. */
+.home-review-card__fb-icon {
+  position: relative;
 }
 
-@keyframes home-review-card-heart-pop {
+.home-review-card__fb-icon--burst svg {
+  position: relative;
+  animation: home-review-card-heart-spring 450ms cubic-bezier(0.3, 1.7, 0.5, 1);
+}
+
+.home-review-card__burst {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.home-review-card__burst-ring,
+.home-review-card__burst-sparks {
+  grid-area: 1 / 1;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.home-review-card__burst-ring {
+  box-sizing: border-box;
+  width: 19px;
+  height: 19px;
+  border: 2px solid currentColor;
+  opacity: 0;
+  animation: home-review-card-heart-ring 500ms ease-out;
+}
+
+/* One 3px span: it paints nothing itself, its six box-shadows are the dots
+   (clockwise from the top, alternating the heart color and the journal tone). */
+.home-review-card__burst-sparks {
+  width: 3px;
+  height: 3px;
+  opacity: 0;
+  box-shadow:
+    0 -15px currentColor,
+    13px -7px var(--accent-journal-text),
+    13px 8px currentColor,
+    0 15px var(--accent-journal-text),
+    -13px 8px currentColor,
+    -13px -7px var(--accent-journal-text);
+  animation: home-review-card-heart-sparks 550ms ease-out;
+}
+
+@keyframes home-review-card-heart-spring {
   0% {
-    transform: scale(1);
+    transform: scale(0.55);
   }
 
-  50% {
+  55% {
     transform: scale(1.25);
   }
 
   100% {
     transform: scale(1);
+  }
+}
+
+@keyframes home-review-card-heart-ring {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.2);
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+}
+
+@keyframes home-review-card-heart-sparks {
+  0% {
+    opacity: 1;
+    transform: scale(0.35);
+  }
+
+  70% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(1.2);
   }
 }
 
@@ -582,8 +663,19 @@ button.home-review-card__game-title:focus-visible {
   border-radius: var(--radius-sm);
 }
 
+/* Reduce Motion (OS or the in-app switch): no spring, ring or sparks. The
+   heart just fills. (ActionRow does not even mount the burst in that case;
+   this is the second lock.) */
 @media (prefers-reduced-motion: reduce) {
-  .home-review-card__fb-icon--pop {
+  .home-review-card__fb-icon--burst svg,
+  .home-review-card__burst-ring,
+  .home-review-card__burst-sparks {
     animation: none;
   }
+}
+
+body[data-reduce-motion='true'] .home-review-card__fb-icon--burst svg,
+body[data-reduce-motion='true'] .home-review-card__burst-ring,
+body[data-reduce-motion='true'] .home-review-card__burst-sparks {
+  animation: none;
 }

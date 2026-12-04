@@ -22,7 +22,7 @@ import { formatActivityDate } from '../../utils/formatActivityDate'
 import { hapticImpact } from '../../utils/haptics'
 import { useMotionPreference } from '../../hooks/useMotionPreference'
 import { useViewerGameStatus } from '../../hooks/useViewerGameStatus'
-import BacklogPill from './BacklogPill'
+import BacklogPill, { RollingCount, TAP_WINDOW_MS } from './BacklogPill'
 import { pulseSaveTarget } from '../../services/postService'
 import './HomeReviewCard.css'
 
@@ -206,18 +206,49 @@ export function ActionRow({
   backlogSaveTarget = null,
 }) {
   const { reduced } = useMotionPreference()
-  const [heartPop, setHeartPop] = useState(false)
-  const prevLikeActive = useRef(likeActive)
 
-  useEffect(() => {
-    if (likeActive && !prevLikeActive.current && likeInteractive && !reduced) {
-      setHeartPop(true)
-      const t = window.setTimeout(() => setHeartPop(false), 180)
-      prevLikeActive.current = likeActive
-      return () => window.clearTimeout(t)
+  // The heart's burst (spring, ring, sparks) plays only when a like turns ON
+  // from a tap on this button. A tap on a heart that is off "arms" the burst;
+  // the burst plays when likeActive then goes false -> true within
+  // TAP_WINDOW_MS. A like that arrives any other way (the card loading, a
+  // sync, a refetch, a rollback) was never armed, so nothing plays. Your own
+  // hearts are inert and cannot be tapped.
+  const burstArmedAtRef = useRef(0)
+  // Any tap on the heart (like or unlike) stamps this, so the count rolls for
+  // your tap's change and for nobody else's.
+  const likeTapAtRef = useRef(0)
+  const prevLikeActiveRef = useRef(likeActive)
+  const burstCountRef = useRef(0)
+  const [burstId, setBurstId] = useState(0)
+
+  // Layout effect: the burst is in the same frame as the filled heart, so
+  // there is no frame of a plain filled heart before it springs.
+  useLayoutEffect(() => {
+    const was = prevLikeActiveRef.current
+    prevLikeActiveRef.current = likeActive
+    if (!likeActive) {
+      // Unliked (or still off): any burst in progress is gone this frame.
+      burstArmedAtRef.current = 0
+      setBurstId(0)
+      return
     }
-    prevLikeActive.current = likeActive
+    if (was) return
+    const armedAt = burstArmedAtRef.current
+    burstArmedAtRef.current = 0
+    if (armedAt > 0 && performance.now() - armedAt <= TAP_WINDOW_MS && likeInteractive && !reduced) {
+      burstCountRef.current += 1
+      setBurstId(burstCountRef.current)
+    }
   }, [likeActive, likeInteractive, reduced])
+
+  // The burst is over by 550ms; take its spans out of the DOM.
+  useEffect(() => {
+    if (!burstId) return undefined
+    const t = window.setTimeout(() => setBurstId(0), 600)
+    return () => window.clearTimeout(t)
+  }, [burstId])
+
+  const bursting = burstId !== 0 && likeActive
 
   const likeClass = [
     'home-review-card__fb',
@@ -228,19 +259,22 @@ export function ActionRow({
     .filter(Boolean)
     .join(' ')
 
-  const heartIconClass = [
-    'home-review-card__fb-icon',
-    heartPop ? 'home-review-card__fb-icon--pop' : '',
-  ]
+  const heartIconClass = ['home-review-card__fb-icon', bursting ? 'home-review-card__fb-icon--burst' : '']
     .filter(Boolean)
     .join(' ')
 
   const likeInner = (
     <>
       <span className={heartIconClass} aria-hidden="true">
+        {bursting && (
+          <span key={burstId} className="home-review-card__burst">
+            <span className="home-review-card__burst-ring" />
+            <span className="home-review-card__burst-sparks" />
+          </span>
+        )}
         {likeActive ? <HiHeart /> : <HiOutlineHeart />}
       </span>
-      {likeCount > 0 && <span className="home-review-card__fb-count">{likeCount}</span>}
+      <RollingCount value={likeCount} tapAt={likeTapAtRef.current} className="home-review-card__fb-count" />
     </>
   )
 
@@ -250,6 +284,9 @@ export function ActionRow({
         <Pressable
           className={likeClass}
           onClick={(e) => {
+            const now = performance.now()
+            likeTapAtRef.current = now
+            if (!likeActive) burstArmedAtRef.current = now
             onLike(e)
             if (e.detail !== 0) e.currentTarget.blur()
           }}

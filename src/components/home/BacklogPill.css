@@ -23,3 +23,53 @@
     transition-duration: 0ms;
   }
 }
+
+/* ── Motion ──
+   Both play only when YOUR tap causes them (BacklogPill.jsx), once, and only
+   transform and opacity move, inside the 44px tap area, so the row never
+   changes size. Reduce Motion (OS or the in-app switch): neither rule applies,
+   the bookmark fills and the number changes. */
+
+@media (prefers-reduced-motion: no-preference) {
+  /* The bookmark drops in as it fills: 450ms spring. */
+  body:not([data-reduce-motion='true']) .home-review-card__bookmark--drop {
+    animation: home-review-card-bookmark-drop 450ms cubic-bezier(0.3, 1.6, 0.5, 1);
+  }
+
+  /* A count rolls in from 9px below when it went up, 9px above when it went down. */
+  body:not([data-reduce-motion='true']) .home-review-card__count--roll-up {
+    animation: home-review-card-count-roll-up 320ms var(--ease-move) backwards;
+  }
+
+  body:not([data-reduce-motion='true']) .home-review-card__count--roll-down {
+    animation: home-review-card-count-roll-down 320ms var(--ease-move) backwards;
+  }
+}
+
+@keyframes home-review-card-bookmark-drop {
+  0% {
+    transform: translateY(-7px) scale(0.8);
+  }
+
+  60% {
+    transform: translateY(1px) scale(1.08);
+  }
+
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes home-review-card-count-roll-up {
+  from {
+    opacity: 0;
+    transform: translateY(9px);
+  }
+}
+
+@keyframes home-review-card-count-roll-down {
+  from {
+    opacity: 0;
+    transform: translateY(-9px);
+  }
+}

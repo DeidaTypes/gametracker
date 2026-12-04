@@ -70,6 +70,42 @@
   padding: 0 var(--container-padding);
 }
 
+/* ── Arrival ──
+   A card that scrolls into view for the first time eases in: opacity 0 -> 1
+   over 450ms (--ease-fade) and 12px up over 500ms (--ease-move). Once per
+   entry per app session (useSeenOnce). The wrapper moves, never the card, so
+   the card's own press scale is untouched and its height never changes.
+   Only transform and opacity animate, and nothing here sets pointer-events,
+   so a heart tapped mid-ease works on the first tap. The animations use
+   `backwards` fill, so once they end the wrapper has no transform at all.
+   data-arrive: 'wait' = held hidden until it is 25% in view, 'rise' = easing in.
+   Reduce Motion (OS or the in-app switch): neither rule applies, cards are
+   simply there. */
+@media (prefers-reduced-motion: no-preference) {
+  body:not([data-reduce-motion='true']) .pulse-feed__arrive[data-arrive='wait'] {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+
+  body:not([data-reduce-motion='true']) .pulse-feed__arrive[data-arrive='rise'] {
+    animation:
+      pulse-feed-arrive-fade 450ms var(--ease-fade) backwards,
+      pulse-feed-arrive-move 500ms var(--ease-move) backwards;
+  }
+}
+
+@keyframes pulse-feed-arrive-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes pulse-feed-arrive-move {
+  from {
+    transform: translateY(12px);
+  }
+}
+
 /* ── Find people nudge (secondary CTA) ── */
 .pulse-feed__find-nudge {
   display: block;
