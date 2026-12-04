@@ -8,7 +8,11 @@
   min-height: 100dvh;
   background: var(--color-bg-primary);
   padding-bottom: var(--bottom-nav-safe-area);
+  /* `hidden` here would make .home a scroll container and stop the Pulse's
+     sticky day labels sticking to .main-content; `clip` clips the same way
+     without becoming one. */
   overflow-x: hidden;
+  overflow-x: clip;
 }
 
 /* Ambient multi-hue wash — cobalt + purple + green glows behind the top

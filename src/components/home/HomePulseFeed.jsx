@@ -1,4 +1,4 @@
-import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { UserPlus, WifiOff } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import useHomeFeed from '../../hooks/useHomeFeed'
@@ -12,6 +12,7 @@ import FindFriendsModal from '../FindFriendsModal'
 import WindowedListItem from '../WindowedListItem'
 import { shapePulseFeedEntries } from '../../services/communityService'
 import { coarseRelativeBucket } from '../../utils/formatActivityDate'
+import { pulseDayBuckets } from '../../utils/pulseShape'
 import { Arrive } from '../motion/ContentSwap'
 import PlayingNowStrip from './PlayingNowStrip'
 import './HomePulseFeed.css'
@@ -89,54 +90,6 @@ function FeedSkeleton() {
   )
 }
 
-const PULSE_GROUP_WINDOW_MS = 24 * 60 * 60 * 1000
-
-function isBacklogAdd(entry) {
-  return entry.kind === 'compact' && entry.item.type === 'backlogged' && Boolean(entry.item.game)
-}
-
-/**
- * Consecutive Backlog adds (same author, same pulsePage, each within 24h of
- * the previous) become one 'backlogRun', newest first. The same rule as
- * communityService._groupStartedRuns. Never reorders anything else.
- */
-function groupBacklogRuns(entries) {
-  const out = []
-  let i = 0
-  while (i < entries.length) {
-    const entry = entries[i]
-    if (!isBacklogAdd(entry)) {
-      out.push(entry)
-      i += 1
-      continue
-    }
-    const first = entry.item
-    const page = first.pulsePage || 'first'
-    const authorId = first.author?.id
-    const run = [first]
-    let j = i + 1
-    while (j < entries.length && isBacklogAdd(entries[j])) {
-      const item = entries[j].item
-      if ((item.pulsePage || 'first') !== page) break
-      if (!authorId || item.author?.id !== authorId) break
-      const prevMs = new Date(run[run.length - 1].createdAt).getTime()
-      const nextMs = new Date(item.createdAt).getTime()
-      if (!Number.isFinite(prevMs) || !Number.isFinite(nextMs)) break
-      if (Math.abs(nextMs - prevMs) > PULSE_GROUP_WINDOW_MS) break
-      run.push(item)
-      j += 1
-    }
-    if (run.length > 1) {
-      run.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
-      out.push({ kind: 'backlogRun', items: run })
-    } else {
-      out.push(entry)
-    }
-    i = j
-  }
-  return out
-}
-
 function pulseEntryKey(entry) {
   switch (entry.kind) {
     case 'review':
@@ -169,6 +122,29 @@ function PulseArrive({ id, children }) {
     <div ref={ref} className="pulse-feed__arrive" data-arrive={arrive} data-shown={shown}>
       {children}
     </div>
+  )
+}
+
+/**
+ * One day section's label ("Today", "This week", "Earlier"). It eases in once
+ * per app session like a card (useSeenOnce), but the attributes sit on the
+ * label itself, not on a wrapper: a sticky element only sticks inside its
+ * parent, and a label-sized wrapper would leave it nowhere to travel.
+ * `onEased` fires when the rise ends so the stuck state can be read again.
+ */
+function DayLabel({ id, onEased, children }) {
+  const { reduced } = useMotionPreference()
+  const { ref, arrive, shown } = useSeenOnce(id, reduced)
+  return (
+    <h3
+      ref={ref}
+      className="pulse-feed__day-label"
+      data-arrive={arrive}
+      data-shown={shown}
+      onAnimationEnd={onEased}
+    >
+      {children}
+    </h3>
   )
 }
 
@@ -248,17 +224,59 @@ const HomePulseFeed = forwardRef(function HomePulseFeed(_props, ref) {
   //
   // Posts and polls ride in `items` as type 'post'. The shaper treats any type
   // it does not know as a lone 'compact' row, so those rows are re-tagged here
-  // as kind 'post' for PulsePost, and runs of Backlog adds are folded into
-  // 'backlogRun' (the order is untouched).
+  // as kind 'post' for PulsePost (the order is untouched). Runs of starts and of
+  // Backlog adds are already folded by shapePulseFeedEntries (pulseShape.groupRuns).
   const displayList = useMemo(
     () =>
-      groupBacklogRuns(
-        shapePulseFeedEntries(items).map((entry) =>
-          entry.kind === 'compact' && entry.item.type === 'post' ? { kind: 'post', item: entry.item } : entry
-        )
+      shapePulseFeedEntries(items).map((entry) =>
+        entry.kind === 'compact' && entry.item.type === 'post' ? { kind: 'post', item: entry.item } : entry
       ),
     [items]
   )
+
+  // Day sections: Today / This week / Earlier, only the ones that have entries.
+  const dayBuckets = useMemo(() => pulseDayBuckets(displayList), [displayList])
+
+  // Sticky labels. `.is-stuck` (the glass look) is toggled straight on the
+  // elements, so a scroll never re-renders the feed. One passive, rAF-throttled
+  // scroll listener on the app's one scroll container; the check itself reads
+  // at most three label rects per frame.
+  const feedRef = useRef(null)
+  const checkStuck = useCallback(() => {
+    const root = feedRef.current
+    const main = document.querySelector('.main-content')
+    if (!root || !main) return
+    const labels = root.querySelectorAll('.pulse-feed__day-label')
+    if (!labels.length) return
+    const edge = main.getBoundingClientRect().top
+    labels.forEach((label) => {
+      const stickyTop = parseFloat(window.getComputedStyle(label).top) || 0
+      label.classList.toggle('is-stuck', label.getBoundingClientRect().top <= edge + stickyTop + 1)
+    })
+  }, [])
+
+  useEffect(() => {
+    const main = document.querySelector('.main-content')
+    if (!main) return undefined
+    let frame = 0
+    const onScroll = () => {
+      if (frame) return
+      frame = window.requestAnimationFrame(() => {
+        frame = 0
+        checkStuck()
+      })
+    }
+    main.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      main.removeEventListener('scroll', onScroll)
+      if (frame) window.cancelAnimationFrame(frame)
+    }
+  }, [checkStuck])
+
+  // After every render of the sections (first paint, refresh, load more).
+  useEffect(() => {
+    checkStuck()
+  }, [dayBuckets, loading, checkStuck])
 
   useEffect(() => {
     const node = sentinelRef.current
@@ -277,10 +295,12 @@ const HomePulseFeed = forwardRef(function HomePulseFeed(_props, ref) {
   if (!user) return null
 
   const isEmpty = !loading && items.length === 0
+  // Position in the whole feed (not the day), for the first covers' loading priority.
+  let flatIndex = 0
 
   return (
     <>
-      <section className="pulse-feed" aria-label="The pulse">
+      <section ref={feedRef} className="pulse-feed" aria-label="The pulse">
         <div className="pulse-feed__head">
           <h2 className="pulse-feed__title">The pulse</h2>
           {/* Held back until the fetch resolves the scope: the initial
@@ -322,26 +342,35 @@ const HomePulseFeed = forwardRef(function HomePulseFeed(_props, ref) {
         ) : (
           <>
             <div className="pulse-feed__list">
-              {displayList.map((entry, index) => {
-                const coverPriority = coverLoadingProps(index, 3)
-                const key = pulseEntryKey(entry)
-                if (entry.kind === 'review') {
-                  return (
-                    <WindowedListItem key={key} className="pulse-feed__item pulse-feed__item--full">
-                      <PulseArrive id={key}>
-                        <HomeReviewCard item={entry.item} coverPriority={coverPriority} />
-                      </PulseArrive>
-                    </WindowedListItem>
-                  )
-                }
-                return (
-                  <WindowedListItem key={key} className="pulse-feed__item pulse-feed__item--post">
-                    <PulseArrive id={key}>
-                      <PulsePost entry={entry} coverPriority={coverPriority} />
-                    </PulseArrive>
-                  </WindowedListItem>
-                )
-              })}
+              {dayBuckets.map((bucket) => (
+                <section key={bucket.key} className="pulse-feed__day">
+                  <DayLabel id={`day-${bucket.key}`} onEased={checkStuck}>
+                    {bucket.label}
+                  </DayLabel>
+                  {bucket.entries.map((entry) => {
+                    const index = flatIndex
+                    flatIndex += 1
+                    const coverPriority = coverLoadingProps(index, 3)
+                    const key = pulseEntryKey(entry)
+                    if (entry.kind === 'review') {
+                      return (
+                        <WindowedListItem key={key} className="pulse-feed__item pulse-feed__item--full">
+                          <PulseArrive id={key}>
+                            <HomeReviewCard item={entry.item} coverPriority={coverPriority} />
+                          </PulseArrive>
+                        </WindowedListItem>
+                      )
+                    }
+                    return (
+                      <WindowedListItem key={key} className="pulse-feed__item pulse-feed__item--post">
+                        <PulseArrive id={key}>
+                          <PulsePost entry={entry} coverPriority={coverPriority} />
+                        </PulseArrive>
+                      </WindowedListItem>
+                    )
+                  })}
+                </section>
+              ))}
             </div>
 
             {scope !== 'following' && (

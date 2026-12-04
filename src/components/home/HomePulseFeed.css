@@ -70,6 +70,68 @@
   padding: 0 var(--container-padding);
 }
 
+/* ── Day sections ──
+   Today / This week / Earlier. Each day is its own <section> (same 8px
+   rhythm as the list), so a label can only travel inside its own day and the
+   next day's label pushes it off. */
+.pulse-feed__day {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+/* The label: a capsule that sticks under the status bar while its day
+   scrolls. Plain text until it sticks; then glass (.is-stuck, toggled by
+   HomePulseFeed from one rAF-throttled scroll listener). z-index 3 sits above
+   the cards (their own layers top out at 2) and below the + button and the
+   nav, which are outside the scroll container. pointer-events none: a stuck
+   label never blocks a tap on the card under it. */
+.pulse-feed__day-label {
+  position: sticky;
+  top: calc(var(--safe-area-inset-top) + var(--space-8));
+  z-index: 3;
+  width: fit-content;
+  margin: var(--space-12) 0 var(--space-4)
+    calc(var(--container-padding) - var(--space-4) - var(--space-2));
+  padding: calc(var(--space-4) + var(--space-2)) var(--space-12);
+  border-radius: var(--radius-full);
+  font-family: var(--font-body);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+  line-height: normal;
+  letter-spacing: normal;
+  color: var(--text-secondary);
+  pointer-events: none;
+  transition:
+    background 250ms var(--ease-fade),
+    box-shadow 250ms var(--ease-fade),
+    color 250ms var(--ease-fade);
+}
+
+.pulse-feed__day:first-child > .pulse-feed__day-label {
+  margin-top: 0;
+}
+
+.pulse-feed__day-label.is-stuck {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--bg-surface-2) 80%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.7);
+  backdrop-filter: blur(18px) saturate(1.7);
+  box-shadow:
+    inset 0 1px 0 var(--card-sheen),
+    0 8px 18px -10px var(--card-shade);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse-feed__day-label {
+    transition-duration: var(--motion-reduced-fade);
+  }
+}
+
+body[data-reduce-motion='true'] .pulse-feed__day-label {
+  transition-duration: var(--motion-reduced-fade);
+}
+
 /* The review card, inside the Home feed only: the same edge and surface as
    the pulse cards around it. No left accent bar (any type), no border, same
    radius and sheen, and the same clip-path so nothing paints past the
@@ -91,15 +153,18 @@
    so a heart tapped mid-ease works on the first tap. The animations use
    `backwards` fill, so once they end the wrapper has no transform at all.
    data-arrive: 'wait' = held hidden until it is 25% in view, 'rise' = easing in.
+   The day labels use the same attributes on the label itself (see Day sections).
    Reduce Motion (OS or the in-app switch): neither rule applies, cards are
    simply there. */
 @media (prefers-reduced-motion: no-preference) {
-  body:not([data-reduce-motion='true']) .pulse-feed__arrive[data-arrive='wait'] {
+  body:not([data-reduce-motion='true']) .pulse-feed__arrive[data-arrive='wait'],
+  body:not([data-reduce-motion='true']) .pulse-feed__day-label[data-arrive='wait'] {
     opacity: 0;
     transform: translateY(12px);
   }
 
-  body:not([data-reduce-motion='true']) .pulse-feed__arrive[data-arrive='rise'] {
+  body:not([data-reduce-motion='true']) .pulse-feed__arrive[data-arrive='rise'],
+  body:not([data-reduce-motion='true']) .pulse-feed__day-label[data-arrive='rise'] {
     animation:
       pulse-feed-arrive-fade 450ms var(--ease-fade) backwards,
       pulse-feed-arrive-move 500ms var(--ease-move) backwards;

@@ -885,7 +885,8 @@ function PostPost({ item, navigate }) {
 
 /**
  * PulsePost — one shaped pulse entry from shapePulseFeedEntries (plus the
- * 'post' and 'backlogRun' kinds HomePulseFeed adds).
+ * 'post' kind HomePulseFeed adds; 'startedRun' and 'backlogRun' come from
+ * pulseShape.groupRuns).
  */
 export default function PulsePost({ entry, coverPriority }) {
   const navigate = useNavigate()
