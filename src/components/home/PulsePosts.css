@@ -6,6 +6,10 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
+  /* overflow + radius alone do not clip the blurred, masked .pulse-card__light
+     on iOS WebKit (a filtered child escapes a rounded parent clip), so its
+     square edge shows past the corners. clip-path clips it for real. */
+  clip-path: inset(0 round var(--radius-lg));
   margin-inline: var(--container-padding);
   border-radius: var(--radius-lg);
   background: var(--bg-surface);
@@ -225,6 +229,7 @@
   position: absolute;
   inset: 0;
   overflow: hidden;
+  clip-path: inset(0 round 9px);
   border-radius: 9px;
   pointer-events: none;
 }
@@ -343,23 +348,6 @@
   to {
     transform: translateX(280%) skewX(-14deg);
   }
-}
-
-/* Finished: a green line along the top edge. */
-.pulse-card--finished::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  /* 18px in from each side is the approved line (.k.win). */
-  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
-  left: 18px;
-  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
-  right: 18px;
-  z-index: 2;
-  height: 1px;
-  background: linear-gradient(90deg, var(--accent-review), transparent 70%);
-  opacity: 0.75;
-  pointer-events: none;
 }
 
 /* List made: three stacked covers, front one on top. */

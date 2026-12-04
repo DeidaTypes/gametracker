@@ -57,6 +57,9 @@
   padding-inline: 14px;
 }
 
+/* Per-type left bars apply outside Home (ReviewComments). Inside the Home
+   feed they are removed by `.pulse-feed .home-review-card` in
+   HomePulseFeed.css, so the review card matches the pulse cards. */
 .home-review-card--reviewed,
 .home-review-card--rated {
   border-left: 3px solid color-mix(in srgb, var(--accent-review) 55%, transparent);

@@ -1347,6 +1347,7 @@ html[data-app-theme="paper"] {
   --pcard-sheen: 0.28;
   --pulse-wash: 0.2;
   --card-sheen: rgba(255, 255, 255, 0.7);
+  --card-shade: rgba(15, 20, 40, 0.3);
 }
 
 /* The Navy page wash is the existing ambient gradient. Every other

@@ -70,6 +70,18 @@
   padding: 0 var(--container-padding);
 }
 
+/* The review card, inside the Home feed only: the same edge and surface as
+   the pulse cards around it. No left accent bar (any type), no border, same
+   radius and sheen, and the same clip-path so nothing paints past the
+   corners. Its look outside Home (ReviewComments) is unchanged. */
+.pulse-feed .home-review-card {
+  clip-path: inset(0 round var(--radius-lg));
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  box-shadow: inset 0 1px 0 var(--card-sheen);
+}
+
 /* ── Arrival ──
    A card that scrolls into view for the first time eases in: opacity 0 -> 1
    over 450ms (--ease-fade) and 12px up over 500ms (--ease-move). Once per
