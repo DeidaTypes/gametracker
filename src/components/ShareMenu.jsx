@@ -10,6 +10,7 @@ const TITLES = Object.freeze({
   review: 'Share review',
   list: 'Share list',
   game: 'Share game',
+  post: 'Share post',
 })
 
 /**
@@ -51,7 +52,7 @@ async function openShareSheet({ title, text, url }) {
 }
 
 /**
- * ShareMenu — the one Share menu for a review, a list or a game.
+ * ShareMenu — the one Share menu for a review, a list, a game or a post.
  *
  *   Share…            iPhone share sheet (only when there is a link)
  *   Copy link         (only when there is a link)
@@ -59,8 +60,8 @@ async function openShareSheet({ title, text, url }) {
  *
  * Props:
  *   isOpen, onClose
- *   kind        'review' | 'list' | 'game'
- *   id          review / list / game id (becomes the link)
+ *   kind        'review' | 'list' | 'game' | 'post'
+ *   id          review / list / game / post id (becomes the link)
  *   title       what the link is called (goes into ?t=)
  *   subtitle    the link preview's one line (goes into ?s=)
  *   covers      IGDB cover URLs or ids for the link preview (goes into ?c=)

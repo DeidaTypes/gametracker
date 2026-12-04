@@ -1,0 +1,115 @@
+/* The poll on a post (checkpoint_posts_and_polls.html .poll .opt .pmeta).
+   One stylesheet for the Home feed card and the post page. */
+
+.post-poll {
+  margin-top: var(--space-12);
+}
+
+.post-poll__opts {
+  display: grid;
+  gap: var(--space-8);
+}
+
+/* Options are 44px rows. The extra class beats the Pulse-wide
+   `.pulse-post button { min-height: 0 }` so the tap area stays 44px there. */
+.post-poll .post-poll__opt {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: var(--space-8) var(--space-12);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-2);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 14.5px;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.post-poll .post-poll__opt--closed {
+  cursor: default;
+}
+
+.post-poll .post-poll__opt--mine {
+  border-color: var(--accent-journal);
+}
+
+.post-poll__opt > :not(.post-poll__bar) {
+  position: relative;
+}
+
+/* The bar sits behind the row at its percent. */
+.post-poll__bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  background: color-mix(in srgb, var(--accent-journal) 20%, transparent);
+  transition: width var(--motion-slide) var(--ease-move);
+  pointer-events: none;
+}
+
+.post-poll__ck {
+  flex: none;
+  color: var(--accent-journal-text);
+}
+
+.post-poll__label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.post-poll__pc {
+  margin-left: auto;
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  transition: opacity var(--motion-arrive) var(--ease-fade);
+}
+
+.post-poll__pc--on {
+  opacity: 1;
+}
+
+.post-poll__meta {
+  margin: var(--space-8) 0 0;
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+}
+
+/* Reduce Motion: the bars do not grow, they fade in (150ms), and the
+   percents fade on the same beat. */
+@media (prefers-reduced-motion: reduce) {
+  .post-poll__bar {
+    opacity: 0;
+    transition: opacity var(--motion-reduced-fade) var(--ease-fade);
+  }
+
+  .post-poll__bar--on {
+    opacity: 1;
+  }
+
+  .post-poll__pc {
+    transition-duration: var(--motion-reduced-fade);
+  }
+}
+
+body[data-reduce-motion='true'] .post-poll__bar {
+  opacity: 0;
+  transition: opacity var(--motion-reduced-fade) var(--ease-fade);
+}
+
+body[data-reduce-motion='true'] .post-poll__bar--on {
+  opacity: 1;
+}
+
+body[data-reduce-motion='true'] .post-poll__pc {
+  transition-duration: var(--motion-reduced-fade);
+}

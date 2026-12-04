@@ -1,0 +1,549 @@
+/* A post, read in full (checkpoint_posts_and_polls.html, screen 3 · Read).
+   Pushed screen: .main-content is the one scroller; the reply bar is the
+   shared seamless bar from styles/keyboard.css. */
+
+.pd-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  background: transparent;
+}
+
+/* ── Hero (.dhero) ───────────────────────────────────────────────────── */
+
+.pd-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 240px;
+  padding: var(--space-16) var(--page-padding) var(--space-20);
+  padding-top: calc(var(--space-16) + var(--safe-area-inset-top));
+}
+
+/* The cover, blurred behind: 24% on the dark themes, 12% on the light ones,
+   gone by 60% of the way down. */
+.pd-hero__bg {
+  position: absolute;
+  inset: calc(-1 * var(--space-40));
+  z-index: -1;
+  background-size: cover;
+  background-position: center;
+  filter: blur(36px) saturate(1.3);
+  opacity: 0.24;
+  -webkit-mask-image: linear-gradient(to bottom, black, transparent 60%);
+  mask-image: linear-gradient(to bottom, black, transparent 60%);
+  pointer-events: none;
+  animation: pd-fade var(--motion-arrive) var(--ease-fade) both;
+}
+
+html[data-app-theme="light"] .pd-hero__bg,
+html[data-app-theme="sky"] .pd-hero__bg,
+html[data-app-theme="pink"] .pd-hero__bg,
+html[data-app-theme="cream"] .pd-hero__bg,
+html[data-app-theme="lavender"] .pd-hero__bg,
+html[data-app-theme="sage"] .pd-hero__bg,
+html[data-app-theme="lemonade"] .pd-hero__bg,
+html[data-app-theme="paper"] .pd-hero__bg {
+  opacity: 0.12;
+}
+
+.pd-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 calc(-1 * var(--space-4)) var(--space-8);
+}
+
+.pd-bar--plain {
+  margin: 0;
+  padding: calc(var(--space-16) + var(--safe-area-inset-top)) var(--page-padding) 0;
+}
+
+/* The 44px button is the tap area; the 40px glass disc is what you see. */
+.pd-glass {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pd-glass__disc {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-full);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+
+.pd-glass:active .pd-glass__disc {
+  opacity: 0.7;
+}
+
+/* Content arrives by a crossfade into a box that is already its final size. */
+.pd-arrive {
+  animation: pd-fade var(--motion-arrive) var(--ease-fade) both;
+}
+
+@keyframes pd-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+/* The "Post" chip: same chip as the feed card (.pulse-post__chip). */
+.pd-chip {
+  display: inline-flex;
+  align-items: center;
+  /* 5px icon-to-label and 9px side padding are the approved chip (.chip). */
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  gap: 5px;
+  height: 24px;
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  padding: 0 9px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--accent-journal) 14%, transparent);
+  color: var(--accent-journal-text);
+  font-size: 12px;
+  font-weight: var(--font-weight-semibold);
+}
+
+.pd-chip svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* .dt */
+.pd-title {
+  margin: var(--space-12) 0;
+  color: var(--text-primary);
+  font-size: 26px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+/* .by */
+.pd-by {
+  display: flex;
+  align-items: center;
+}
+
+.pd-by__who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pd-by__who:disabled {
+  cursor: default;
+}
+
+.pd-by__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pd-by__name {
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.pd-by__sub {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+/* ── Body ────────────────────────────────────────────────────────────── */
+
+.pd-scroll {
+  flex: 1;
+  padding-bottom: calc(var(--comment-composer-clearance) + var(--bottom-nav-safe-area));
+}
+
+.pd-notice {
+  padding: var(--space-16) var(--page-padding) 0;
+}
+
+/* .gcard */
+.pd-gcard {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  box-sizing: border-box;
+  width: calc(100% - var(--space-32));
+  margin: var(--space-4) var(--space-16) 0;
+  padding: var(--space-8) var(--space-12);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pd-gcard__cover {
+  flex: none;
+  width: 36px;
+  height: 48px;
+  border-radius: 7px;
+  object-fit: cover;
+}
+
+.pd-gcard__cover--blank {
+  display: block;
+  background: var(--bg-surface-2);
+}
+
+.pd-gcard__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pd-gcard__label {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.pd-gcard__title {
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: var(--font-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pd-gcard__chev {
+  flex: none;
+  color: var(--text-tertiary);
+}
+
+/* .body */
+.pd-body {
+  padding: var(--space-20) var(--page-padding) 0;
+  color: var(--text-primary);
+  font-size: 16.5px;
+  line-height: 1.62;
+}
+
+.pd-text__p {
+  margin: 0 0 var(--space-16);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.pd-text__p:last-child {
+  margin-bottom: 0;
+}
+
+.pd-poll {
+  padding: var(--space-8) var(--space-16) 0;
+}
+
+/* Heart, replies, Share. Each button is the 44px tap area; the 34px pill is
+   drawn inside it. */
+.pd-acts {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin: var(--space-8) var(--space-16) 0;
+}
+
+.pd-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pd-pill--end {
+  margin-left: auto;
+}
+
+.pd-pill__shape {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  height: 34px;
+  padding: 0 var(--space-12);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-full);
+  font-variant-numeric: tabular-nums;
+}
+
+.pd-pill--on {
+  color: var(--status-danger);
+}
+
+.pd-pill--on .pd-pill__shape {
+  border-color: color-mix(in srgb, var(--status-danger) 40%, transparent);
+}
+
+.pd-pill--on svg {
+  fill: currentColor;
+}
+
+/* ── Replies (.rep) ──────────────────────────────────────────────────── */
+
+.pd-replies {
+  margin-top: var(--space-8);
+}
+
+.pd-replies__label {
+  margin: 0;
+  padding: var(--space-16) var(--space-16) var(--space-8);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.pd-rep {
+  display: flex;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-16);
+  border-top: 1px solid var(--border-subtle);
+  /* Scrolled to after a send: clear of the reply bar. */
+  scroll-margin-bottom: var(--comment-composer-clearance);
+}
+
+/* 44px tap area around the 32px avatar. */
+.pd-rep__avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  align-self: flex-start;
+  width: 44px;
+  height: 44px;
+  margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-8)) 0 calc(-1 * var(--space-4));
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pd-rep__avatar:disabled {
+  cursor: default;
+}
+
+.pd-rep__main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* The name is 20px of text in a 44px tap area. */
+.pd-rep__name {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  margin-block: calc(-1 * var(--space-12));
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: var(--font-weight-semibold);
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pd-rep__name:disabled {
+  cursor: default;
+}
+
+/* Long-press opens the reply's menu: no text selection or callout here. */
+.pd-rep__text {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.pd-rep__p {
+  margin: var(--space-4) 0;
+  color: var(--text-primary);
+  font-size: 15px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.pd-rep__mention {
+  color: var(--accent);
+  font-weight: var(--font-weight-semibold);
+}
+
+.pd-rep__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  color: var(--text-tertiary);
+  font-size: 12.5px;
+}
+
+.pd-rep__reply {
+  margin-block: calc(-1 * var(--space-16));
+  margin-inline: calc(-1 * var(--space-8));
+  padding: 0 var(--space-8);
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pd-rep__more {
+  display: grid;
+  flex: none;
+  place-items: center;
+  align-self: flex-start;
+  width: 44px;
+  height: 44px;
+  margin: calc(-1 * var(--space-12)) calc(-1 * var(--space-8)) 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ── Loading: holds the hero's height ────────────────────────────────── */
+
+.pd-hero__skel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.pd-hero__skel-by {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.pd-hero__skel-lines {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.pd-body-skel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  padding: var(--space-4) var(--page-padding) 0;
+}
+
+.pd-skel {
+  display: block;
+  border-radius: var(--radius-sm);
+}
+
+.pd-skel--chip {
+  width: 64px;
+  height: 24px;
+  border-radius: var(--radius-full);
+}
+
+.pd-skel--title {
+  width: 100%;
+  height: 28px;
+}
+
+.pd-skel--avatar {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-full);
+}
+
+.pd-skel--line {
+  width: 100%;
+  height: 14px;
+}
+
+.pd-skel--gcard {
+  width: 100%;
+  height: 68px;
+  border-radius: 14px;
+}
+
+.pd-skel--short {
+  width: 60%;
+}
+
+/* ── Not available ───────────────────────────────────────────────────── */
+
+.pd-page--empty {
+  align-items: stretch;
+}
+
+/* ── Reduce Motion: no movement, fades only (150ms) ──────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .pd-arrive,
+  .pd-hero__bg {
+    animation-duration: var(--motion-reduced-fade);
+  }
+
+  .pd-skel {
+    animation: none;
+  }
+}
+
+body[data-reduce-motion='true'] .pd-arrive,
+body[data-reduce-motion='true'] .pd-hero__bg {
+  animation-duration: var(--motion-reduced-fade);
+}
+
+body[data-reduce-motion='true'] .pd-skel {
+  animation: none;
+}

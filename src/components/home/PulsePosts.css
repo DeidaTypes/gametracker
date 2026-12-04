@@ -654,7 +654,7 @@
 
 /* ------------------------------------------------------------------ */
 /* Post and poll (checkpoint_posts_and_polls.html, screen 1)           */
-/* .grow .chip .ttl .exc .more .poll .opt .pmeta                       */
+/* .grow .chip .ttl .exc .more (the poll: posts/PostPoll.css)         */
 /* ------------------------------------------------------------------ */
 
 .pulse-post__box--text {
@@ -769,113 +769,4 @@
   font-weight: var(--font-weight-semibold);
 }
 
-/* .poll: options are 44px rows. The extra class beats the Pulse-wide
-   `.pulse-post button { min-height: 0 }` so the tap area stays 44px. */
-.pulse-post__poll {
-  display: grid;
-  gap: var(--space-8);
-  margin-top: var(--space-12);
-}
-
-.pulse-post .pulse-post__opt {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  min-height: 44px;
-  padding: var(--space-8) var(--space-12);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--bg-surface-2);
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 14.5px;
-  text-align: left;
-  cursor: pointer;
-  overflow: hidden;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.pulse-post .pulse-post__opt--closed {
-  cursor: default;
-}
-
-.pulse-post .pulse-post__opt--mine {
-  border-color: var(--accent-journal);
-}
-
-.pulse-post__opt > :not(.pulse-post__opt-bar) {
-  position: relative;
-}
-
-/* The bar sits behind the row at its percent. */
-.pulse-post__opt-bar {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 0;
-  background: color-mix(in srgb, var(--accent-journal) 20%, transparent);
-  transition: width var(--motion-slide) var(--ease-move);
-  pointer-events: none;
-}
-
-.pulse-post__opt-ck {
-  flex: none;
-  color: var(--accent-journal-text);
-}
-
-.pulse-post__opt-label {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.pulse-post__opt-pc {
-  margin-left: auto;
-  font-weight: var(--font-weight-semibold);
-  font-variant-numeric: tabular-nums;
-  opacity: 0;
-  transition: opacity var(--motion-arrive) var(--ease-fade);
-}
-
-.pulse-post__opt-pc--on {
-  opacity: 1;
-}
-
-/* .pmeta */
-.pulse-post__pmeta {
-  margin: var(--space-8) 0 0;
-  font-size: 12.5px;
-  color: var(--text-tertiary);
-}
-
-/* Reduce Motion: the bars do not grow, they fade in (150ms), and the
-   percents fade on the same beat. */
-@media (prefers-reduced-motion: reduce) {
-  .pulse-post__opt-bar {
-    opacity: 0;
-    transition: opacity var(--motion-reduced-fade) var(--ease-fade);
-  }
-
-  .pulse-post__opt-bar--on {
-    opacity: 1;
-  }
-
-  .pulse-post__opt-pc {
-    transition-duration: var(--motion-reduced-fade);
-  }
-}
-
-body[data-reduce-motion='true'] .pulse-post__opt-bar {
-  opacity: 0;
-  transition: opacity var(--motion-reduced-fade) var(--ease-fade);
-}
-
-body[data-reduce-motion='true'] .pulse-post__opt-bar--on {
-  opacity: 1;
-}
-
-body[data-reduce-motion='true'] .pulse-post__opt-pc {
-  transition-duration: var(--motion-reduced-fade);
-}
+/* The poll's styles live with the component: src/components/posts/PostPoll.css. */

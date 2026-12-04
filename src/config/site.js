@@ -66,7 +66,7 @@ export const SHARE_LINKS_ENABLED = Boolean(SITE_URL)
 
 /**
  * One short path segment per shareable thing. The same segments are used by
- * the web landing pages (/web/r, /l, /q, /u) and by the checkpoint:// deep
+ * the web landing pages (/web/r, /l, /q, /u, /p) and by the checkpoint:// deep
  * links, and appLifecycle.js maps them onto app routes.
  */
 const LINK_SEGMENT = Object.freeze({
@@ -75,6 +75,7 @@ const LINK_SEGMENT = Object.freeze({
   question: 'q',
   profile: 'u',
   game: 'g',
+  post: 'p',
 })
 
 const MAX_LINK_TITLE = 100
@@ -104,8 +105,8 @@ function linkCoverIds(covers) {
  * page and in the link preview, ?s= is the preview's one line, ?c= is up to
  * three IGDB cover ids for the preview picture.
  *
- * @param {'review'|'list'|'question'|'profile'|'game'} kind
- * @param {string} id   review / list / question / game id, or the profile username
+ * @param {'review'|'list'|'question'|'profile'|'game'|'post'} kind
+ * @param {string} id   review / list / question / game / post id, or the profile username
  * @param {{ title?: string, subtitle?: string, covers?: string[] }} [opts]
  *   covers: IGDB image ids or IGDB cover URLs
  * @returns {string}

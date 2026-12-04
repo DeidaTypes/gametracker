@@ -93,6 +93,10 @@ import {
   QaSearch,
 } from './routes/lazyPages'
 import RouteChunkPlaceholder from './components/RouteChunkPlaceholder'
+// The post page. Lazy like the pushed screens in routes/lazyPages.js; it is
+// declared here because that file is not part of this change, so it has no
+// idle prefetch yet.
+const PostDetail = React.lazy(() => import('./pages/PostDetail'))
 // Dev-only visual harnesses. Lazily imported and only registered when
 // import.meta.env.DEV is true so they're stripped from production bundles.
 const ReviewCardDemo = import.meta.env.DEV
@@ -1969,6 +1973,17 @@ function AppContent() {
                 <RequireAuth>
                   <ErrorBoundary>
                     <PageTransition swipeBack><LazyScreen><ReviewDetail /></LazyScreen></PageTransition>
+                  </ErrorBoundary>
+                </RequireAuth>
+              }
+            />
+            {/* A post, read in full: /post/:id (shared as /p/:id, checkpoint://p/:id). */}
+            <Route
+              path="/post/:id"
+              element={
+                <RequireAuth>
+                  <ErrorBoundary>
+                    <PageTransition swipeBack><LazyScreen><PostDetail /></LazyScreen></PageTransition>
                   </ErrorBoundary>
                 </RequireAuth>
               }

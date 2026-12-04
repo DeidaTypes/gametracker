@@ -1,6 +1,6 @@
 import React, { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { ChartNoAxesColumn, EyeOff, X } from 'lucide-react'
+import { ChartNoAxesColumn, EyeOff, Lock, X } from 'lucide-react'
 import CenteredModal from '../CenteredModal'
 import GamePickerSheet from '../GamePickerSheet'
 import IOSSwitch from '../IOSSwitch'
@@ -17,6 +17,7 @@ import {
   POST_TITLE_MAX,
   POST_TITLE_MIN,
   createPost,
+  editPost as savePostEdit,
 } from '../../services/postService'
 import { hapticImpact, hapticSuccess } from '../../utils/haptics'
 import './PostComposer.css'
@@ -33,11 +34,14 @@ const NEW_ACCOUNT_MS = 7 * 24 * 60 * 60 * 1000
 const TOASTS = {
   flag_off: ["Posts aren't available right now", null],
   offline: ["You're offline", 'Check your connection and try again'],
+  not_visible: ["This post isn't available anymore", null],
+  not_allowed: ["You can't edit this post", null],
   unknown: ["Couldn't post", 'Try again'],
 }
+const EDIT_UNKNOWN = ["Couldn't save your changes", 'Try again']
 
-function toastError(code) {
-  const [title, sub] = TOASTS[code] || TOASTS.unknown
+function toastError(code, editing) {
+  const [title, sub] = TOASTS[code] || (editing ? EDIT_UNKNOWN : TOASTS.unknown)
   showToast(title, 'error', null, null, null, sub ? { sub } : null)
 }
 
@@ -77,22 +81,30 @@ function isTextField(el) {
  * Props:
  *   game     the game the post is about. Without one, the game picker opens
  *            first; "Change" reopens it.
- *   onSaved  (post) => void, called once the post exists
+ *   editPost a post (postService toPost shape, full body) to edit: the box
+ *            opens on its title, text and spoiler switch. The game and the
+ *            poll are shown but locked (the database only lets those three
+ *            fields change). The post page mounts it directly with this.
+ *   onSaved  (post) => void, called once the post exists (or the edit is saved)
  *   onClose  () => void, called after the last box has faded out. It is the
  *            only exit.
  */
-function PostComposer({ game: gameProp = null, onSaved, onClose }) {
+function PostComposer({ game: gameProp = null, editPost: editing = null, onSaved, onClose }) {
   const { profile } = useAuth()
-  const [game, setGame] = useState(gameProp)
-  const [stage, setStage] = useState(gameProp ? 'compose' : 'pick')
+  const [game, setGame] = useState(() =>
+    editing
+      ? { title: editing.gameTitle, coverUrl: editing.coverUrl }
+      : gameProp
+  )
+  const [stage, setStage] = useState(gameProp || editing ? 'compose' : 'pick')
   const [closing, setClosing] = useState(false)
 
-  const [title, setTitle] = useState('')
-  const [body, setBody] = useState('')
+  const [title, setTitle] = useState(editing?.title ?? '')
+  const [body, setBody] = useState(editing?.body ?? '')
   const [pollOn, setPollOn] = useState(false)
   const [options, setOptions] = useState(blankOptions)
   const [pollDays, setPollDays] = useState(3)
-  const [isSpoiler, setIsSpoiler] = useState(false)
+  const [isSpoiler, setIsSpoiler] = useState(!!editing?.isSpoiler)
   const [submitting, setSubmitting] = useState(false)
   // { message, holds } — holds: Post stays disabled (limit, suspended).
   const [notice, setNotice] = useState(null)
@@ -116,13 +128,23 @@ function PostComposer({ game: gameProp = null, onSaved, onClose }) {
   // A poll that is on but half filled (one option, or two the same) blocks
   // Post even with text; an untouched poll is simply left off.
   const pollBlocks = pollOn && filled.length > 0 && !pollReady
-  const contentOk = !pollBlocks && (hasText || pollReady)
-  const canPost = !!game && titleOk && contentOk && !submitting && !notice?.holds
+  const contentOk = editing
+    ? hasText || !!editing.poll
+    : !pollBlocks && (hasText || pollReady)
+  // An edit is only worth saving once something differs from the post.
+  const changed =
+    !!editing &&
+    (titleText !== (editing.title ?? '').trim() ||
+      body.trim() !== (editing.body ?? '').trim() ||
+      isSpoiler !== !!editing.isSpoiler)
+  const canPost =
+    !!game && titleOk && contentOk && (!editing || changed) && !submitting && !notice?.holds
 
-  const dirty =
-    titleText.length > 0 ||
-    hasText ||
-    options.some((o) => o.text.trim().length > 0)
+  const dirty = editing
+    ? changed
+    : titleText.length > 0 ||
+      hasText ||
+      options.some((o) => o.text.trim().length > 0)
 
   // ── Open / close ──────────────────────────────────────────────────────
   const close = useCallback(() => {
@@ -138,7 +160,7 @@ function PostComposer({ game: gameProp = null, onSaved, onClose }) {
 
   const handleCancel = useCallback(async () => {
     if (closingRef.current) return
-    if (dirty && !(await confirm(discardConfirm('post')))) return
+    if (dirty && !(await confirm(discardConfirm('post', { editing: !!editing })))) return
     close()
   }, [dirty, confirm, close])
 
@@ -213,7 +235,7 @@ function PostComposer({ game: gameProp = null, onSaved, onClose }) {
     if (code === 'content_blocked') showNotice({ message: CONTENT_BLOCKED_MESSAGE, holds: false })
     else if (code === 'account_suspended') showNotice({ message: accountSuspendedMessage(), holds: true })
     else if (code === 'limit_reached') showNotice({ message: limitMessage(profile?.created_at), holds: true })
-    else toastError(code)
+    else toastError(code, !!editing)
   }
 
   const handlePost = async () => {
@@ -223,6 +245,21 @@ function PostComposer({ game: gameProp = null, onSaved, onClose }) {
     postingRef.current = true
     setSubmitting(true)
     setNotice(null)
+
+    if (editing) {
+      const saved = await savePostEdit(editing.id, { title: titleText, body, isSpoiler })
+      if (saved.error) {
+        postingRef.current = false
+        setSubmitting(false)
+        reportError(saved.error.code)
+        return
+      }
+      hapticSuccess()
+      showToast('Post updated', 'success', null, null, null, { tone: 'list' })
+      onSaved?.(saved.data)
+      close()
+      return
+    }
 
     const result = await createPost({
       game,
@@ -256,6 +293,8 @@ function PostComposer({ game: gameProp = null, onSaved, onClose }) {
   const cover = gameCover(game)
   const developer = game?.developers?.[0] ?? game?.developer ?? null
   const gameMeta = [game?.year, developer].filter(Boolean).join(' · ')
+  // No poll to show or switch: an edited post without one can't gain one.
+  const showPollRow = !editing || !!editing.poll
   const disabled = !canPost
 
   return (
@@ -271,7 +310,7 @@ function PostComposer({ game: gameProp = null, onSaved, onClose }) {
         isOpen={stage === 'compose' && !closing && !!game}
         onClose={handleCancel}
         onExited={handleExited}
-        ariaLabel="New post"
+        ariaLabel={editing ? 'Edit post' : 'New post'}
         maxWidth={360}
         steady="fill"
       >
@@ -279,7 +318,7 @@ function PostComposer({ game: gameProp = null, onSaved, onClose }) {
           <button className="pc-topbar-cancel" onClick={handleCancel} type="button">
             Cancel
           </button>
-          <span className="pc-topbar-title">New post</span>
+          <span className="pc-topbar-title">{editing ? 'Edit post' : 'New post'}</span>
           <button
             className={`pc-topbar-post${disabled ? ' pc-topbar-post--disabled' : ''}`}
             onClick={handlePost}
@@ -287,7 +326,9 @@ function PostComposer({ game: gameProp = null, onSaved, onClose }) {
             aria-disabled={disabled}
             type="button"
           >
-            {submitting ? <span className="pc-post-spinner" aria-label="Posting…" /> : 'Post'}
+            {submitting ? (
+              <span className="pc-post-spinner" aria-label={editing ? 'Saving…' : 'Posting…'} />
+            ) : editing ? 'Save' : 'Post'}
           </button>
         </div>
 
@@ -308,9 +349,11 @@ function PostComposer({ game: gameProp = null, onSaved, onClose }) {
               <p className="pc-game-title">{game?.title}</p>
               {gameMeta ? <p className="pc-game-meta text-caption">{gameMeta}</p> : null}
             </div>
-            <button type="button" className="pc-change" onClick={openChange}>
-              Change
-            </button>
+            {editing ? null : (
+              <button type="button" className="pc-change" onClick={openChange}>
+                Change
+              </button>
+            )}
           </div>
 
           <input
@@ -344,80 +387,105 @@ function PostComposer({ game: gameProp = null, onSaved, onClose }) {
           </div>
 
           <div className="pc-group" role="group" aria-label="Post options" onMouseDown={keepFieldFocus}>
-            <div className="pc-group-row">
-              <ChartNoAxesColumn size={20} className="pc-group-icon" aria-hidden="true" />
-              <span className="pc-group-label">Add a poll</span>
-              <IOSSwitch checked={pollOn} onChange={handlePollSwitch} label="Add a poll" />
-            </div>
+            {editing ? (
+              editing.poll ? (
+                <>
+                  <div className="pc-group-row">
+                    <ChartNoAxesColumn size={20} className="pc-group-icon" aria-hidden="true" />
+                    <span className="pc-group-label">Poll</span>
+                    <Lock size={16} className="pc-group-icon" aria-hidden="true" />
+                  </div>
+                  <div className="pc-poll" role="group" aria-label="Poll options, locked">
+                    {editing.poll.options.map((option) => (
+                      <div key={option.id} className="pc-option-input" aria-disabled="true">
+                        {option.label}
+                      </div>
+                    ))}
+                  </div>
+                </>
+              ) : null
+            ) : (
+              <>
+                <div className="pc-group-row">
+                  <ChartNoAxesColumn size={20} className="pc-group-icon" aria-hidden="true" />
+                  <span className="pc-group-label">Add a poll</span>
+                  <IOSSwitch checked={pollOn} onChange={handlePollSwitch} label="Add a poll" />
+                </div>
 
-            {pollOn ? (
-              <div ref={pollBoxRef} className="pc-poll">
-                {options.map((option, index) => (
-                  <div key={option.key} className="pc-option">
-                    <input
-                      ref={(el) => {
-                        if (el) optionRefs.current.set(option.key, el)
-                        else optionRefs.current.delete(option.key)
-                      }}
-                      className="pc-option-input"
-                      value={option.text}
-                      maxLength={POLL_OPTION_MAX}
-                      placeholder={`Option ${index + 1}`}
-                      aria-label={`Option ${index + 1}`}
-                      autoComplete="off"
-                      enterKeyHint="done"
-                      onChange={(event) => setOptionText(option.key, event.target.value)}
-                    />
-                    {index >= POLL_OPTIONS_MIN ? (
-                      <button
-                        type="button"
-                        className="pc-option-remove"
-                        aria-label={`Remove option ${index + 1}`}
-                        onClick={() => removeOption(option.key)}
-                      >
-                        <span className="pc-option-remove-dot" aria-hidden="true">
-                          <X size={14} strokeWidth={2.4} />
-                        </span>
+                {pollOn ? (
+                  <div ref={pollBoxRef} className="pc-poll">
+                    {options.map((option, index) => (
+                      <div key={option.key} className="pc-option">
+                        <input
+                          ref={(el) => {
+                            if (el) optionRefs.current.set(option.key, el)
+                            else optionRefs.current.delete(option.key)
+                          }}
+                          className="pc-option-input"
+                          value={option.text}
+                          maxLength={POLL_OPTION_MAX}
+                          placeholder={`Option ${index + 1}`}
+                          aria-label={`Option ${index + 1}`}
+                          autoComplete="off"
+                          enterKeyHint="done"
+                          onChange={(event) => setOptionText(option.key, event.target.value)}
+                        />
+                        {index >= POLL_OPTIONS_MIN ? (
+                          <button
+                            type="button"
+                            className="pc-option-remove"
+                            aria-label={`Remove option ${index + 1}`}
+                            onClick={() => removeOption(option.key)}
+                          >
+                            <span className="pc-option-remove-dot" aria-hidden="true">
+                              <X size={14} strokeWidth={2.4} />
+                            </span>
+                          </button>
+                        ) : null}
+                      </div>
+                    ))}
+
+                    {options.length < POLL_OPTIONS_MAX ? (
+                      <button type="button" className="pc-add-option" onClick={addOption}>
+                        Add an option
                       </button>
                     ) : null}
+
+                    <p className="pc-poll-label text-label">Poll runs for</p>
+                    <div className="pc-seg" role="radiogroup" aria-label="Poll runs for">
+                      {DURATIONS.map(({ days, label }) => {
+                        const on = days === pollDays
+                        return (
+                          <button
+                            key={days}
+                            type="button"
+                            role="radio"
+                            aria-checked={on}
+                            className="pc-seg-btn"
+                            onClick={() => chooseDays(days)}
+                          >
+                            <span className={`pc-seg-pill${on ? ' pc-seg-pill--on' : ''}`}>{label}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
                   </div>
-                ))}
-
-                {options.length < POLL_OPTIONS_MAX ? (
-                  <button type="button" className="pc-add-option" onClick={addOption}>
-                    Add an option
-                  </button>
                 ) : null}
+              </>
+            )}
 
-                <p className="pc-poll-label text-label">Poll runs for</p>
-                <div className="pc-seg" role="radiogroup" aria-label="Poll runs for">
-                  {DURATIONS.map(({ days, label }) => {
-                    const on = days === pollDays
-                    return (
-                      <button
-                        key={days}
-                        type="button"
-                        role="radio"
-                        aria-checked={on}
-                        className="pc-seg-btn"
-                        onClick={() => chooseDays(days)}
-                      >
-                        <span className={`pc-seg-pill${on ? ' pc-seg-pill--on' : ''}`}>{label}</span>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            ) : null}
-
-            <div className="pc-group-row pc-group-row--divided">
+            <div className={`pc-group-row${showPollRow ? ' pc-group-row--divided' : ''}`}>
               <EyeOff size={20} className="pc-group-icon" aria-hidden="true" />
               <span className="pc-group-label">Contains spoilers</span>
               <IOSSwitch checked={isSpoiler} onChange={setIsSpoiler} label="Contains spoilers" />
             </div>
           </div>
 
-          <p className="pc-hint text-caption">A title is required. Add text, a poll, or both.</p>
+          <p className="pc-hint text-caption">
+            {editing
+              ? "You can change the title, the text and the spoiler switch. The game and the poll can't change after posting."
+              : 'A title is required. Add text, a poll, or both.'}
+          </p>
         </div>
       </CenteredModal>
 

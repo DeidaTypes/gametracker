@@ -59,7 +59,7 @@ function handleBackground() {
 
 /**
  * Short share paths → SPA routes. These are the same segments the web landing
- * pages use (web/r, l, q, u), so checkpoint://q/<id> and a future universal
+ * pages use (web/r, l, q, u, p), so checkpoint://q/<id> and a future universal
  * link https://<site>/q/<id> both resolve here.
  *
  *   r/<reviewId>   → /review/<reviewId>
@@ -67,6 +67,7 @@ function handleBackground() {
  *   q/<questionId> → /qa/q/<questionId>
  *   u/<username>   → /user/<username>
  *   g/<gameId>     → /game/<gameId>
+ *   p/<postId>     → /post/<postId>
  *
  * Anything else (including the older checkpoint://qa/q/<id> shape) is passed
  * through unchanged.
@@ -77,10 +78,11 @@ const SHORT_LINK_ROUTES = Object.freeze({
   q: '/qa/q',
   u: '/user',
   g: '/game',
+  p: '/post',
 })
 
 export function expandShortLinkPath(path) {
-  const match = /^\/([rlqug])\/([^/?#]+)(.*)$/.exec(path || '')
+  const match = /^\/([rlqugp])\/([^/?#]+)(.*)$/.exec(path || '')
   if (!match) return path
   const [, key, id, rest] = match
   return `${SHORT_LINK_ROUTES[key]}/${id}${rest}`
