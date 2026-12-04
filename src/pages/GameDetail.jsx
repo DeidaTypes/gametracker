@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { useParams, useNavigate, useSearchParams, useLocation } from 'react-router-dom'
 import { PenLine } from 'lucide-react'
+import { LuInfo } from 'react-icons/lu'
 import { getGameById } from '../services/igdb'
 import { getDominantColor, getGameSwatches } from '../services/colorExtract'
 import { useGameColor } from '../contexts/GameColorContext'
@@ -10,8 +11,9 @@ import ReviewCard from '../components/ReviewCard'
 import { STATUS_TILES } from '../components/AddToListButton'
 import StatusChip, { STATUS_META } from '../components/StatusChip'
 import SharedCover, { getRecentCoverImage } from '../components/SharedCover'
-import GameDetailStatStrip from '../components/GameDetailStatStrip'
 import RatingDistributionSheet from '../components/RatingDistributionSheet'
+import TimeToBeatSheet from '../components/TimeToBeatSheet'
+import GameInfoSheet from '../components/GameInfoSheet'
 import SimilarGamesRow from '../components/SimilarGamesRow'
 import ReservedSlot from '../components/ReservedSlot'
 import { Arrive } from '../components/motion/ContentSwap'
@@ -32,6 +34,7 @@ import { maybeOpenRateItSheet } from '../services/ratePrompt'
 import { getCurrentCelebration } from '../services/celebrationService'
 import { getTimeToBeat, isPlausibleTimeToBeat } from '../services/timeToBeatService'
 import { getManualSessionsForGame } from '../services/sessionService'
+import { getTotalHoursForGame } from '../services/hoursService'
 import ActionSheet from '../components/ActionSheet'
 import JournalEntryModal from '../components/JournalEntryModal'
 import { openReviewComposer as openReviewBox } from '../components/composer/ComposerHost'
@@ -118,18 +121,23 @@ function buildFollowSentence(followers, average) {
   )
 }
 
-// Weekend line — derived from IGDB `normally` (main-story) seconds.
-// Returns null when there is no main-story time so the line is omitted.
-function weekendLine(ttb) {
-  if (!ttb?.normallySeconds) return null
-  const h = ttb.normallySeconds / 3600
-  if (h <= 15) return 'Fits a weekend'
-  if (h <= 25) return 'A long weekend'
-  return 'Longer than a weekend'
+// "45m", "1.5h", "6h", "38h" — the header's played tag.
+function formatPlayedTime(hours) {
+  if (hours < 1) return `${Math.max(1, Math.round(hours * 60))}m`
+  if (hours < 10) return `${Math.round(hours * 10) / 10}h`
+  return `${Math.round(hours)}h`
 }
 
-function formatTtbHours(seconds) {
-  return seconds != null ? `${Math.round(seconds / 3600)}h` : '\u2014'
+// "999", "1.2k", "12k". Rounds down so a count is never overstated.
+function formatCompactCount(n) {
+  if (n >= 10000) return `${Math.floor(n / 1000)}k`
+  if (n >= 1000) return `${Math.floor(n / 100) / 10}k`
+  return String(n)
+}
+
+function formatToBeatHours(seconds) {
+  const h = Math.round(seconds / 3600)
+  return h < 1 ? '<1h' : `${h}h`
 }
 
 // ── Review shape adapter ───────────────────────────────────────────────────
@@ -262,7 +270,7 @@ function GameDetail() {
   const socialKey = gameId ? `game:social:${gameId}` : null
   const socialWarm = socialKey != null && peekSWR(socialKey) !== undefined
   const loadSocial = useCallback(() => loadGameSocial(gameId), [gameId])
-  const { data: social, refresh: refreshSocial } = useCachedResource(socialKey, loadSocial, {
+  const { data: social, error: socialError, refresh: refreshSocial } = useCachedResource(socialKey, loadSocial, {
     enabled: !!gameId && (transitionComplete || socialWarm),
   })
   const qaPreviewKey = gameId ? qaGameKey(gameId, 'answered', 'helpful') : null
@@ -303,7 +311,6 @@ function GameDetail() {
   const [resolvedImage, setResolvedImage] = useState(null)
   const { setSwatches: setGlobalSwatches } = useGameColor()
   const [lightboxSrc, setLightboxSrc] = useState(null)
-  const [descExpanded, setDescExpanded] = useState(false)
   const circlePulse = social?.circlePulse ?? null
   // "From people you follow" row — followed users who rated this game.
   // Hidden entirely when count is 0 (no one followed has rated it).
@@ -313,7 +320,7 @@ function GameDetail() {
 
   const [ttb, setTtb] = useState(null)
   // Time-to-beat arrives on its own request. Until that settles, the
-  // glance rows keep their placeholder height instead of popping in.
+  // header tags keep their placeholder height instead of popping in.
   const [ttbPending, setTtbPending] = useState(true)
 
   const refreshFromStore = useCallback(() => {
@@ -443,10 +450,15 @@ function GameDetail() {
 
   // ── Log session state ─────────────────────────────────────────────────────
   const [sessions, setSessions] = useState([])
+  // False until this game's first sessions read settles, so the header
+  // tags never draw "no time played" before the real total is known.
+  const [sessionsReady, setSessionsReady] = useState(false)
   const [composeSheetOpen, setComposeSheetOpen] = useState(false)
   const [journalModalOpen, setJournalModalOpen] = useState(false)
   const [dmShareOpen, setDmShareOpen] = useState(false)
   const [ratingDistSheetOpen, setRatingDistSheetOpen] = useState(false)
+  const [ttbSheetOpen, setTtbSheetOpen] = useState(false)
+  const [gameInfoOpen, setGameInfoOpen] = useState(false)
 
   const refreshSessions = useCallback(async () => {
     const data = await getManualSessionsForGame(gameId).catch(() => [])
@@ -459,6 +471,7 @@ function GameDetail() {
   useEffect(() => {
     let cancelled = false
     setTtbPending(true)
+    setSessionsReady(false)
     getTimeToBeat(gameId)
       .catch(() => null)
       .then((b) => {
@@ -466,7 +479,9 @@ function GameDetail() {
         setTtb(b)
         setTtbPending(false)
       })
-    refreshSessions()
+    refreshSessions().then(() => {
+      if (!cancelled) setSessionsReady(true)
+    })
     return () => { cancelled = true }
   }, [gameId, refreshSessions])
 
@@ -602,7 +617,7 @@ function GameDetail() {
     window.dispatchEvent(new Event('libraryUpdated'))
   }, [game, status, refreshFromStore])
 
-  const handleShare = () => {
+  const openMoreMenu = () => {
     setDmShareOpen(true)
   }
 
@@ -613,8 +628,7 @@ function GameDetail() {
   // or partial — we fall through to the real return below and render the
   // real headrow hero immediately; `loading` from that point on only
   // affects the sections further down the page that a stub genuinely can't
-  // provide (see hasDescription / hasDetails / the screenshots +
-  // similar-games gates further down). A caller that only had a cover
+  // provide (see the screenshots + similar-games gates further down). A caller that only had a cover
   // (no title) no longer has a separate branch here — `navStub` above
   // already builds a partial stub for that case, so it renders through the
   // same real layout as a full stub, just with a skeleton title until
@@ -673,29 +687,19 @@ function GameDetail() {
 
   const fallbackCover = COVER_FALLBACK
 
-  // Theme chips follow the genre chips in one row, so any theme that shares
-  // a genre's name (case-insensitively) is dropped rather than shown twice.
-  const _chipSet = new Set(game.genres.map((g) => g.toLowerCase()))
-  const themeChips = (game.themes || []).filter((t) => {
-    const k = t.toLowerCase()
-    if (_chipSet.has(k)) return false
-    _chipSet.add(k)
-    return true
-  })
-
-  const hasTtb = isPlausibleTimeToBeat(ttb)
-  const weekendText = hasTtb ? weekendLine(ttb) : null
-  const hasChips = game.genres.length > 0 || themeChips.length > 0
-  const hasPlatforms = game.platforms.length > 0
-  const hasReleased = !!game.year
-  const hasGlance = hasTtb || hasChips || hasPlatforms || hasReleased
-
-  // IGDB coverage varies per game; both of these sections are label-plus-
-  // content with nothing to fall back on, so they hide when their content
-  // is missing rather than rendering a titled blank.
-  const hasDescription = !!(game.description || '').trim()
-  const hasDetails = game.developers.length > 0 || game.publishers.length > 0
   const hasSubtitle = !!(game.year || game.developers.length > 0)
+
+  // Header tags. Each renders only with real data; the row holds its height
+  // until all three sources have settled, then crossfades in as one.
+  const totalHours = getTotalHoursForGame(sessions)
+  const hasPlayed = totalHours > 0
+  const ratingCount = ratingDist?.totalCount ?? 0
+  const hasRatings = ratingCount > 0 && ratingDist?.average != null && !ratingDist?.error
+  const showRatingCount = hasRatings && shouldShowCount(ratingCount)
+  const hasTtb = isPlausibleTimeToBeat(ttb)
+  const mainStorySeconds = hasTtb && ttb.normallySeconds > 0 ? ttb.normallySeconds : null
+  const tagsPending = !sessionsReady || ttbPending || (social === undefined && !socialError)
+  const hasTags = hasPlayed || hasRatings || hasTtb
 
   const effectiveColor = getEffectiveColor(dominantColor)
 
@@ -746,11 +750,11 @@ function GameDetail() {
               <polyline points="15 18 9 12 15 6" />
             </svg>
           </button>
-          <button className="gd-glass-btn" onClick={handleShare} aria-label="Share">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
-              <polyline points="16 6 12 2 8 6" />
-              <line x1="12" y1="2" x2="12" y2="15" />
+          <button className="gd-glass-btn" onClick={openMoreMenu} aria-label="More">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="5" r="1" />
+              <circle cx="12" cy="12" r="1" />
+              <circle cx="12" cy="19" r="1" />
             </svg>
           </button>
         </div>
@@ -794,6 +798,71 @@ function GameDetail() {
                 : '\u00a0'}
             </p>
           </ReservedSlot>
+          <ReservedSlot open={tagsPending || hasTags} className="gd-title-tags-slot">
+            <Arrive
+              ready={!tagsPending && hasTags}
+              placeholder={<div className="gd-title-tags-hold" />}
+            >
+              <div className="gd-title-tags">
+                {hasPlayed && (
+                  <button
+                    type="button"
+                    className="gd-tag"
+                    onClick={() => navigate(`/game/${gameId}/sessions`)}
+                    aria-label={`${formatPlayedTime(totalHours)} played. View sessions`}
+                  >
+                    <span className="gd-tag__pill">
+                      {formatPlayedTime(totalHours)}
+                      <span className="gd-tag__muted">played</span>
+                    </span>
+                  </button>
+                )}
+                {hasRatings && (
+                  <button
+                    type="button"
+                    className="gd-tag"
+                    onClick={() => setRatingDistSheetOpen(true)}
+                    aria-label={`Community rating ${ratingDist.average.toFixed(1)} out of 5${
+                      showRatingCount ? ` from ${ratingCount.toLocaleString()} ratings` : ''
+                    }. View ratings`}
+                  >
+                    <span className="gd-tag__pill">
+                      <svg className="gd-tag__star" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                      </svg>
+                      {ratingDist.average.toFixed(1)}
+                      {showRatingCount && (
+                        <span className="gd-tag__muted">{formatCompactCount(ratingCount)}</span>
+                      )}
+                    </span>
+                  </button>
+                )}
+                {hasTtb && (
+                  <button
+                    type="button"
+                    className="gd-tag"
+                    onClick={() => setTtbSheetOpen(true)}
+                    aria-label={
+                      mainStorySeconds
+                        ? `Time to beat ${formatToBeatHours(mainStorySeconds)} main story. View all times`
+                        : 'Time to beat. View all times'
+                    }
+                  >
+                    <span className="gd-tag__pill">
+                      {mainStorySeconds ? (
+                        <>
+                          {formatToBeatHours(mainStorySeconds)}
+                          <span className="gd-tag__muted">to beat</span>
+                        </>
+                      ) : (
+                        'Time to beat'
+                      )}
+                    </span>
+                  </button>
+                )}
+              </div>
+            </Arrive>
+          </ReservedSlot>
         </div>
       </div>
 
@@ -825,17 +894,6 @@ function GameDetail() {
           })}
         </div>
       </div>
-
-      {/* ── Session + community stat strip — one bordered container, two
-           equal halves. Left: total session hours (sum). Right: community
-           average + 5-bar ridge meter. Always renders; empty halves show
-           muted zero states. ── */}
-      <GameDetailStatStrip
-        sessions={sessions}
-        ratingDist={ratingDist}
-        onOpenSessions={() => navigate(`/game/${gameId}/sessions`)}
-        onOpenRatingDistribution={() => setRatingDistSheetOpen(true)}
-      />
 
       {/* ── Add a Review / Journal Entry quick-action buttons ── */}
       <div className="gd-action-pair">
@@ -873,97 +931,6 @@ function GameDetail() {
         ready={postsCountsReady}
         onOpen={openGamePosts}
       />
-
-      {/* ── At a Glance ── one card: time to beat, genres and themes,
-           platforms, release year. Each part keeps its placeholder height
-           while loading and collapses when it has no real data; the card
-           goes with them when nothing is left. ── */}
-      <ReservedSlot open={loading || ttbPending || hasGlance}>
-        <div className="gd-ttb-block">
-          <p className="gd-ttb-heading">At a glance</p>
-          <div className="gd-glance">
-
-            {/* Time to beat — IGDB game_time_to_beats, hidden when
-                isPlausibleTimeToBeat rejects the numbers. */}
-            <ReservedSlot open={loading || ttbPending || hasTtb}>
-              <div className="gd-glance-part gd-ttb">
-                <p className="gd-glance-key">Time to beat</p>
-                <div className="gd-ttb-cols" aria-hidden={hasTtb ? undefined : true}>
-                  {[
-                    ['Rushed', ttb?.hastilySeconds],
-                    ['Main story', ttb?.normallySeconds],
-                    ['Completionist', ttb?.completelySeconds],
-                  ].map(([label, seconds]) => (
-                    <div className="gd-ttb-col" key={label}>
-                      <span
-                        className={`gd-ttb-num${label === 'Main story' ? ' gd-ttb-num--main' : ''}`}
-                      >
-                        {hasTtb ? formatTtbHours(seconds) : '\u00a0'}
-                      </span>
-                      <span className="gd-ttb-label">{label}</span>
-                    </div>
-                  ))}
-                </div>
-                {(weekendText || !hasTtb) && (
-                  <p className="gd-ttb-fit" aria-hidden={weekendText ? undefined : true}>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <circle cx="12" cy="12" r="10" />
-                      <polyline points="12 6 12 12 16 14" />
-                    </svg>
-                    <span>{weekendText || '\u00a0'}</span>
-                  </p>
-                )}
-              </div>
-            </ReservedSlot>
-
-            {/* Genres (tappable, open the genre page) then IGDB themes
-                (plain chips), deduped against the genres. */}
-            <ReservedSlot open={loading || hasChips}>
-              <div className="gd-glance-part gd-glance-kv gd-glance-kv--stack">
-                <span className="gd-glance-key">Genres and themes</span>
-                <div className="gd-glance-chips">
-                  {hasChips ? (
-                    <>
-                      {game.genres.map((genre, i) => (
-                        <button
-                          key={`g-${genre}`}
-                          className="gd-glance-chip-btn"
-                          onClick={() => openGenre(i)}
-                        >
-                          <span className="gd-glance-chip">{genre}</span>
-                        </button>
-                      ))}
-                      {themeChips.map((theme) => (
-                        <span key={`t-${theme}`} className="gd-glance-chip">{theme}</span>
-                      ))}
-                    </>
-                  ) : (
-                    <span className="gd-glance-chip" aria-hidden="true">&nbsp;</span>
-                  )}
-                </div>
-              </div>
-            </ReservedSlot>
-
-            <ReservedSlot open={loading || hasPlatforms}>
-              <div className="gd-glance-part gd-glance-kv">
-                <span className="gd-glance-key">Platforms</span>
-                <span className="gd-glance-val">
-                  {hasPlatforms ? game.platforms.join(' · ') : '\u00a0'}
-                </span>
-              </div>
-            </ReservedSlot>
-
-            <ReservedSlot open={loading || hasReleased}>
-              <div className="gd-glance-part gd-glance-kv">
-                <span className="gd-glance-key">Released</span>
-                <span className="gd-glance-val">
-                  {hasReleased ? String(game.year) : '\u00a0'}
-                </span>
-              </div>
-            </ReservedSlot>
-          </div>
-        </div>
-      </ReservedSlot>
 
       {/* ── Community Pulse — circle-scoped signals ──
            Three sub-rows rendered only when they have real data.
@@ -1048,71 +1015,6 @@ function GameDetail() {
 
       {/* ── Content Area ── */}
       <div className="gd-content">
-
-        {/* About — a stub genuinely can't provide a summary, so this stays
-             skeletoned (not hidden) for the one gap between "we don't know
-             yet" and "IGDB has no summary for this game". Hidden outright
-             once loading finishes and there's still nothing — that used to
-             leave an "About" label over a blank fade and a "Read more"
-             button with nothing to expand. */}
-        <ReservedSlot open={loading || hasDescription}>
-          <div className="gd-section">
-            <p className="gd-section-label">About</p>
-            <Arrive
-              ready={!loading && hasDescription}
-              placeholder={
-                <>
-                  <div className="gd-description-wrapper" aria-hidden="true">
-                    <div className="gd-sk-desc-fill skeleton" />
-                  </div>
-                  <span className="gd-read-more-btn" aria-hidden="true">&nbsp;</span>
-                </>
-              }
-            >
-              {!loading && hasDescription ? (
-                <>
-                  <div className={`gd-description-wrapper${descExpanded ? ' gd-description-wrapper--expanded' : ''}`}>
-                    <p className="gd-description">{game.description}</p>
-                    {!descExpanded && <div className="gd-description-fade" aria-hidden="true" />}
-                  </div>
-                  <button
-                    className="gd-read-more-btn"
-                    onClick={() => setDescExpanded(v => !v)}
-                  >
-                    {descExpanded ? 'Show less' : 'Read more'}
-                  </button>
-                </>
-              ) : null}
-            </Arrive>
-          </div>
-        </ReservedSlot>
-
-        {/* Details — Developer and Publisher only (platforms and release
-             year live in At a glance). Hidden when both are empty; the
-             divider goes with it. */}
-        <ReservedSlot open={loading || hasDetails}>
-          <>
-        <div className="gd-divider" />
-
-        <div className="gd-section">
-          <p className="gd-section-label">Details</p>
-          <div className="gd-details-grid">
-            {(loading ? [
-              ['Developer', game.developers.join(', ') || '\u00a0'],
-              ['Publisher', game.publishers.join(', ') || '\u00a0'],
-            ] : [
-              game.developers.length > 0 && ['Developer', game.developers.join(', ')],
-              game.publishers.length > 0 && ['Publisher', game.publishers.join(', ')],
-            ].filter(Boolean)).map(([key, val]) => (
-              <div className="gd-detail-item" key={key}>
-                <span className="gd-detail-key">{key}</span>
-                <span className="gd-detail-val">{val}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-          </>
-        </ReservedSlot>
 
         {/* From People You Follow — community row above the reviews list.
              Hidden entirely when zero followed users rated this game; no
@@ -1341,6 +1243,19 @@ function GameDetail() {
         ratingDist={ratingDist}
       />
 
+      <TimeToBeatSheet
+        isOpen={ttbSheetOpen}
+        onClose={() => setTtbSheetOpen(false)}
+        ttb={ttb}
+      />
+
+      <GameInfoSheet
+        isOpen={gameInfoOpen}
+        onClose={() => setGameInfoOpen(false)}
+        game={game}
+        onOpenGenre={openGenre}
+      />
+
       <ShareMenu
         isOpen={dmShareOpen}
         onClose={() => setDmShareOpen(false)}
@@ -1359,6 +1274,14 @@ function GameDetail() {
           subtitle: game.developers?.length ? game.developers[0] : null,
           url_path: `/game/${gameId}`,
         }}
+        menuTitle={game.title || undefined}
+        extraItems={[
+          {
+            icon: <LuInfo size={18} />,
+            label: 'Game info',
+            onClick: () => setGameInfoOpen(true),
+          },
+        ]}
       />
 
       {/* ── Screenshot Lightbox ── */}

@@ -1,0 +1,188 @@
+/* Game info — CenteredModal (.cm-card). Namespace: gis-* */
+
+.gis-card .cm-grab {
+  display: none;
+}
+
+.gis-top {
+  display: grid;
+  grid-template-columns: var(--space-64) 1fr var(--space-64);
+  align-items: center;
+  padding: var(--space-12) var(--space-16);
+  border-bottom: 1px solid var(--border-subtle);
+  flex: none;
+}
+
+.gis-top__title {
+  margin: 0;
+  text-align: center;
+}
+
+.gis-top__done {
+  justify-self: end;
+  min-height: var(--space-32);
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: var(--font-body);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  color: var(--accent);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.gis-top__done:active {
+  opacity: 0.55;
+}
+
+.gis-body {
+  padding: var(--space-16);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+/* ── Game header: 44x60 cover, title, "year · developer" ── */
+.gis-game {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.gis-game__cover {
+  flex: none;
+  width: 44px;
+  height: 60px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  background: var(--bg-surface-2);
+}
+
+.gis-game__text {
+  min-width: 0;
+}
+
+.gis-game__title {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.25;
+  color: var(--text-primary);
+  overflow-wrap: break-word;
+}
+
+.gis-game__sub {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  color: var(--text-secondary);
+}
+
+/* ── About / Details ── */
+.gis-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.gis-label {
+  margin: 0;
+  color: var(--text-tertiary);
+}
+
+.gis-about {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-relaxed);
+  color: var(--text-primary);
+  white-space: pre-line;
+  overflow-wrap: break-word;
+}
+
+.gis-rows {
+  background: var(--bg-base);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+.gis-row {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-16);
+  align-items: baseline;
+}
+
+.gis-row + .gis-row {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.gis-row__key {
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  line-height: var(--line-height-caption);
+  color: var(--text-secondary);
+}
+
+.gis-row__val {
+  min-width: 0;
+  font-family: var(--font-body);
+  font-size: 14.5px;
+  line-height: var(--line-height-caption);
+  color: var(--text-primary);
+  overflow-wrap: break-word;
+}
+
+.gis-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.gis-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 var(--space-12);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-2);
+  font-family: var(--font-body);
+  font-size: var(--font-size-caption);
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+/* Genre chips are buttons: the global 44px minimum is the tap area, the
+   negative margin keeps the row laid out at the chip's 28px. */
+.gis-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: calc(-1 * var(--space-8)) 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.gis-chip-btn:active .gis-chip,
+.gis-chip-btn:hover .gis-chip {
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-surface-2));
+}
+
+.gis-chip-btn:focus-visible {
+  outline: none;
+}
+
+.gis-chip-btn:focus-visible .gis-chip {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

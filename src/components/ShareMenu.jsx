@@ -69,6 +69,8 @@ async function openShareSheet({ title, text, url }) {
  *   canLink     false hides the link rows (private list). Also false in
  *               effect when no site is configured (siteLink returns '').
  *   attachment  the card DmShareSheet sends
+ *   menuTitle   optional sheet title, replaces the "Share …" title
+ *   extraItems  optional MenuSheet rows, appended after a divider
  *
  * Opening and closing is in-page state only: no navigation, no URL change.
  */
@@ -83,6 +85,8 @@ export default function ShareMenu({
   text,
   canLink = false,
   attachment = null,
+  menuTitle,
+  extraItems,
 }) {
   const [dmOpen, setDmOpen] = useState(false)
 
@@ -119,6 +123,7 @@ export default function ShareMenu({
       label: 'Send in Checkpoint',
       onClick: () => setDmOpen(true),
     },
+    ...(extraItems?.length ? [{ divider: true }, ...extraItems] : []),
   ]
 
   return (
@@ -126,7 +131,7 @@ export default function ShareMenu({
       <MenuSheet
         isOpen={isOpen}
         onClose={onClose}
-        title={TITLES[kind] || 'Share'}
+        title={menuTitle || TITLES[kind] || 'Share'}
         items={items}
       />
       <DmShareSheet
