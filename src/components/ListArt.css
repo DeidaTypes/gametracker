@@ -1,0 +1,403 @@
+/* =============================================
+   ListArt — a list's cover (src/components/ListArt.jsx)
+   Every size derives from --art-w, the art's measured width, which the
+   component sets inline. No container query units: iOS 15.6.
+   Alpha comes from opacity on token-colored layers, not color-mix()
+   (also not on 15.6).
+   ============================================= */
+
+.list-art {
+  --art-w: 160px;
+  --art-r: var(--radius-lg);
+  --art-ink: var(--cover-ink-light);
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: var(--art-r);
+  clip-path: inset(0 round var(--art-r));
+  background: var(--bg-surface);
+  transition: transform var(--motion-seg-move) var(--ease-move);
+}
+
+.list-art[data-tier='m'] {
+  --art-r: var(--radius-md);
+}
+
+.list-art[data-tier='s'] {
+  --art-r: var(--radius-sm);
+}
+
+.list-art--ink-dark {
+  --art-ink: var(--cover-ink-dark);
+}
+
+.list-art > span {
+  position: absolute;
+}
+
+.list-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Hairline inset highlight on the square. */
+.list-art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 1px 0 var(--cover-ink-light), inset 0 0 0 1px var(--cover-ink-light);
+  opacity: 0.1;
+}
+
+/* ── Backgrounds ── */
+
+.list-art__bg {
+  inset: -25%;
+  z-index: 0;
+  filter: blur(var(--art-bg-blur)) saturate(1.45) brightness(0.76);
+}
+
+.list-art__vignette {
+  inset: 0;
+  z-index: 1;
+  background: radial-gradient(90% 70% at 50% 42%, transparent 35%, var(--cover-shadow) 100%);
+  opacity: 0.7;
+}
+
+.list-art__fill {
+  inset: 0;
+  z-index: 0;
+}
+
+/* Faint top-left highlight on a solid color. */
+.list-art__shine {
+  inset: 0;
+  z-index: 1;
+  background: radial-gradient(120% 90% at 30% 15%, var(--cover-ink-light), transparent 60%);
+  opacity: 0.16;
+}
+
+.list-art__empty {
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-tertiary);
+}
+
+.list-art--ink-dark .list-art__empty,
+.list-art__fill ~ .list-art__empty {
+  color: var(--art-ink);
+}
+
+.list-art__empty svg {
+  width: calc(var(--art-w) * 0.22);
+  height: calc(var(--art-w) * 0.22);
+}
+
+/* ── Effects ── */
+
+.list-art__glow {
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  width: 70%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  transform: translate(-50%, -50%);
+  filter: blur(var(--art-glow-blur)) saturate(1.9);
+  opacity: 0.8;
+}
+
+.list-art--fx-mono .list-art__cover img,
+.list-art--fx-mono .list-art__photo img {
+  filter: grayscale(1) contrast(1.12);
+}
+
+.list-art__grain {
+  inset: 0;
+  z-index: 8;
+  opacity: 0.22;
+  mix-blend-mode: overlay;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>");
+  background-size: 160px;
+}
+
+/* ── Covers layer ── */
+
+.list-art__layer {
+  inset: 0;
+  z-index: 3;
+  transition: transform var(--motion-seg-move) var(--ease-move);
+}
+
+.list-art__cover {
+  position: absolute;
+  aspect-ratio: var(--cover-ratio);
+  border-radius: clamp(3px, calc(var(--art-w) * 0.04), 8px);
+  overflow: hidden;
+  background: var(--bg-surface);
+  box-shadow: 0 calc(var(--art-w) * 0.03) calc(var(--art-w) * 0.07) var(--cover-shadow);
+}
+
+.list-art__cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 0.5px var(--cover-ink-light), inset 0 1px 0 var(--cover-ink-light);
+  opacity: 0.18;
+}
+
+/* Stack: lead 45% W lifted 2% of its height; two behind at 35% W. */
+.list-art--stack .list-art__cover {
+  left: 50%;
+  top: 50%;
+}
+
+.list-art--stack .list-art__cover--lead {
+  z-index: 3;
+  width: 45%;
+  transform: translate(-50%, -52%);
+}
+
+.list-art--stack .list-art__cover--behind {
+  z-index: 2;
+  width: 35%;
+  filter: brightness(0.74);
+}
+
+.list-art--stack .list-art__cover--left {
+  transform: translate(-112%, -50%);
+}
+
+.list-art--stack .list-art__cover--right {
+  transform: translate(12%, -50%);
+}
+
+/* Spotlight: lead 50% W centered, deeper shadow. */
+.list-art--spot .list-art__cover--lead {
+  left: 50%;
+  top: 50%;
+  width: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 calc(var(--art-w) * 0.05) calc(var(--art-w) * 0.11) var(--cover-shadow),
+    0 calc(var(--art-w) * 0.01) calc(var(--art-w) * 0.03) var(--cover-shadow);
+}
+
+/* Shelf: 32% W, 8% from the bottom; left is set per cover. */
+.list-art--shelf .list-art__cover {
+  bottom: 8%;
+  width: 32%;
+}
+
+/* Grid: 2 x 2 in a 66% W box, 4% gaps. */
+.list-art__grid {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 66%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: calc(var(--art-w) * 0.66 * 0.04);
+  transform: translate(-50%, -50%);
+}
+
+/* Wall: 3 columns in a 122% W box, 5% gaps, -12deg, centered at 50% / 54%. */
+.list-art__wall {
+  position: absolute;
+  left: 50%;
+  top: 54%;
+  width: 122%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: calc(var(--art-w) * 1.22 * 0.05);
+  transform: translate(-50%, -50%) rotate(-12deg);
+}
+
+.list-art__grid .list-art__cover,
+.list-art__wall .list-art__cover {
+  position: relative;
+  width: 100%;
+}
+
+.list-art__wall .list-art__cover:nth-child(3n + 2) {
+  transform: translateY(-30%);
+}
+
+/* Photo fills the square. */
+.list-art__photo {
+  inset: 0;
+  z-index: 3;
+}
+
+/* Room for words. */
+.list-art[data-words='top'] .list-art__layer {
+  transform: translateY(11%) scale(0.84);
+}
+
+.list-art[data-words='bot'] .list-art__layer {
+  transform: translateY(-11%) scale(0.84);
+}
+
+.list-art--shelf[data-words='top'] .list-art__layer {
+  transform: none;
+}
+
+.list-art--shelf[data-words='mid'] .list-art__layer {
+  transform: translateY(-22%);
+}
+
+.list-art--shelf[data-words='bot'] .list-art__layer {
+  transform: translateY(-46%);
+}
+
+/* ── Words ── */
+
+.list-art__scrim {
+  left: 0;
+  right: 0;
+  z-index: 5;
+  height: 55%;
+  pointer-events: none;
+}
+
+.list-art__scrim--top {
+  top: 0;
+  background: linear-gradient(180deg, var(--cover-scrim), transparent);
+}
+
+.list-art__scrim--bot {
+  bottom: 0;
+  background: linear-gradient(0deg, var(--cover-scrim), transparent);
+}
+
+.list-art__scrim--mid {
+  top: 0;
+  bottom: 0;
+  height: auto;
+  background: var(--cover-scrim);
+  opacity: 0.5;
+}
+
+.list-art__words {
+  left: 7%;
+  right: 7%;
+  z-index: 6;
+  color: var(--art-ink);
+  font-family: var(--font-display);
+  pointer-events: none;
+}
+
+.list-art__words--top {
+  top: 7%;
+}
+
+.list-art__words--mid {
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.list-art__words--bot {
+  bottom: 7%;
+}
+
+.list-art__t {
+  position: relative;
+  display: block;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.02;
+  overflow-wrap: anywhere;
+}
+
+.list-art__words--corner .list-art__t {
+  font-size: calc(var(--art-w) * 0.09);
+  letter-spacing: -0.01em;
+}
+
+.list-art__words--big .list-art__t {
+  font-size: calc(var(--art-w) * 0.13);
+}
+
+.list-art__words--stacked,
+.list-art__words--echo,
+.list-art__words--outline {
+  text-align: center;
+}
+
+.list-art__words--stacked .list-art__t {
+  font-size: calc(var(--art-w) * 0.155);
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: -0.035em;
+  line-height: 0.9;
+}
+
+.list-art__words--echo .list-art__t {
+  font-size: calc(var(--art-w) * 0.17);
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: -0.04em;
+  line-height: 0.9;
+}
+
+.list-art__echo {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+
+.list-art__echo--near {
+  top: calc(var(--art-w) * -0.13);
+  opacity: 0.48;
+}
+
+.list-art__echo--far {
+  top: calc(var(--art-w) * -0.26);
+  opacity: 0.22;
+}
+
+.list-art__words--outline .list-art__t {
+  font-size: calc(var(--art-w) * 0.16);
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: -0.03em;
+  line-height: 0.92;
+  color: transparent;
+  -webkit-text-stroke: calc(var(--art-w) * 0.0055) var(--art-ink);
+}
+
+.list-art__sub {
+  display: block;
+  margin-top: calc(var(--art-w) * 0.025);
+  font-size: calc(var(--art-w) * 0.054);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.78;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .list-art,
+  .list-art__layer {
+    transition: none;
+  }
+}
+
+body[data-reduce-motion='true'] .list-art,
+body[data-reduce-motion='true'] .list-art__layer {
+  transition: none;
+}

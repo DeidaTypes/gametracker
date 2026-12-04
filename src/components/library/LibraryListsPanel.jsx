@@ -1,10 +1,58 @@
-import React, { useState } from 'react'
+import React, { useCallback, useMemo, useState } from 'react'
+import { LuChevronDown, LuPin } from 'react-icons/lu'
 import { useAuth } from '../../contexts/AuthContext'
 import { useLongPressMenu } from '../../hooks/useLongPressMenu'
-import ListCoverCluster from '../ListCoverCluster'
+import { useMotionPreference } from '../../hooks/useMotionPreference'
+import { useSeenOnce } from '../../hooks/useSeenOnce'
+import { hapticImpact } from '../../utils/haptics'
+import { resolveCover } from '../../utils/listCover'
+import ListArt, { artCoverSrc } from '../ListArt'
+import MenuSheet from '../MenuSheet'
 import InlineErrorBanner from '../InlineErrorBanner'
 import ListCardActionHost, { listCardMenuKind } from './ListCardActionHost'
 import { Arrive } from '../motion/ContentSwap'
+
+/** Tiles that start in view: lead covers load eagerly. */
+const EAGER_TILES = 4
+/** Stagger cap, so a long grid's last tiles don't wait seconds. */
+const MAX_STAGGER = 8
+
+const LIST_SORTS = [
+  { key: 'recent', label: 'Recent' },
+  { key: 'name', label: 'Name' },
+  { key: 'games', label: 'Most games' },
+]
+const LIST_SORT_STORAGE_KEY = 'cp.lists.sort'
+
+function readListSort() {
+  try {
+    const stored = localStorage.getItem(LIST_SORT_STORAGE_KEY)
+    return LIST_SORTS.some((s) => s.key === stored) ? stored : 'recent'
+  } catch {
+    return 'recent'
+  }
+}
+
+function writeListSort(key) {
+  try {
+    localStorage.setItem(LIST_SORT_STORAGE_KEY, key)
+  } catch {
+    // best-effort: the choice still applies for this session
+  }
+}
+
+/** 'recent' keeps the order lists arrive in (updated_at, newest first). */
+function sortLists(lists, key) {
+  if (key === 'name') {
+    return [...lists].sort((a, b) =>
+      (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base', numeric: true })
+    )
+  }
+  if (key === 'games') {
+    return [...lists].sort((a, b) => (b.gameCount || 0) - (a.gameCount || 0))
+  }
+  return lists
+}
 
 export function formatListMeta(list, saveCounts) {
   const games = `${list.gameCount} ${list.gameCount === 1 ? 'game' : 'games'}`
@@ -12,31 +60,30 @@ export function formatListMeta(list, saveCounts) {
   return saves > 0 ? `${games} · ${saves} ${saves === 1 ? 'save' : 'saves'}` : games
 }
 
-function CoverStack({ list }) {
-  return (
-    <ListCoverCluster
-      games={list.games}
-      coverImageUrl={list.coverImageUrl}
-      name={list.name}
-      variant="poster"
-    />
-  )
-}
+const PIN_ART_PX = 136
 
 export function LibraryPinnedHero({ list, meta, onOpen, onClick, pressBind }) {
+  const lead = useMemo(() => resolveCover(list).lead, [list])
+  const leadSrc = lead ? artCoverSrc(lead.image, PIN_ART_PX) : null
   return (
     <button
       type="button"
-      className="lib-pin-hero"
+      className={`lib-pin-hero${leadSrc ? '' : ' lib-pin-hero--plain'}`}
       onClick={onClick || (() => onOpen(list))}
       aria-label={`Open pinned list ${list.name} (${meta})`}
       {...(pressBind || {})}
     >
-      <div className="lib-pin-hero-stack">
-        <CoverStack list={list} />
-      </div>
+      {leadSrc ? (
+        <span className="lib-pin-hero-bg" aria-hidden="true">
+          <img src={leadSrc} alt="" decoding="async" draggable={false} />
+        </span>
+      ) : null}
+      <ListArt list={list} size={PIN_ART_PX} eager className="lib-pin-hero-art" />
       <span className="lib-pin-hero-body">
-        <span className="lib-pin-hero-tag" aria-hidden="true">◆ Pinned</span>
+        <span className="lib-pin-hero-tag">
+          <LuPin size={13} aria-hidden="true" />
+          Pinned
+        </span>
         <span className="lib-pin-hero-name">{list.name}</span>
         <span className="lib-pin-hero-meta">{meta}</span>
       </span>
@@ -44,22 +91,25 @@ export function LibraryPinnedHero({ list, meta, onOpen, onClick, pressBind }) {
   )
 }
 
-export function LibraryListCard({ list, meta, onOpen, onClick, pressBind }) {
+export function LibraryListCard({ list, meta, onOpen, onClick, pressBind, index = 0, reduced = false }) {
+  const { ref, arrive, shown } = useSeenOnce(`lib-list:${list.id}`, reduced)
+  // A tile scrolled into view staggers with its row-mate only.
+  const stagger = Math.min(arrive === 'rise' ? index % 2 : index, MAX_STAGGER)
   return (
     <button
+      ref={ref}
       type="button"
-      className="lib-list-card"
+      className="lib-list-tile"
+      data-arrive={arrive}
+      data-shown={shown}
+      style={{ '--i': stagger }}
       onClick={onClick || (() => onOpen(list))}
       aria-label={`Open list ${list.name} (${meta})`}
       {...(pressBind || {})}
     >
-      <div className="lib-list-card-stack">
-        <CoverStack list={list} />
-      </div>
-      <span className="lib-list-card-body">
-        <span className="lib-list-card-name">{list.name}</span>
-        <span className="lib-list-card-meta">{meta}</span>
-      </span>
+      <ListArt list={list} eager={index < EAGER_TILES} />
+      <span className="lib-list-tile-name">{list.name}</span>
+      <span className="lib-list-tile-meta">{meta}</span>
     </button>
   )
 }
@@ -68,14 +118,10 @@ export function LibraryListsSkeleton() {
   return (
     <div className="lib-lists-grid" aria-hidden="true">
       {Array.from({ length: 4 }).map((_, i) => (
-        <div key={i} className="lib-list-card lib-list-card--skeleton">
-          <div className="lib-list-card-stack">
-            <div className="skeleton lib-stack-skeleton" />
-          </div>
-          <span className="lib-list-card-body">
-            <span className="skeleton lib-sk-name" />
-            <span className="skeleton lib-sk-meta" />
-          </span>
+        <div key={i} className="lib-list-tile lib-list-tile--skeleton">
+          <div className="skeleton lib-sk-art" />
+          <span className="skeleton lib-sk-name" />
+          <span className="skeleton lib-sk-meta" />
         </div>
       ))}
     </div>
@@ -99,9 +145,12 @@ function LibraryListsPanelBody({
   errorMessage = "Couldn't load your lists. Tap to retry.",
 }) {
   const { user } = useAuth()
+  const { reduced } = useMotionPreference()
   const currentUserId = user?.id || null
   const [menuList, setMenuList] = useState(null)
   const [sheetOpen, setSheetOpen] = useState(false)
+  const [sortKey, setSortKey] = useState(readListSort)
+  const [sortOpen, setSortOpen] = useState(false)
 
   const { bind, suppressClickRef } = useLongPressMenu({
     shouldOpen: (list) => listCardMenuKind(list, currentUserId) != null,
@@ -119,6 +168,25 @@ function LibraryListsPanelBody({
     onOpenList(list)
   }
 
+  const heroList = pinnedLists?.[0] || null
+  const restLists = useMemo(() => {
+    const rest = heroList ? (lists || []).filter((l) => l.id !== heroList.id) : lists || []
+    return sortLists(rest, sortKey)
+  }, [lists, heroList, sortKey])
+
+  const closeSort = useCallback(() => setSortOpen(false), [])
+  const sortLabel = LIST_SORTS.find((s) => s.key === sortKey)?.label || 'Recent'
+  const sortItems = LIST_SORTS.map((s) => ({
+    label: s.label,
+    selected: sortKey === s.key,
+    onClick: () => {
+      if (sortKey === s.key) return
+      hapticImpact('Light')
+      setSortKey(s.key)
+      writeListSort(s.key)
+    },
+  }))
+
   if (error) {
     return (
       <div className="lib-lists-error">
@@ -130,9 +198,6 @@ function LibraryListsPanelBody({
   if (!lists?.length) {
     return <div className="lib-lists-empty">{empty}</div>
   }
-
-  const heroList = pinnedLists?.[0] || null
-  const restLists = heroList ? lists.filter((l) => l.id !== heroList.id) : lists
 
   return (
     <>
@@ -151,12 +216,26 @@ function LibraryListsPanelBody({
 
       {restLists.length > 0 && (
         <>
-          <p className="lib-sec-label">All lists</p>
+          <div className="lib-sec-label lib-sec-label--row">
+            <span>All lists</span>
+            <button
+              type="button"
+              className="lib-lists-sort"
+              onClick={() => setSortOpen(true)}
+              aria-haspopup="dialog"
+              aria-label={`Sort lists, ${sortLabel}`}
+            >
+              {sortLabel}
+              <LuChevronDown size={15} aria-hidden="true" />
+            </button>
+          </div>
           <div className="lib-lists-grid">
-            {restLists.map((list) => (
+            {restLists.map((list, index) => (
               <LibraryListCard
                 key={list.id}
                 list={list}
+                index={index}
+                reduced={reduced}
                 meta={formatListMeta(list, saveCounts)}
                 onOpen={onOpenList}
                 onClick={handleCardClick(list)}
@@ -166,6 +245,14 @@ function LibraryListsPanelBody({
           </div>
         </>
       )}
+
+      <MenuSheet
+        isOpen={sortOpen}
+        onClose={closeSort}
+        ariaLabel="Sort lists"
+        title="Sort by"
+        items={sortItems}
+      />
 
       <ListCardActionHost
         list={menuList}

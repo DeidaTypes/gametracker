@@ -7,6 +7,7 @@ import {
 import { applyBlockFilter, filterBlockedRows } from './blockService'
 import { dedupeInFlight, mutateSWR, mutateSWRByPrefix, peekSWR } from './swrCache'
 import { recomputeBadgesSoon } from './badgeService'
+import { COVER_SUBTEXT_MAX, COVER_TEXT_MAX, rowToCoverFields, serializeCover } from '../utils/listCover'
 
 /**
  * List Service — Supabase-backed custom lists.
@@ -19,6 +20,9 @@ import { recomputeBadgesSoon } from './badgeService'
  *     description      text,
  *     is_public        boolean NOT NULL DEFAULT true,
  *     cover_image_url  text,
+ *     cover            jsonb,                           -- designed cover, null = automatic (src/utils/listCover.js)
+ *     cover_text       text,                            -- words on the cover, 40 max
+ *     cover_subtext    text,                            -- the small line, 24 max
  *     is_pinned        boolean NOT NULL DEFAULT false,
  *     pinned_at        timestamptz,
  *     is_curated       boolean NOT NULL DEFAULT false,  -- admin-seeded "by Checkpoint" (see 20260701104500_curated_collections.sql)
@@ -93,6 +97,7 @@ function rowToList(row) {
     isPublic: row.is_public ?? true,
     isCustom: true,
     coverImageUrl: row.cover_image_url || null,
+    ...rowToCoverFields(row),
     isPinned: row.is_pinned ?? false,
     pinnedAt: row.pinned_at || null,
     createdAt: row.created_at,
@@ -169,9 +174,10 @@ export async function searchPublicLists(query, limit = 20) {
   let q = supabase
     .from('lists')
     .select(
-      'id, name, description, user_id, is_public, cover_image_url, created_at, updated_at,' +
-        ' users(username, display_name, avatar_url),' +
-        ' list_games(igdb_game_id, game_title, game_image, position)'
+      'id, name, description, user_id, is_public, cover_image_url, cover, cover_text, cover_subtext,' +
+        ' created_at, updated_at,' +
+        ' users!lists_user_id_fkey(username, display_name, avatar_url),' +
+        ' list_games!list_games_list_id_fkey(igdb_game_id, game_title, game_image, position)'
     )
     .eq('is_public', true)
     .or(`name.ilike.%${escaped}%,description.ilike.%${escaped}%`)
@@ -188,6 +194,7 @@ export async function searchPublicLists(query, limit = 20) {
     name: row.name,
     description: row.description || '',
     coverImageUrl: row.cover_image_url || null,
+    ...rowToCoverFields(row),
     author: row.users
       ? {
           id: row.user_id,
@@ -255,6 +262,8 @@ function rowToCollection(row) {
     description: row.description || '',
     isCurated: !!row.is_curated,
     curatorLabel: row.is_curated ? (row.curator_label || 'Checkpoint') : null,
+    coverImageUrl: row.cover_image_url || null,
+    ...rowToCoverFields(row),
     owner: row.users
       ? {
           userId: row.user_id,
@@ -263,6 +272,7 @@ function rowToCollection(row) {
           avatarUrl: row.users.avatar_url || null,
         }
       : null,
+    games,
     previewGames: games.slice(0, 4),
     gameCount: games.length,
     saveCount: 0, // filled in by attachSaveCounts() — never fabricated
@@ -396,8 +406,9 @@ async function attachSaveCounts(collections) {
 
 const COLLECTIONS_SELECT =
   'id, name, description, user_id, is_public, is_curated, curator_label, created_at,' +
-  ' users(username, display_name, avatar_url),' +
-  ' list_games(igdb_game_id, game_title, game_image, position)'
+  ' cover_image_url, cover, cover_text, cover_subtext,' +
+  ' users!lists_user_id_fkey(username, display_name, avatar_url),' +
+  ' list_games!list_games_list_id_fkey(igdb_game_id, game_title, game_image, position)'
 
 /**
  * Discover "Collections" — curated ("by Checkpoint") lists mixed with
@@ -500,6 +511,9 @@ export async function createList({ name, description = '', isPublic = true }) {
       isPublic,
       isCustom: true,
       coverImageUrl: null,
+      cover: null,
+      coverText: '',
+      coverSubtext: '',
       isPinned: false,
       pinnedAt: null,
       createdAt: now,
@@ -568,6 +582,65 @@ export async function updateList(listId, { name, description, isPublic } = {}) {
     }
   })
   notifyChange()
+}
+
+function coverWords(value, max) {
+  const trimmed = (value || '').trim()
+  return trimmed ? trimmed.slice(0, max) : null
+}
+
+/**
+ * UPDATE a list's designed cover: lists.cover (null = automatic),
+ * cover_text and cover_subtext. Returns the normalized list.
+ *
+ * A content_blocked rejection from ugc_text_guard (code 23514) is thrown
+ * as the original PostgREST error so the editor can tell it apart.
+ */
+export async function updateListCover(listId, { cover, coverText, coverSubtext } = {}) {
+  if (!listId) throw new Error('listId is required')
+  const update = {
+    cover: serializeCover(cover),
+    cover_text: coverWords(coverText, COVER_TEXT_MAX),
+    cover_subtext: coverWords(coverSubtext, COVER_SUBTEXT_MAX),
+    updated_at: new Date().toISOString(),
+  }
+
+  const { data, error } = await supabase
+    .from('lists')
+    .update(update)
+    .eq('id', listId)
+    .select(
+      '*,' +
+        ' list_games!list_games_list_id_fkey(igdb_game_id, game_title, game_image, position, added_at),' +
+        ' users!lists_user_id_fkey(username, display_name, avatar_url)'
+    )
+    .single()
+  if (error) {
+    console.error('[lists] updateListCover failed:', error.message)
+    if (error.code === '23514') throw error
+    throw new Error(error.message)
+  }
+
+  const list = rowToList(data)
+  mutateSWRByPrefix('library:lists:', (current) => {
+    if (!current?.lists?.some((l) => l.id === listId)) return current
+    return {
+      ...current,
+      lists: current.lists.map((l) =>
+        l.id === listId
+          ? {
+              ...l,
+              cover: list.cover,
+              coverText: list.coverText,
+              coverSubtext: list.coverSubtext,
+              updatedAt: list.updatedAt,
+            }
+          : l
+      ),
+    }
+  })
+  notifyChange()
+  return list
 }
 
 /**

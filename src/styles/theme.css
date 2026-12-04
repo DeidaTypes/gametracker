@@ -764,6 +764,28 @@ body[data-larger-text='true'] {
   --cover-ratio-banner: 16 / 7;
   --cover-radius: var(--radius-md);
 
+  /* ---- List cover art (ListArt) ----
+     Art colors, not chrome: identical in every theme, so no theme block
+     overrides them. A list's saved cover references swatches by id
+     ("swatch:1".."swatch:12", see src/utils/listCover.js); 11 and 12 are
+     the light ones that take --cover-ink-dark. */
+  --cover-swatch-1: #2f5fd0;
+  --cover-swatch-2: #5b3fd6;
+  --cover-swatch-3: #8a2be2;
+  --cover-swatch-4: #7a2a6b;
+  --cover-swatch-5: #c2306f;
+  --cover-swatch-6: #ef6f9c;
+  --cover-swatch-7: #16a37a;
+  --cover-swatch-8: #157a86;
+  --cover-swatch-9: #2b3346;
+  --cover-swatch-10: #0d0f14;
+  --cover-swatch-11: #e9e3d6;
+  --cover-swatch-12: #a9c5ff;
+  --cover-ink-light: #ffffff;
+  --cover-ink-dark: #14111c;
+  --cover-scrim: rgba(0, 0, 0, 0.55);
+  --cover-shadow: rgba(0, 0, 0, 0.45);
+
   /* ---- Skeleton ---- */
   --skeleton-base: rgba(148, 168, 212, 0.05);
   --skeleton-shimmer: rgba(148, 168, 212, 0.10);

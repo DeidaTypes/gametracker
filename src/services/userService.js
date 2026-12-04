@@ -7,6 +7,7 @@ import {
 import { AUTH_ERRORS, AuthError } from './auth'
 import { normalizeUsername, validateUsername } from './usernameRules'
 import { recomputeBadgesSoon } from './badgeService'
+import { rowToCoverFields } from '../utils/listCover'
 
 /**
  * Lightweight user lookups used by the Search screen's Users tab and
@@ -258,9 +259,10 @@ export async function getListsFromFollowing(userId, limit = 8) {
     const { data, error } = await supabase
       .from('lists')
       .select(
-        'id, name, description, user_id, is_public, cover_image_url, created_at, updated_at,' +
-          ' users(username, display_name, avatar_url),' +
-          ' list_games(igdb_game_id, game_title, game_image, position)'
+        'id, name, description, user_id, is_public, cover_image_url, cover, cover_text, cover_subtext,' +
+          ' created_at, updated_at,' +
+          ' users!lists_user_id_fkey(username, display_name, avatar_url),' +
+          ' list_games!list_games_list_id_fkey(igdb_game_id, game_title, game_image, position)'
       )
       .in('user_id', followeeIds)
       .eq('is_public', true)
@@ -283,6 +285,9 @@ export async function getListsFromFollowing(userId, limit = 8) {
         id: row.id,
         userId: row.user_id,
         name: row.name,
+        coverImageUrl: row.cover_image_url || null,
+        ...rowToCoverFields(row),
+        games,
         gameCount: games.length,
         previewGames: games.slice(0, 4),
         author,
