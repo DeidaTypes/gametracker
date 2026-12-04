@@ -1,77 +1,161 @@
-/* PulsePosts — lighter pulse shapes (checkpoint_home_pulse.html) */
+/* PulsePosts — slim, big and page cards (checkpoint_pulse.html, "Proposed").
+   One flat surface per card, lit on the left by its own cover. */
 
-.pulse-post button,
-.pulse-post a {
-  min-height: 0;
-  min-width: 0;
-}
-
-.pulse-post {
+/* ── Shell ── */
+.pulse-card {
   position: relative;
-  display: grid;
-  grid-template-columns: var(--space-32) 1fr;
-  gap: var(--space-12);
-  padding: var(--space-12) var(--space-20);
+  isolation: isolate;
+  overflow: hidden;
+  margin-inline: var(--container-padding);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  box-shadow: inset 0 1px 0 var(--card-sheen);
+  transition: transform var(--motion-reduced-fade) var(--ease-move);
 }
 
-.pulse-post::before {
-  content: '';
+/* Cards that sit directly next to each other (Profile posts, GamePosts).
+   In the Home feed each card has its own wrapper and the list's gap applies. */
+.pulse-card + .pulse-card {
+  margin-top: var(--space-8);
+}
+
+.pulse-card:has(.pulse-card__tap:active) {
+  transform: scale(0.985);
+}
+
+/* The cover light: the game's cover, blurred, fading out to the right. */
+.pulse-card__light {
   position: absolute;
-  top: 0;
-  left: var(--space-20);
-  right: var(--space-20);
-  height: 1px;
-  background: var(--border-subtle);
+  inset: calc(-1 * (var(--space-48) + var(--space-12)));
+  z-index: -1;
+  background-position: center;
+  background-size: cover;
+  filter: blur(44px) saturate(1.5);
+  opacity: var(--pulse-wash);
+  -webkit-mask-image: linear-gradient(95deg, black, transparent 70%);
+  mask-image: linear-gradient(95deg, black, transparent 70%);
+  pointer-events: none;
 }
 
-.pulse-post--after-review::before {
-  display: none;
-}
-
-.pulse-post__avatar {
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 0;
+/* The body button, stretched over the whole card. */
+.pulse-card__tap {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
   margin: 0;
+  padding: 0;
   border: 0;
+  border-radius: inherit;
   background: none;
   cursor: pointer;
-  border-radius: var(--radius-full);
   -webkit-tap-highlight-color: transparent;
 }
 
-.pulse-post__avatar .avatar {
-  width: var(--space-32);
-  height: var(--space-32);
+.pulse-card__tap:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: -2px;
 }
 
-.pulse-post__body {
-  min-width: 0;
+/* Controls sit above the body button, so a tap on them never opens the card. */
+.pulse-card__who,
+.pulse-card__verb-btn,
+.pulse-card__chip--link,
+.pulse-card__ans,
+.pulse-card__rail,
+.pulse-card .home-review-card__actions,
+.pulse-card .post-poll,
+.pulse-card .spoiler-wrap {
+  position: relative;
+  z-index: 2;
 }
 
-.pulse-post__head {
+/* ── Meta line: avatar, name, verb, time ── */
+.pulse-card__meta {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-4);
+  min-width: 0;
   margin: 0;
-  font-size: 14.5px;
-  line-height: 1.35;
-  min-height: var(--space-20);
-}
-
-.pulse-post__head b {
-  font-weight: var(--font-weight-semibold);
-}
-
-.pulse-post__head--oneline {
-  flex-wrap: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: var(--font-size-caption);
+  line-height: 1.3;
+  color: var(--text-secondary);
   white-space: nowrap;
 }
 
+/* A 24px row; the profile button keeps its 44px tap area and lets it
+   overhang the row above and below. */
+.pulse-card__who {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  height: calc(var(--space-40) + var(--space-4));
+  margin-block: calc((var(--space-24) - var(--space-40) - var(--space-4)) / 2);
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pulse-card__who .avatar {
+  flex: none;
+}
+
+.pulse-card__name,
+.pulse-card__extra,
+.pulse-card__verb {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pulse-card__extra,
+.pulse-card__verb {
+  flex: 0 1 auto;
+}
+
+.pulse-card__verb-btn {
+  height: calc(var(--space-40) + var(--space-4));
+  margin-block: calc((var(--space-24) - var(--space-40) - var(--space-4)) / 2);
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pulse-card__who:focus-visible,
+.pulse-card__verb-btn:focus-visible,
+.pulse-card__chip--link:focus-visible,
+.pulse-card__ans:focus-visible,
+.pulse-card__rail-item:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.pulse-card__time {
+  flex: none;
+  margin-left: auto;
+  padding-left: var(--space-8);
+  font-size: var(--font-size-caption);
+  color: var(--text-tertiary);
+}
+
+/* Verb colors (unchanged) */
 .pulse-post__verb {
   font-weight: var(--font-weight-medium);
 }
@@ -88,371 +172,260 @@
   color: var(--accent-journal-text);
 }
 
-.pulse-post__time {
-  color: var(--text-tertiary);
-  font-size: var(--font-size-caption);
-}
-
-.pulse-post__game-link {
-  padding: 0;
-  margin: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-weight: var(--font-weight-semibold);
-  color: inherit;
-  cursor: pointer;
-  text-align: left;
-  -webkit-tap-highlight-color: transparent;
-}
-
-/* The box: one rounded container for the tappable body (moment card,
-   band or cluster row, each its own button) and the action row under it.
-   The corners and the surface under the row live here, so the body and
-   the row read as one box. The gap between posts is still the post's own
-   padding. */
-.pulse-post__box {
-  margin-top: var(--space-8);
-  overflow: hidden;
-  background: var(--bg-surface-2);
-}
-
-.pulse-post__box--mom {
-  border-radius: var(--space-12);
-}
-
-.pulse-post__box--band {
-  border-radius: 14px;
-}
-
-.pulse-post__box--cl {
-  border-radius: var(--radius-md);
-  background: var(--bg-surface);
-}
-
-/* The row sits flush under the body, its hairline inset from the box edge. */
-.pulse-post__box .home-review-card__actions {
-  margin: 0 var(--space-8);
-}
-
-/* Slim moment card */
-.pulse-post__mom {
-  position: relative;
+/* ── Slim and big: cover left, text right ── */
+.pulse-card--slim,
+.pulse-card--big {
   display: flex;
+}
+
+.pulse-card--slim {
   align-items: center;
-  gap: var(--space-12);
+  /* 14px gap and right padding are the approved slim card (.k). */
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  gap: 14px;
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  padding: var(--space-12) 14px var(--space-12) var(--space-12);
+}
+
+.pulse-card--big {
+  align-items: flex-start;
+  gap: var(--space-16);
+  /* 14px top, bottom and left padding are the approved big card (.k.big). */
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  padding: 14px var(--space-16) 14px 14px;
+}
+
+.pulse-card__art {
+  position: relative;
+  flex: none;
+  width: 46px;
+  height: 61px;
+}
+
+.pulse-card--big .pulse-card__art {
+  width: 72px;
+  height: 96px;
+}
+
+.pulse-card__cover {
+  display: block;
   width: 100%;
-  height: var(--space-64);
-  padding: 0 var(--space-12) 0 var(--space-8);
-  border: 0;
-  border-radius: 0;
-  overflow: hidden;
-  cursor: pointer;
-  text-align: left;
-  font: inherit;
-  background: var(--bg-surface-2);
-  -webkit-tap-highlight-color: transparent;
+  height: 100%;
+  border-radius: 7px;
+  object-fit: cover;
+  box-shadow: 0 8px 16px -6px var(--card-shade);
 }
 
-.pulse-post__mom:active {
-  transform: scale(0.985);
+.pulse-card--big .pulse-card__cover {
+  border-radius: 9px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .pulse-post__mom:active {
-    transform: none;
-  }
-}
-
-.pulse-post__mom-bg {
-  position: absolute;
-  inset: calc(-1 * var(--space-24));
-  background-image: var(--pulse-mom-cover, none);
-  background-size: cover;
-  background-position: center;
-  filter: blur(18px) brightness(0.5) saturate(1.25);
-  transform: scale(1.2);
-  pointer-events: none;
-}
-
-.pulse-post__mom-scrim {
+/* Over the cover, same size and radius (the glint is drawn in later). */
+.pulse-card__foil {
   position: absolute;
   inset: 0;
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--bg-base) 35%, transparent),
-    color-mix(in srgb, var(--bg-base) 60%, transparent)
-  );
+  overflow: hidden;
+  border-radius: 9px;
   pointer-events: none;
 }
 
-.pulse-post__mom-cover {
-  position: relative;
-  width: 36px;
-  height: var(--space-48);
-  border-radius: 6px;
-  object-fit: cover;
-  flex: none;
-  box-shadow: 0 var(--space-4) var(--space-12) color-mix(in srgb, var(--bg-base) 60%, transparent);
-}
-
-.pulse-post__mom-text {
-  position: relative;
+.pulse-card__text {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
   flex: 1;
+  flex-direction: column;
+  min-width: 0;
 }
 
-.pulse-post__mom-title {
+.pulse-card__title {
+  margin: var(--space-4) 0 0;
+  overflow: hidden;
   font-size: var(--font-size-body);
   font-weight: var(--font-weight-semibold);
   line-height: 1.25;
-  overflow: hidden;
+  color: var(--text-primary);
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--pulse-on-cover);
 }
 
-.pulse-post__mom-detail {
+.pulse-card--big .pulse-card__title {
+  display: -webkit-box;
+  font-size: var(--font-size-title);
+  letter-spacing: -0.02em;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.pulse-card__sub {
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--font-size-caption);
+  line-height: 1.35;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pulse-card__stars {
+  display: block;
+  margin-top: var(--space-4);
+}
+
+/* Finished: a green line along the top edge. */
+.pulse-card--finished::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  /* 18px in from each side is the approved line (.k.win). */
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  left: 18px;
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  right: 18px;
+  z-index: 2;
+  height: 1px;
+  background: linear-gradient(90deg, var(--accent-review), transparent 70%);
+  opacity: 0.75;
+  pointer-events: none;
+}
+
+/* List made: three stacked covers, front one on top. */
+.pulse-card__stack {
+  position: relative;
+  flex: none;
+  width: 60px;
+  height: 61px;
+}
+
+.pulse-card__stack-cover {
+  position: absolute;
+  border-radius: 7px;
+  object-fit: cover;
+  box-shadow: 0 8px 16px -6px var(--card-shade);
+}
+
+.pulse-card__stack-cover--front {
+  top: 0;
+  left: 0;
+  width: 46px;
+  height: 61px;
+}
+
+.pulse-card__stack-cover--mid {
+  top: var(--space-4);
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  left: 14px;
+  width: 40px;
+  height: 53px;
+  opacity: 0.75;
+}
+
+.pulse-card__stack-cover--back {
+  /* 9px down and 27px right are the approved stack (.stk). */
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  top: 9px;
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  left: 27px;
+  width: 33px;
+  height: 44px;
+  opacity: 0.45;
+}
+
+/* The action row: no hairline inside a card, icons in line with the text. */
+.pulse-card .home-review-card__actions {
+  height: 44px;
+  margin: var(--space-4) 0 calc(-1 * var(--space-8)) calc(-1 * var(--space-8));
+  border-top: 0;
+}
+
+/* ── Page: post, question, runs ── */
+.pulse-card--page {
+  display: block;
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  padding: 14px var(--space-16) var(--space-12);
+}
+
+.pulse-card--page .pulse-card__title {
+  margin-top: var(--space-8);
+  font-size: var(--font-size-title);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Game chip: 18x24 cover + game name */
+.pulse-card__chip {
   display: flex;
   align-items: center;
-  gap: var(--space-4);
-  font-size: 12.5px;
-  line-height: 1.25;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: color-mix(in srgb, var(--pulse-on-cover) 78%, transparent);
-}
-
-.pulse-post__mom-detail svg {
-  width: 13px;
-  height: 13px;
-  flex: none;
-}
-
-.pulse-post__mom--nocover {
-  background: var(--bg-surface-2);
-}
-
-.pulse-post__mom--nocover .pulse-post__mom-title {
-  color: var(--text-primary);
-}
-
-.pulse-post__mom--nocover .pulse-post__mom-detail {
+  gap: var(--space-8);
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0;
+  margin-top: var(--space-12);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.3;
   color: var(--text-secondary);
 }
 
-/* Finished band */
-.pulse-post__fin {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--space-12);
-  width: 100%;
-  padding: var(--space-12);
-  height: 112px;
-  border: 0;
-  border-radius: 0;
+.pulse-card__chip-cover {
+  flex: none;
+  width: 18px;
+  height: 24px;
+  border-radius: 3px;
+  object-fit: cover;
+}
+
+.pulse-card__chip-name {
+  min-width: 0;
   overflow: hidden;
-  cursor: pointer;
-  text-align: left;
-  background: color-mix(in srgb, var(--bg-base) 88%, transparent);
-  -webkit-tap-highlight-color: transparent;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.pulse-post__fin-bg {
-  position: absolute;
-  inset: -30px;
-  background-image: var(--pulse-fin-cover, none);
-  background-size: cover;
-  background-position: center;
-  filter: blur(22px) brightness(0.55) saturate(1.2);
-  transform: scale(1.15);
-  pointer-events: none;
-}
-
-.pulse-post__fin-scrim {
-  position: absolute;
-  inset: 0;
-  background: color-mix(in srgb, var(--bg-base) 35%, transparent);
-  pointer-events: none;
-}
-
-.pulse-post__fin-cover {
-  position: relative;
-  width: 66px;
-  height: 88px;
-  border-radius: var(--space-8);
-  object-fit: cover;
-  flex: none;
-  box-shadow: 0 6px 18px color-mix(in srgb, var(--bg-base) 65%, transparent);
-}
-
-.pulse-post__fin-text {
-  position: relative;
-  min-width: 0;
-  color: var(--pulse-on-cover);
-}
-
-.pulse-post__fin-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-4);
-  height: 22px;
-  padding: 0 var(--space-8);
-  border-radius: var(--radius-full);
-  background: var(--pulse-cover-chip);
-  font-size: 12px;
-  font-weight: var(--font-weight-semibold);
-  backdrop-filter: blur(6px);
-}
-
-.pulse-post__fin-badge svg {
-  width: 13px;
-  height: 13px;
-}
-
-.pulse-post__fin-title {
-  display: block;
-  margin-top: var(--space-8);
-  font-size: var(--font-size-title);
-  font-weight: var(--font-weight-semibold);
-  line-height: 1.25;
-}
-
-.pulse-post__fin-stars {
-  display: block;
-  margin-top: var(--space-4);
-}
-
-.pulse-post__fin--nocover {
-  background: var(--bg-surface-2);
-}
-
-.pulse-post__fin--nocover .pulse-post__fin-scrim {
-  display: none;
-}
-
-.pulse-post__fin--nocover .pulse-post__fin-text {
-  color: var(--text-primary);
-}
-
-.pulse-post__fin--nocover .pulse-post__fin-badge {
-  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
-  backdrop-filter: none;
-}
-
-/* Cluster */
-.pulse-post__cl {
-  display: flex;
-  align-items: center;
-  gap: var(--space-12);
-  width: 100%;
-  padding: var(--space-8);
-  border: 0;
-  border-radius: 0;
-  background: none;
-  color: var(--text-primary);
-  font: inherit;
-  cursor: pointer;
-  text-align: left;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.pulse-post__cl-cover {
-  width: 42px;
-  height: 56px;
-  border-radius: 7px;
-  object-fit: cover;
-  flex: none;
-}
-
-.pulse-post__cl-text {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--font-size-body);
-  line-height: 1.35;
-}
-
-.pulse-post__cl-text b {
-  display: block;
-  font-weight: var(--font-weight-semibold);
-}
-
-.pulse-post__cl-text span {
-  display: block;
-  margin-top: var(--space-4);
-  font-size: 12.5px;
-  color: var(--text-tertiary);
-}
-
-.pulse-post__stack {
-  display: flex;
-  flex: none;
-  margin-left: auto;
-}
-
-.pulse-post__stack-av .avatar {
-  width: 30px;
-  height: 30px;
-  box-shadow: 0 0 0 2px var(--bg-base);
-}
-
-.pulse-post__stack-av + .pulse-post__stack-av {
-  margin-left: -9px;
-}
-
-/* Q&A */
-.pulse-post__qa {
-  margin-top: var(--space-8);
-  padding: var(--space-12) var(--space-12);
-  border-radius: var(--radius-md);
-  background: var(--bg-surface);
-}
-
-.pulse-post__qa-tap {
-  display: block;
-  width: 100%;
+/* The question's game chip is a link: a 24px chip inside a 44px tap area. */
+.pulse-card__chip--link {
+  height: calc(var(--space-40) + var(--space-4));
+  margin-top: calc(var(--space-12) + (var(--space-24) - var(--space-40) - var(--space-4)) / 2);
+  margin-bottom: calc((var(--space-24) - var(--space-40) - var(--space-4)) / 2);
   padding: 0;
-  margin: 0;
   border: 0;
   background: none;
-  color: var(--text-primary);
-  font: inherit;
+  font-family: inherit;
   text-align: left;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 
-.pulse-post__qa--best {
-  width: 100%;
-  cursor: pointer;
-  border: 0;
-  color: var(--text-primary);
-  font: inherit;
-  text-align: left;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.pulse-post__qa-q {
-  margin: 0;
+/* Post excerpt: three lines */
+.pulse-card__exc {
+  display: -webkit-box;
+  margin: var(--space-4) 0 0;
+  overflow: hidden;
   font-size: var(--font-size-body);
-  font-weight: var(--font-weight-semibold);
-  line-height: 1.35;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 
-.pulse-post__qa-foot {
+.pulse-card__more {
+  display: block;
+  margin-top: var(--space-4);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-medium);
+  color: var(--accent);
+}
+
+/* Question foot: your status for the game + Answer */
+.pulse-card__qa-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-8);
-  margin-top: var(--space-8);
+  margin-top: var(--space-4);
 }
 
-.pulse-post__qa-hint {
+.pulse-card__qa-hint {
   display: flex;
   align-items: center;
   gap: var(--space-4);
@@ -460,313 +433,137 @@
   color: var(--text-tertiary);
 }
 
-.pulse-post__qa-hint svg {
+.pulse-card__qa-hint svg {
+  flex: none;
   width: 14px;
   height: 14px;
   color: var(--accent-review-text);
 }
 
-.pulse-post__ans {
+/* A 32px pill inside a 44px tap area. */
+.pulse-card__ans {
+  display: flex;
   flex: none;
-  height: 32px;
-  padding: 0 var(--space-12);
+  align-items: center;
+  height: calc(var(--space-40) + var(--space-4));
+  padding: 0;
   border: 0;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pulse-card__ans-pill {
+  display: inline-flex;
+  align-items: center;
+  height: var(--space-32);
+  padding: 0 var(--space-12);
   border-radius: var(--radius-full);
   background: var(--accent);
   color: var(--color-on-accent);
+  font-size: var(--font-size-caption);
   font-weight: var(--font-weight-semibold);
-  font-size: 13px;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
 }
 
-/* List band */
-.pulse-post__lb {
-  position: relative;
+/* Runs: a rail of covers, edge to edge inside the card. */
+.pulse-card__rail {
   display: flex;
-  align-items: center;
-  gap: 14px;
-  width: 100%;
-  padding: var(--space-12) 14px var(--space-12) var(--space-12);
-  height: 112px;
+  /* 10px between covers is the approved rail (.rail). */
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  gap: 10px;
+  margin: 0 calc(-1 * var(--space-16));
+  padding: var(--space-12) var(--space-16) var(--space-4);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: var(--space-16);
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.pulse-card__rail::-webkit-scrollbar {
+  display: none;
+}
+
+.pulse-card__rail-item {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 76px;
+  margin: 0;
+  padding: 0;
   border: 0;
-  border-radius: 0;
-  overflow: hidden;
-  cursor: pointer;
+  background: none;
+  color: inherit;
+  font-family: inherit;
   text-align: left;
-  font: inherit;
-  color: var(--pulse-on-cover);
-  background: color-mix(in srgb, var(--bg-base) 88%, transparent);
+  cursor: pointer;
+  scroll-snap-align: start;
   -webkit-tap-highlight-color: transparent;
 }
 
-.pulse-post__lb:active {
-  transform: scale(0.985);
+.pulse-card__rail-art {
+  position: relative;
+  display: block;
+  width: 76px;
+  height: 101px;
 }
+
+.pulse-card__rail-cover {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 9px;
+  object-fit: cover;
+  box-shadow: 0 8px 16px -6px var(--card-shade);
+}
+
+.pulse-card__rail-caption {
+  display: -webkit-box;
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  margin-top: 6px;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.25;
+  color: var(--text-secondary);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* A game you have: green check on the cover's top-right corner. */
+.pulse-card__yours {
+  position: absolute;
+  /* Overlaps the corner by 5px. */
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  top: -5px;
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  right: -5px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-full);
+  background: var(--accent-review);
+  color: var(--bg-base);
+  box-shadow: 0 0 0 2.5px var(--bg-surface);
+}
+
+/* The poll's styles live with the component: src/components/posts/PostPoll.css. */
 
 @media (prefers-reduced-motion: reduce) {
-  .pulse-post__lb:active {
+  .pulse-card {
+    transition: none;
+  }
+
+  .pulse-card:has(.pulse-card__tap:active) {
     transform: none;
   }
 }
 
-.pulse-post__lb-bg {
-  position: absolute;
-  inset: -30px;
-  filter: blur(24px) brightness(0.55) saturate(1.25);
-  transform: scale(1.15);
-  pointer-events: none;
+body[data-reduce-motion='true'] .pulse-card {
+  transition: none;
 }
 
-.pulse-post__lb-bg--single {
-  background-image: var(--pulse-lb-cover);
-  background-size: cover;
-  background-position: center;
+body[data-reduce-motion='true'] .pulse-card:has(.pulse-card__tap:active) {
+  transform: none;
 }
-
-.pulse-post__lb-bg--grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-}
-
-.pulse-post__lb-bg-cell {
-  background-image: var(--pulse-lb-cover);
-  background-size: cover;
-  background-position: center;
-}
-
-.pulse-post__lb-tint {
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(
-      120% 140% at 100% 0%,
-      color-mix(in srgb, var(--accent-journal) 26%, transparent) 0%,
-      transparent 60%
-    ),
-    color-mix(in srgb, var(--bg-base) 30%, transparent);
-  pointer-events: none;
-}
-
-.pulse-post__lb-fan {
-  position: relative;
-  width: 84px;
-  height: 84px;
-  flex: none;
-  z-index: 1;
-}
-
-.pulse-post__lb-fan .lcc--poster {
-  width: 100%;
-  height: 100%;
-  aspect-ratio: unset;
-}
-
-.pulse-post__lb-fan .lcc__poster-plate {
-  border-radius: 6px;
-  box-shadow: 0 6px 16px color-mix(in srgb, var(--bg-base) 60%, transparent);
-  border: 0;
-  aspect-ratio: unset;
-}
-
-.pulse-post__lb-fan .lcc__poster-plate--center {
-  z-index: 3;
-  left: 17px;
-  bottom: 4px;
-  top: auto;
-  width: 50px;
-  height: 75px;
-}
-
-.pulse-post__lb-fan .lcc__poster-plate--left {
-  z-index: 1;
-  left: 0;
-  bottom: 0;
-  top: auto;
-  width: 40px;
-  height: 60px;
-  transform: rotate(-9deg);
-  transform-origin: bottom right;
-  opacity: 0.92;
-}
-
-.pulse-post__lb-fan .lcc__poster-plate--right {
-  z-index: 2;
-  right: 0;
-  left: auto;
-  bottom: 0;
-  top: auto;
-  width: 40px;
-  height: 60px;
-  transform: rotate(9deg);
-  transform-origin: bottom left;
-  opacity: 0.92;
-}
-
-.pulse-post__lb-fan .lcc__poster-plate--placeholder {
-  box-shadow: none;
-}
-
-.pulse-post__lb .pulse-post__fin-text {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  z-index: 1;
-}
-
-.pulse-post__lb-title {
-  display: block;
-  margin-top: 6px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pulse-post__lb-sub {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  margin-top: var(--space-4);
-  font-size: 12.5px;
-  line-height: 1.3;
-  overflow: hidden;
-  color: color-mix(in srgb, var(--pulse-on-cover) 80%, transparent);
-}
-
-.pulse-post__lb--noart {
-  background: var(--bg-surface-2);
-  color: var(--text-primary);
-}
-
-.pulse-post__lb--noart .pulse-post__fin-text {
-  color: var(--text-primary);
-}
-
-.pulse-post__lb--noart .pulse-post__fin-badge {
-  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
-  backdrop-filter: none;
-}
-
-.pulse-post__lb--noart .pulse-post__lb-sub {
-  color: var(--text-secondary);
-}
-
-
-/* ------------------------------------------------------------------ */
-/* Post and poll (checkpoint_posts_and_polls.html, screen 1)           */
-/* .grow .chip .ttl .exc .more (the poll: posts/PostPoll.css)         */
-/* ------------------------------------------------------------------ */
-
-.pulse-post__box--text {
-  border: 1px solid var(--border-subtle);
-  border-radius: 14px;
-  background: var(--bg-surface);
-}
-
-/* Everything above the action row. The row sits flush under it, so the
-   12px under the content is the gap to the row's hairline. */
-.pulse-post__pbody {
-  padding: var(--space-16) var(--space-16) var(--space-12);
-}
-
-/* The box body. Its one click handler opens the post. */
-.pulse-post__ptap {
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-/* .grow: game row */
-.pulse-post__grow {
-  display: flex;
-  align-items: center;
-  /* 10px is the approved gap (checkpoint_posts_and_polls.html .grow). */
-  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
-  gap: 10px;
-  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
-  margin-bottom: 10px;
-}
-
-.pulse-post__grow-cover {
-  flex: none;
-  width: 30px;
-  height: 40px;
-  border-radius: 6px;
-  object-fit: cover;
-}
-
-.pulse-post__grow-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13.5px;
-  color: var(--text-secondary);
-}
-
-/* .chip: Post / Poll, social accent on a 14% tint */
-.pulse-post__chip {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  /* 5px icon-to-label and 9px side padding are the approved chip (.chip). */
-  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
-  gap: 5px;
-  height: 24px;
-  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
-  padding: 0 9px;
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--accent-journal) 14%, transparent);
-  color: var(--accent-journal-text);
-  font-size: 12px;
-  font-weight: var(--font-weight-semibold);
-}
-
-.pulse-post__chip svg {
-  width: 13px;
-  height: 13px;
-}
-
-/* .ttl: a real button so the body can be reached by keyboard. */
-.pulse-post .pulse-post__ttl {
-  display: block;
-  width: 100%;
-  padding: 0;
-  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
-  margin: 0 0 6px;
-  border: 0;
-  background: none;
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 17.5px;
-  font-weight: var(--font-weight-bold);
-  line-height: 1.25;
-  letter-spacing: -0.005em;
-  text-align: left;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-/* .exc: three lines */
-.pulse-post__exc {
-  display: -webkit-box;
-  margin: 0;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  color: var(--text-secondary);
-  font-size: 14.5px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-/* .more */
-.pulse-post__more {
-  display: inline-block;
-  margin-top: var(--space-8);
-  color: var(--accent);
-  font-size: 13.5px;
-  font-weight: var(--font-weight-semibold);
-}
-
-/* The poll's styles live with the component: src/components/posts/PostPoll.css. */

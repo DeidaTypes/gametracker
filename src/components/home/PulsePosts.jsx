@@ -1,18 +1,16 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { HiOutlineFlag, HiOutlineCheck } from 'react-icons/hi'
-import { ChartNoAxesColumn, FileText, Gamepad2, Layers, Play } from 'lucide-react'
+import { Check } from 'lucide-react'
 import Avatar from '../Avatar'
 import SpoilerOverlay from '../SpoilerOverlay'
 import StarRatingDisplay from '../StarRatingDisplay'
-import ListCoverCluster from '../ListCoverCluster'
 import { COVER_FALLBACK } from '../../utils/coverFallback'
 import { getGameNavStub } from '../../utils/gameNavStub'
 import { getSizedImageUrl } from '../../services/imageUtils'
 import { useReactions } from '../../hooks/useReactions'
 import { useLikeState, publishLikeState } from '../../hooks/useLikeState'
 import { likeReview, unlikeReview } from '../../services/likeService'
-import { ActionRow, EVENT_REACTION_EMOJI } from './HomeReviewCard'
+import { ActionRow, EVENT_REACTION_EMOJI, ViewerStatusLine } from './HomeReviewCard'
 import {
   getPostState,
   pulseSaveTarget,
@@ -24,11 +22,13 @@ import PostPoll, { toastPostWriteError } from '../posts/PostPoll'
 import { formatActivityDate } from '../../utils/formatActivityDate'
 import { useMotionPreference } from '../../hooks/useMotionPreference'
 import { useListPreview } from '../../hooks/useListPreview'
-import { getGameStatus } from '../../services/libraryService'
+import { useViewerGameStatus } from '../../hooks/useViewerGameStatus'
 import { warmQaQuestion } from '../../pages/qa/qaCache'
 import { showToast } from '../Toast'
 import { hapticImpact } from '../../utils/haptics'
 import './PulsePosts.css'
+
+const LAZY_IMG = { loading: 'lazy', decoding: 'async' }
 
 function formatDuration(seconds) {
   const s = Number(seconds)
@@ -40,48 +40,19 @@ function formatDuration(seconds) {
   return `${h}h ${m}m`
 }
 
-function formatDurationWords(seconds) {
-  const s = Number(seconds)
-  if (!Number.isFinite(s) || s < 60) return null
-  const h = Math.floor(s / 3600)
-  const m = Math.floor((s % 3600) / 60)
-  if (h === 0) return `${m} min`
-  if (m === 0) return `${h} hr`
-  return `${h} hr ${m} min`
-}
-
-function sessionMomentDetail(items, totalSeconds) {
-  const count = items.length
-  const today = isLocalToday(items[0].createdAt)
-  const durationWords = formatDurationWords(totalSeconds)
-  const sessionPart = count === 1 ? '1 session' : `${count} sessions`
-  if (!durationWords) {
-    if (today && count === 1) return '1 session today'
-    if (today) return `${count} sessions today`
-    return sessionPart
-  }
-  const durationPart = today ? `${durationWords} today` : durationWords
-  return `${durationPart} \u00b7 ${sessionPart}`
-}
-
-function compactMomentDetail(item) {
-  if (item.type === 'backlogged') return 'Added to Backlog'
-  if (item.type === 'listed' && item.listKind === 'added') {
-    return item.listName ? `Added to ${item.listName}` : 'Added to a list'
-  }
-  if (item.type === 'played') {
-    const words = formatDurationWords(item.durationSeconds)
-    if (words) return words
-  }
-  return null
+/** "2 sessions · 3h". One session is already said by the verb, so only its length. */
+function sessionsSubline(items) {
+  const total = items.reduce((sum, it) => {
+    const s = Number(it.durationSeconds)
+    return Number.isFinite(s) && s > 0 ? sum + s : sum
+  }, 0)
+  const duration = formatDuration(total)
+  if (items.length === 1) return duration
+  return duration ? `${items.length} sessions \u00b7 ${duration}` : `${items.length} sessions`
 }
 
 function actorLabel(item) {
   return item.isOwn ? 'You' : item.author?.displayName || 'Player'
-}
-
-function coverSrc(item, size = 26) {
-  return item.game?.image ? getSizedImageUrl(item.game.image, size) : COVER_FALLBACK
 }
 
 function handleImgError(e) {
@@ -100,26 +71,6 @@ function goUserActivity(navigate, author) {
   else if (author.id) navigate(`/user/id/${encodeURIComponent(author.id)}/activity`)
 }
 
-function isLocalToday(iso) {
-  const d = new Date(iso)
-  if (!Number.isFinite(d.getTime())) return false
-  const now = new Date()
-  return (
-    d.getFullYear() === now.getFullYear() &&
-    d.getMonth() === now.getMonth() &&
-    d.getDate() === now.getDate()
-  )
-}
-
-function startedRunTitleLine(items) {
-  const titles = items.map((it) => it.game?.title).filter(Boolean)
-  if (titles.length === 0) return ''
-  if (titles.length === 1) return titles[0]
-  if (titles.length === 2) return `${titles[0]} and ${titles[1]}`
-  const more = titles.length - 2
-  return `${titles[0]}, ${titles[1]} and ${more} more`
-}
-
 function goGame(navigate, game, e) {
   e?.stopPropagation?.()
   if (!game) return
@@ -131,35 +82,6 @@ function joinNames(members) {
   if (names.length === 1) return names[0]
   if (names.length === 2) return `${names[0]} and ${names[1]}`
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
-}
-
-function PulseShell({ followsReview, children }) {
-  return (
-    <article className={`pulse-post${followsReview ? ' pulse-post--after-review' : ''}`}>
-      {children}
-    </article>
-  )
-}
-
-function PulseAvatar({ user, onClick }) {
-  return (
-    <button
-      type="button"
-      className="pulse-post__avatar"
-      onClick={onClick}
-      aria-label={user?.displayName ? `View ${user.displayName}'s profile` : 'View profile'}
-    >
-      <Avatar user={user} size="sm" />
-    </button>
-  )
-}
-
-function PulseTime({ when }) {
-  return (
-    <span className="pulse-post__time">
-      {'\u00b7'} {when}
-    </span>
-  )
 }
 
 function useActivityHeart(item) {
@@ -261,241 +183,555 @@ function PulseActions({
   )
 }
 
+/* ------------------------------------------------------------------ */
+/* The card (checkpoint_pulse.html, "Proposed")                        */
+/* ------------------------------------------------------------------ */
+
 /**
- * The box: one rounded container holding the tappable body (a band, moment
- * card or cluster row, each its own <button>) and, under it, the action row.
- * The row is a sibling of that button, never inside it, so a tap on a row
- * button cannot reach the body.
+ * One flat surface. Layers, bottom to top: the cover light, the content,
+ * the body button (.pulse-card__tap, stretched over the whole card), then
+ * the controls that sit above it (profile, action row, poll, rail, links).
+ * A control is never inside the body button, so its tap cannot open the
+ * card or start the press scale.
  */
-function PulseBox({ kind, children }) {
-  return <div className={`pulse-post__box pulse-post__box--${kind}`}>{children}</div>
+function PulseCard({ size, finished = false, children }) {
+  const className = `pulse-card pulse-card--${size}${finished ? ' pulse-card--finished' : ''}`
+  return <article className={className}>{children}</article>
 }
 
-function MomentCard({ game, title, icon: Icon, detail, onClick, coverPriority }) {
-  const displayTitle = title || game?.title || ''
-  const src = game?.image ? getSizedImageUrl(game.image, 36) : COVER_FALLBACK
-  const coverVar = game?.image ? getSizedImageUrl(game.image, 200) : null
-  const hasCover = Boolean(game?.image)
-  const cardClass = hasCover ? 'pulse-post__mom' : 'pulse-post__mom pulse-post__mom--nocover'
-
+function CoverLight({ image }) {
+  if (!image) return null
   return (
-    <button type="button" className={cardClass} onClick={onClick}>
-      {coverVar && (
-        <span
-          className="pulse-post__mom-bg"
-          style={{ '--pulse-mom-cover': `url("${coverVar}")` }}
-          aria-hidden="true"
-        />
-      )}
-      {hasCover && <span className="pulse-post__mom-scrim" aria-hidden="true" />}
-      {game && (
-        <img
-          className="pulse-post__mom-cover"
-          src={src}
-          alt=""
-          width={36}
-          height={48}
-          onError={handleImgError}
-          {...(coverPriority || { loading: 'lazy', decoding: 'async' })}
-        />
-      )}
-      <span className="pulse-post__mom-text">
-        <span className="pulse-post__mom-title">{displayTitle}</span>
-        {detail && (
-          <span className="pulse-post__mom-detail">
-            {Icon && <Icon size={13} strokeWidth={1.8} aria-hidden="true" />}
-            {detail}
-          </span>
-        )}
-      </span>
-    </button>
+    <span
+      className="pulse-card__light"
+      style={{ backgroundImage: `url("${getSizedImageUrl(image, 45)}")` }}
+      aria-hidden="true"
+    />
   )
 }
 
-function FinishedBand({ item, onGameClick, coverPriority, showFinishedBadge = true }) {
-  const src = coverSrc(item, 44)
-  const coverVar = item.game?.image ? getSizedImageUrl(item.game.image, 200) : null
-  const finClass = item.game?.image ? 'pulse-post__fin' : 'pulse-post__fin pulse-post__fin--nocover'
+function CardTap({ label, onClick }) {
+  return <button type="button" className="pulse-card__tap" aria-label={label} onClick={onClick} />
+}
+
+function MetaLine({
+  navigate,
+  author,
+  name,
+  extra,
+  verb,
+  tone = 'status',
+  when,
+  onVerbClick,
+  verbLabel,
+  className,
+}) {
+  const verbClass = `pulse-card__verb pulse-post__verb pulse-post__verb--${tone}`
   return (
-    <button type="button" className={finClass} onClick={onGameClick}>
-      {coverVar && (
-        <span
-          className="pulse-post__fin-bg"
-          style={{ '--pulse-fin-cover': `url("${coverVar}")` }}
-          aria-hidden="true"
-        />
+    <p className={className ? `pulse-card__meta ${className}` : 'pulse-card__meta'}>
+      <button
+        type="button"
+        className="pulse-card__who"
+        onClick={(e) => {
+          e.stopPropagation()
+          goProfile(navigate, author)
+        }}
+        aria-label={author?.displayName ? `View ${author.displayName}'s profile` : 'View profile'}
+      >
+        <Avatar user={author} size="xs" />
+        <span className="pulse-card__name">{name}</span>
+      </button>
+      {extra && <span className="pulse-card__extra">{extra}</span>}
+      {onVerbClick ? (
+        <button
+          type="button"
+          className={`${verbClass} pulse-card__verb-btn`}
+          onClick={onVerbClick}
+          aria-label={verbLabel}
+        >
+          {verb}
+        </button>
+      ) : (
+        <span className={verbClass}>{verb}</span>
       )}
-      <span className="pulse-post__fin-scrim" aria-hidden="true" />
+      {when && <span className="pulse-card__time">{when}</span>}
+    </p>
+  )
+}
+
+function CardCover({ game, big = false, foil = false, coverPriority }) {
+  if (!game) return null
+  const w = big ? 72 : 46
+  const h = big ? 96 : 61
+  return (
+    <span className="pulse-card__art">
       <img
-        className="pulse-post__fin-cover"
-        src={src}
+        className="pulse-card__cover"
+        src={game.image ? getSizedImageUrl(game.image, w) : COVER_FALLBACK}
         alt=""
-        width={66}
-        height={88}
+        width={w}
+        height={h}
         onError={handleImgError}
-        {...(coverPriority || { loading: 'lazy', decoding: 'async' })}
+        {...(coverPriority || LAZY_IMG)}
       />
-      <span className="pulse-post__fin-text">
-        {showFinishedBadge && (
-          <span className="pulse-post__fin-badge">
-            <HiOutlineFlag aria-hidden="true" />
-            Finished
-          </span>
-        )}
-        <span className="pulse-post__fin-title">{item.game?.title || ''}</span>
-        {item.rating != null && (
-          <span className="pulse-post__fin-stars">
-            <StarRatingDisplay rating={item.rating} size={13} />
-          </span>
-        )}
-      </span>
-    </button>
+      {foil && <span className="pulse-card__foil" aria-hidden="true" />}
+    </span>
   )
 }
 
-function FinishedPost({ item, coverPriority, followsReview, navigate }) {
+/** Slim and big cards: cover on the left, a text column on the right. */
+function CoverCard({
+  big = false,
+  finished = false,
+  lightImage,
+  tap,
+  art,
+  meta,
+  title,
+  stars,
+  subline,
+  viewerStatus,
+  actions,
+}) {
+  return (
+    <PulseCard size={big ? 'big' : 'slim'} finished={finished}>
+      <CoverLight image={lightImage} />
+      {tap}
+      {art}
+      <div className="pulse-card__text">
+        {meta}
+        {title && <p className="pulse-card__title">{title}</p>}
+        {stars}
+        {subline && <p className="pulse-card__sub">{subline}</p>}
+        {viewerStatus}
+        {actions}
+      </div>
+    </PulseCard>
+  )
+}
+
+function CardStars({ rating }) {
+  if (rating == null) return null
+  return (
+    <span className="pulse-card__stars">
+      <StarRatingDisplay rating={rating} size={14} />
+    </span>
+  )
+}
+
+function gameTap(navigate, game) {
+  if (!game) return null
+  return <CardTap label={`Open ${game.title || 'game'}`} onClick={(e) => goGame(navigate, game, e)} />
+}
+
+/* ------------------------------------------------------------------ */
+/* Big: finished, own finished, rated, cluster                         */
+/* ------------------------------------------------------------------ */
+
+function FinishedPost({ item, coverPriority, navigate }) {
   const when = formatActivityDate(item.createdAt, { pulse: true })
   const onComments = (e) => {
     e?.stopPropagation?.()
     navigate(`/activity/${item.id}/comments`)
   }
   return (
-    <PulseShell followsReview={followsReview}>
-      <PulseAvatar
-        user={item.author}
-        onClick={(e) => {
-          e.stopPropagation()
-          goProfile(navigate, item.author)
-        }}
-      />
-      <div className="pulse-post__body">
-        <p className="pulse-post__head">
-          <b>{actorLabel(item)}</b>
-          <span className="pulse-post__verb pulse-post__verb--status">finished</span>
-          <PulseTime when={when} />
-        </p>
-        <PulseBox kind="band">
-          <FinishedBand
-            item={item}
-            coverPriority={coverPriority}
-            onGameClick={(e) => goGame(navigate, item.game, e)}
-          />
+    <CoverCard
+      big
+      finished
+      lightImage={item.game?.image}
+      tap={gameTap(navigate, item.game)}
+      art={<CardCover game={item.game} big foil coverPriority={coverPriority} />}
+      meta={
+        <MetaLine navigate={navigate} author={item.author} name={actorLabel(item)} verb="finished" when={when} />
+      }
+      title={item.game?.title}
+      stars={<CardStars rating={item.rating} />}
+      viewerStatus={<ViewerStatusLine gameId={item.game?.id} isOwn={item.isOwn} />}
+      actions={
+        item.isOwn ? (
+          <PulseActions item={item} onComments={onComments} heartReadOnly />
+        ) : (
           <PulseActions item={item} onComments={onComments} showBacklog />
-        </PulseBox>
-      </div>
-    </PulseShell>
+        )
+      }
+    />
   )
 }
 
-function RatedPost({ item, coverPriority, followsReview, navigate }) {
+function RatedPost({ item, coverPriority, navigate }) {
   const when = formatActivityDate(item.createdAt, { pulse: true })
   const onComments = (e) => {
     e?.stopPropagation?.()
     navigate(`/reviews/${item.id}/comments`)
   }
   return (
-    <PulseShell followsReview={followsReview}>
-      <PulseAvatar
-        user={item.author}
-        onClick={(e) => {
-          e.stopPropagation()
-          goProfile(navigate, item.author)
-        }}
-      />
-      <div className="pulse-post__body">
-        <p className="pulse-post__head">
-          <b>{actorLabel(item)}</b>
-          <span className="pulse-post__verb pulse-post__verb--opinion">rated</span>
-          <PulseTime when={when} />
-        </p>
-        <PulseBox kind="band">
-          <FinishedBand
-            item={item}
-            coverPriority={coverPriority}
-            showFinishedBadge={false}
-            onGameClick={(e) => goGame(navigate, item.game, e)}
-          />
-          <PulseActions item={item} isReviewType onComments={onComments} />
-        </PulseBox>
-      </div>
-    </PulseShell>
+    <CoverCard
+      big
+      lightImage={item.game?.image}
+      tap={gameTap(navigate, item.game)}
+      art={<CardCover game={item.game} big coverPriority={coverPriority} />}
+      meta={
+        <MetaLine
+          navigate={navigate}
+          author={item.author}
+          name={actorLabel(item)}
+          verb="rated"
+          tone="opinion"
+          when={when}
+        />
+      }
+      title={item.game?.title}
+      stars={<CardStars rating={item.rating} />}
+      viewerStatus={<ViewerStatusLine gameId={item.game?.id} isOwn={item.isOwn} />}
+      actions={<PulseActions item={item} isReviewType onComments={onComments} />}
+    />
   )
 }
 
-function ClusterPost({ entry, coverPriority, followsReview, navigate }) {
+function ClusterPost({ entry, coverPriority, navigate }) {
   const { members, item: lead } = entry
   const others = members.length - 1
   const othersLabel = others === 1 ? 'and 1 other' : `and ${others} others`
-  const heartItem = lead
   const onComments = (e) => {
     e?.stopPropagation?.()
     navigate(`/activity/${lead.id}/comments`)
   }
-  const stack = members.slice(0, 3)
-
   return (
-    <PulseShell followsReview={followsReview}>
-      <PulseAvatar
-        user={lead.author}
-        onClick={(e) => {
-          e.stopPropagation()
-          goProfile(navigate, lead.author)
-        }}
-      />
-      <div className="pulse-post__body">
-        <p className="pulse-post__head">
-          <b>{actorLabel(lead)}</b>
-          <span className="pulse-post__time">{othersLabel}</span>
-          <span className="pulse-post__verb pulse-post__verb--status">finished</span>
-          <span className="pulse-post__time">{'\u00b7'} this week</span>
-        </p>
-        <PulseBox kind="cl">
-          <button
-            type="button"
-            className="pulse-post__cl"
-            onClick={(e) => goGame(navigate, lead.game, e)}
-          >
-            <img
-              className="pulse-post__cl-cover"
-              src={coverSrc(lead, 21)}
-              alt=""
-              width={42}
-              height={56}
-              onError={handleImgError}
-              {...(coverPriority || { loading: 'lazy', decoding: 'async' })}
-            />
-            <span className="pulse-post__cl-text">
-              <b>{lead.game?.title || ''}</b>
-              <span>{joinNames(members)}</span>
-            </span>
-            <span className="pulse-post__stack" aria-hidden="true">
-              {stack.map((m) => (
-                <span key={m.id} className="pulse-post__stack-av">
-                  <Avatar user={m.author} size="xs" />
-                </span>
-              ))}
-            </span>
-          </button>
-          <PulseActions item={heartItem} onComments={onComments} showBacklog />
-        </PulseBox>
-      </div>
-    </PulseShell>
+    <CoverCard
+      big
+      lightImage={lead.game?.image}
+      tap={gameTap(navigate, lead.game)}
+      art={<CardCover game={lead.game} big coverPriority={coverPriority} />}
+      meta={
+        <MetaLine
+          navigate={navigate}
+          author={lead.author}
+          name={actorLabel(lead)}
+          extra={othersLabel}
+          verb="finished"
+          when="this week"
+        />
+      }
+      title={lead.game?.title}
+      subline={joinNames(members)}
+      viewerStatus={<ViewerStatusLine gameId={lead.game?.id} isOwn={lead.isOwn} />}
+      actions={<PulseActions item={lead} onComments={onComments} showBacklog />}
+    />
   )
 }
 
-function QaPost({ item, followsReview, navigate }) {
+/* ------------------------------------------------------------------ */
+/* Slim: started, compact, sessions, list made                         */
+/* ------------------------------------------------------------------ */
+
+function StartedPost({ item, coverPriority, navigate }) {
+  const when = formatActivityDate(item.createdAt, { pulse: true })
+  const onComments = (e) => {
+    e?.stopPropagation?.()
+    navigate(`/activity/${item.id}/comments`)
+  }
+  return (
+    <CoverCard
+      lightImage={item.game?.image}
+      tap={gameTap(navigate, item.game)}
+      art={<CardCover game={item.game} coverPriority={coverPriority} />}
+      meta={<MetaLine navigate={navigate} author={item.author} name={actorLabel(item)} verb="started" when={when} />}
+      title={item.game?.title}
+      actions={<PulseActions item={item} onComments={onComments} showBacklog />}
+    />
+  )
+}
+
+function SessionsPost({ entry, coverPriority, navigate }) {
+  const items = entry.items
+  const item = items[0]
+  const when = formatActivityDate(item.createdAt, { pulse: true })
+  const onComments = (e) => {
+    e?.stopPropagation?.()
+    navigate(`/activity/${item.id}/comments`)
+  }
+  return (
+    <CoverCard
+      lightImage={item.game?.image}
+      tap={gameTap(navigate, item.game)}
+      art={<CardCover game={item.game} coverPriority={coverPriority} />}
+      meta={
+        <MetaLine
+          navigate={navigate}
+          author={item.author}
+          name={actorLabel(item)}
+          verb={entry.started ? 'started and played' : 'played'}
+          when={when}
+        />
+      }
+      title={item.game?.title}
+      subline={sessionsSubline(items)}
+      actions={<PulseActions item={item} onComments={onComments} showBacklog />}
+    />
+  )
+}
+
+function CompactPost({ item, coverPriority, navigate }) {
+  const when = formatActivityDate(item.createdAt, { pulse: true })
+  const isListed = item.type === 'listed'
+  const onComments = (e) => {
+    e?.stopPropagation?.()
+    if (isListed && item.listId) navigate(`/list/${item.listId}`)
+    else navigate(`/activity/${item.id}/comments`)
+  }
+  const verb = isListed
+    ? item.listKind === 'created'
+      ? 'made a list'
+      : 'added to a list'
+    : item.type === 'played'
+      ? 'played'
+      : item.type === 'backlogged'
+        ? 'wants to play'
+        : item.type || 'updated'
+
+  const title = item.game?.title || (isListed ? item.listName : '') || ''
+  let subline = null
+  if (isListed && item.listKind === 'added' && item.game && item.listName) subline = item.listName
+  else if (item.type === 'played') subline = formatDuration(item.durationSeconds)
+
+  let tap = null
+  if (isListed && item.listId) {
+    tap = (
+      <CardTap
+        label={`Open ${item.listName || 'list'}`}
+        onClick={(e) => {
+          e.stopPropagation()
+          navigate(`/list/${item.listId}`)
+        }}
+      />
+    )
+  } else {
+    tap = gameTap(navigate, item.game)
+  }
+
+  return (
+    <CoverCard
+      lightImage={item.game?.image}
+      tap={title ? tap : null}
+      art={<CardCover game={item.game} coverPriority={coverPriority} />}
+      meta={
+        <MetaLine
+          navigate={navigate}
+          author={item.author}
+          name={actorLabel(item)}
+          verb={verb}
+          tone={isListed ? 'journal' : 'status'}
+          when={when}
+        />
+      }
+      title={title}
+      subline={subline}
+      actions={
+        <PulseActions item={item} onComments={onComments} showBacklog={Boolean(item.game) && !isListed} />
+      }
+    />
+  )
+}
+
+function PulseListGate({ item, coverPriority, navigate }) {
+  const preview = useListPreview(item.listId)
+  const gameCount = item.listGameCount ?? preview?.gameCount ?? null
+  if (gameCount === 0) return null
+  return (
+    <ListPost
+      item={item}
+      preview={preview}
+      gameCount={gameCount}
+      coverPriority={coverPriority}
+      navigate={navigate}
+    />
+  )
+}
+
+const STACK_SLOTS = ['front', 'mid', 'back']
+
+/** Up to three of the list's covers, front one on top. Space is held while the list loads. */
+function ListStack({ images, coverPriority }) {
+  return (
+    <span className="pulse-card__stack">
+      {images
+        .map((src, i) => ({ src, slot: STACK_SLOTS[i] }))
+        .reverse()
+        .map(({ src, slot }) => (
+          <img
+            key={slot}
+            className={`pulse-card__stack-cover pulse-card__stack-cover--${slot}`}
+            src={getSizedImageUrl(src, 46)}
+            alt=""
+            onError={handleImgError}
+            {...(slot === 'front' && coverPriority ? coverPriority : LAZY_IMG)}
+          />
+        ))}
+    </span>
+  )
+}
+
+function ListPost({ item, preview, gameCount, coverPriority, navigate }) {
+  const listName = item.listName || preview?.name || null
+  const images = (preview?.previewGames || []).map((g) => g?.image).filter(Boolean)
+  if (images.length === 0 && preview?.coverImageUrl) images.push(preview.coverImageUrl)
+  const stackImages = images.slice(0, 3)
+  const showStack = preview == null || stackImages.length > 0
+
+  const when = formatActivityDate(item.createdAt, { pulse: true })
+  const onComments = (e) => {
+    e?.stopPropagation?.()
+    navigate(`/activity/${item.id}/comments`)
+  }
+
+  return (
+    <CoverCard
+      lightImage={stackImages[0]}
+      tap={
+        item.listId ? (
+          <CardTap
+            label={`Open ${listName || 'list'}`}
+            onClick={(e) => {
+              e.stopPropagation()
+              navigate(`/list/${item.listId}`)
+            }}
+          />
+        ) : null
+      }
+      art={showStack ? <ListStack images={stackImages} coverPriority={coverPriority} /> : null}
+      meta={
+        <MetaLine
+          navigate={navigate}
+          author={item.author}
+          name={actorLabel(item)}
+          verb="made a list"
+          tone="journal"
+          when={when}
+        />
+      }
+      title={listName || 'Untitled list'}
+      subline={gameCount != null ? `${gameCount} game${gameCount === 1 ? '' : 's'}` : null}
+      actions={<PulseActions item={item} onComments={onComments} />}
+    />
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Page: runs, question, post                                          */
+/* ------------------------------------------------------------------ */
+
+function RailCover({ game, isOwn, navigate, coverPriority }) {
+  const status = useViewerGameStatus(isOwn ? null : game?.id)
+  if (!game) return null
+  const yours = status != null && status !== 'dropped'
+  return (
+    <button
+      type="button"
+      className="pulse-card__rail-item"
+      onClick={(e) => goGame(navigate, game, e)}
+      aria-label={yours ? `${game.title}, in your library` : game.title}
+    >
+      <span className="pulse-card__rail-art">
+        <img
+          className="pulse-card__rail-cover"
+          src={game.image ? getSizedImageUrl(game.image, 76) : COVER_FALLBACK}
+          alt=""
+          width={76}
+          height={101}
+          onError={handleImgError}
+          {...(coverPriority || LAZY_IMG)}
+        />
+        {yours && (
+          <span className="pulse-card__yours" aria-hidden="true">
+            <Check size={12} strokeWidth={2.6} />
+          </span>
+        )}
+      </span>
+      <span className="pulse-card__rail-caption">{game.title}</span>
+    </button>
+  )
+}
+
+/** startedRun / backlogRun: several games by one person, as a rail of covers. */
+function RunPost({ entry, coverPriority, navigate }) {
+  const items = entry.items
+  const item = items[0]
+  const n = items.length
+  const isStarted = entry.kind === 'startedRun'
+  const when = formatActivityDate(item.createdAt, { pulse: true })
+  const name = actorLabel(item)
+  const onComments = (e) => {
+    e?.stopPropagation?.()
+    navigate(`/activity/${item.id}/comments`)
+  }
+
+  return (
+    <PulseCard size="page">
+      <CoverLight image={item.game?.image} />
+      <MetaLine
+        navigate={navigate}
+        author={item.author}
+        name={name}
+        verb={isStarted ? `started ${n} games` : `added ${n} to Backlog`}
+        when={when}
+        onVerbClick={
+          isStarted
+            ? (e) => {
+                e.stopPropagation()
+                goUserActivity(navigate, item.author)
+              }
+            : undefined
+        }
+        verbLabel={isStarted ? `See ${name}'s activity` : undefined}
+      />
+      <div className="pulse-card__rail">
+        {items.map((it, i) => (
+          <RailCover
+            key={it.id}
+            game={it.game}
+            isOwn={item.isOwn}
+            navigate={navigate}
+            coverPriority={i === 0 ? coverPriority : undefined}
+          />
+        ))}
+      </div>
+      <PulseActions item={item} onComments={onComments} />
+    </PulseCard>
+  )
+}
+
+function ChipCover({ image }) {
+  if (!image) return null
+  return (
+    <img
+      className="pulse-card__chip-cover"
+      src={getSizedImageUrl(image, 18)}
+      alt=""
+      width={18}
+      height={24}
+      onError={handleImgError}
+      {...LAZY_IMG}
+    />
+  )
+}
+
+const QA_STATUS_HINT = {
+  played: "You've played this",
+  currently: "You're playing this",
+}
+
+function QaPost({ item, navigate }) {
   const { questionId, title, igdbGameId, gameTitle, gameCoverImageId } = item.qa
   const isBest = item.type === 'qa_best'
   const name = item.author?.displayName || 'Player'
   const actor = isBest ? `${name}\u2019s` : name
   const verbText = isBest ? 'answer was picked as best on' : 'asked about'
   const when = formatActivityDate(item.createdAt, { pulse: true })
-  const status = igdbGameId != null ? getGameStatus(igdbGameId) : null
-  let statusHint = null
-  if (status === 'played') statusHint = "You've played this"
-  else if (status === 'currently') statusHint = "You're playing this"
+  const status = useViewerGameStatus(igdbGameId ?? null)
+  const statusHint = QA_STATUS_HINT[status] || null
 
-  const openQuestion = () => {
+  const openQuestion = (e) => {
+    e?.stopPropagation?.()
     warmQaQuestion({
       id: questionId,
       title,
@@ -506,457 +742,52 @@ function QaPost({ item, followsReview, navigate }) {
     navigate(`/qa/q/${questionId}`)
   }
 
-  return (
-    <PulseShell followsReview={followsReview}>
-      <PulseAvatar
-        user={item.author}
-        onClick={(e) => {
-          e.stopPropagation()
-          goProfile(navigate, item.author)
-        }}
-      />
-      <div className="pulse-post__body">
-        <p className="pulse-post__head">
-          <b>{actor}</b>
-          <span className="pulse-post__verb pulse-post__verb--journal">{verbText}</span>
-          {!isBest && gameTitle && (
-            <button
-              type="button"
-              className="pulse-post__game-link"
-              onClick={(e) => {
-                e.stopPropagation()
-                if (igdbGameId != null) {
-                  navigate(`/game/${igdbGameId}`, {
-                    state: getGameNavStub({ id: igdbGameId, title: gameTitle, image: item.game?.image }),
-                  })
-                }
-              }}
-            >
-              {gameTitle}
-            </button>
-          )}
-          {isBest && gameTitle && <b>{gameTitle}</b>}
-          <PulseTime when={when} />
-        </p>
-        {!isBest && (
-          <div className="pulse-post__qa">
-            <button type="button" className="pulse-post__qa-tap" onClick={openQuestion}>
-              <p className="pulse-post__qa-q">{title}</p>
-            </button>
-            {statusHint && (
-              <div className="pulse-post__qa-foot">
-                <span className="pulse-post__qa-hint">
-                  <HiOutlineCheck aria-hidden="true" />
-                  {statusHint}
-                </span>
-                <button type="button" className="pulse-post__ans" onClick={openQuestion}>
-                  Answer
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-        {isBest && (
-          <button type="button" className="pulse-post__qa pulse-post__qa--best" onClick={openQuestion}>
-            <p className="pulse-post__qa-q">{title}</p>
-          </button>
-        )}
-      </div>
-    </PulseShell>
+  const chipInner = (
+    <>
+      <ChipCover image={item.game?.image} />
+      <span className="pulse-card__chip-name">{gameTitle}</span>
+    </>
   )
-}
-
-function SessionsPost({ entry, coverPriority, followsReview, navigate }) {
-  const items = entry.items
-  const item = items[0]
-  const totalSeconds = items.reduce((sum, it) => {
-    const s = Number(it.durationSeconds)
-    return Number.isFinite(s) && s > 0 ? sum + s : sum
-  }, 0)
-  const when = formatActivityDate(item.createdAt, { pulse: true })
-  const detail = sessionMomentDetail(items, totalSeconds)
-  const verb = entry.started ? 'started and played' : 'played'
-  const onComments = (e) => {
-    e?.stopPropagation?.()
-    navigate(`/activity/${item.id}/comments`)
-  }
 
   return (
-    <PulseShell followsReview={followsReview}>
-      <PulseAvatar
-        user={item.author}
-        onClick={(e) => {
-          e.stopPropagation()
-          goProfile(navigate, item.author)
-        }}
-      />
-      <div className="pulse-post__body">
-        <p className="pulse-post__head pulse-post__head--oneline">
-          <b>{actorLabel(item)}</b>
-          <span className="pulse-post__verb pulse-post__verb--status">{verb}</span>
-          <PulseTime when={when} />
-        </p>
-        <PulseBox kind="mom">
-          <MomentCard
-            game={item.game}
-            icon={Gamepad2}
-            detail={detail}
-            coverPriority={coverPriority}
-            onClick={(e) => goGame(navigate, item.game, e)}
-          />
-          <PulseActions item={item} onComments={onComments} showBacklog />
-        </PulseBox>
-      </div>
-    </PulseShell>
-  )
-}
-
-function PulseListGate({ item, coverPriority, followsReview, navigate }) {
-  const preview = useListPreview(item.listId)
-  const gameCount = item.listGameCount ?? preview?.gameCount ?? null
-  if (gameCount === 0) return null
-  return (
-    <ListPost
-      item={item}
-      preview={preview}
-      gameCount={gameCount}
-      coverPriority={coverPriority}
-      followsReview={followsReview}
-      navigate={navigate}
-    />
-  )
-}
-
-function listBandSubline(gameCount, previewGames) {
-  if (gameCount == null || gameCount < 1) return null
-  const titles = (previewGames || []).map((g) => g?.title).filter(Boolean)
-  const countPart = `${gameCount} game${gameCount === 1 ? '' : 's'}`
-  if (titles.length === 0) return countPart
-  if (gameCount === 1 || titles.length === 1) {
-    return `${countPart} · ${titles[0]}`
-  }
-  if (gameCount === 2 && titles.length >= 2) {
-    return `${countPart} · ${titles[0]} and ${titles[1]}`
-  }
-  if (titles.length >= 2) {
-    const more = gameCount - 2
-    if (more > 0) {
-      return `${countPart} · ${titles[0]}, ${titles[1]} and ${more} more`
-    }
-    return `${countPart} · ${titles[0]} and ${titles[1]}`
-  }
-  const more = gameCount - 1
-  return `${countPart} · ${titles[0]} and ${more} more`
-}
-
-function ListPost({ item, preview, gameCount, coverPriority, followsReview, navigate }) {
-  const listName = item.listName || preview?.name || null
-  const games = preview?.previewGames || []
-  const coverImageUrl = preview?.coverImageUrl || null
-  const previewLoaded = preview != null
-  const hasBackdropArt =
-    previewLoaded &&
-    (coverImageUrl || games.some((g) => g?.image))
-  const lbClass = hasBackdropArt ? 'pulse-post__lb' : 'pulse-post__lb pulse-post__lb--noart'
-
-  const backdropCoverUrl = coverImageUrl
-    ? getSizedImageUrl(coverImageUrl, 200)
-    : null
-  const gridCovers = !coverImageUrl
-    ? games
-        .map((g) => (g?.image ? getSizedImageUrl(g.image, 200) : null))
-        .filter(Boolean)
-        .slice(0, 4)
-    : []
-
-  const subline =
-    previewLoaded && gameCount != null
-      ? listBandSubline(gameCount, games)
-      : null
-
-  const when = formatActivityDate(item.createdAt, { pulse: true })
-  const onComments = (e) => {
-    e?.stopPropagation?.()
-    navigate(`/activity/${item.id}/comments`)
-  }
-
-  return (
-    <PulseShell followsReview={followsReview}>
-      <PulseAvatar
-        user={item.author}
-        onClick={(e) => {
-          e.stopPropagation()
-          goProfile(navigate, item.author)
-        }}
-      />
-      <div className="pulse-post__body">
-        <p className="pulse-post__head">
-          <b>{actorLabel(item)}</b>
-          <span className="pulse-post__verb pulse-post__verb--journal">made a list</span>
-          <PulseTime when={when} />
-        </p>
-        <PulseBox kind="band">
+    <PulseCard size="page">
+      <CoverLight image={item.game?.image} />
+      <CardTap label={`Open question: ${title}`} onClick={openQuestion} />
+      <MetaLine navigate={navigate} author={item.author} name={actor} verb={verbText} tone="journal" when={when} />
+      {gameTitle &&
+        (isBest ? (
+          <span className="pulse-card__chip">{chipInner}</span>
+        ) : (
           <button
             type="button"
-            className={lbClass}
+            className="pulse-card__chip pulse-card__chip--link"
             onClick={(e) => {
               e.stopPropagation()
-              if (item.listId) navigate(`/list/${item.listId}`)
+              if (igdbGameId != null) {
+                navigate(`/game/${igdbGameId}`, {
+                  state: getGameNavStub({ id: igdbGameId, title: gameTitle, image: item.game?.image }),
+                })
+              }
             }}
           >
-            {hasBackdropArt && (
-              <>
-                {backdropCoverUrl ? (
-                  <span
-                    className="pulse-post__lb-bg pulse-post__lb-bg--single"
-                    style={{ '--pulse-lb-cover': `url("${backdropCoverUrl}")` }}
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <span className="pulse-post__lb-bg pulse-post__lb-bg--grid" aria-hidden="true">
-                    {gridCovers.map((url, i) => (
-                      <span
-                        key={url || i}
-                        className="pulse-post__lb-bg-cell"
-                        style={{ '--pulse-lb-cover': `url("${url}")` }}
-                      />
-                    ))}
-                  </span>
-                )}
-                <span className="pulse-post__lb-tint" aria-hidden="true" />
-              </>
-            )}
-            <span className="pulse-post__lb-fan">
-              <ListCoverCluster
-                variant="poster"
-                games={games}
-                coverImageUrl={coverImageUrl}
-                name={listName || ''}
-              />
-            </span>
-            <span className="pulse-post__fin-text">
-              <span className="pulse-post__fin-badge">
-                <Layers size={13} aria-hidden="true" />
-                List
-              </span>
-              <span className="pulse-post__fin-title pulse-post__lb-title">
-                {listName || 'Untitled list'}
-              </span>
-              {subline && <span className="pulse-post__lb-sub">{subline}</span>}
-            </span>
+            {chipInner}
           </button>
-          <PulseActions item={item} onComments={onComments} />
-        </PulseBox>
-      </div>
-    </PulseShell>
-  )
-}
-
-function StartedRunPost({ entry, coverPriority, followsReview, navigate }) {
-  const items = entry.items
-  const item = items[0]
-  const when = formatActivityDate(item.createdAt, { pulse: true })
-  const gameCount = items.length
-  const titleLine = startedRunTitleLine(items)
-  const onComments = (e) => {
-    e?.stopPropagation?.()
-    navigate(`/activity/${item.id}/comments`)
-  }
-
-  return (
-    <PulseShell followsReview={followsReview}>
-      <PulseAvatar
-        user={item.author}
-        onClick={(e) => {
-          e.stopPropagation()
-          goProfile(navigate, item.author)
-        }}
-      />
-      <div className="pulse-post__body">
-        <p className="pulse-post__head pulse-post__head--oneline">
-          <b>{actorLabel(item)}</b>
-          <span className="pulse-post__verb pulse-post__verb--status">
-            started {gameCount} game{gameCount === 1 ? '' : 's'}
+        ))}
+      <p className="pulse-card__title">{title}</p>
+      {!isBest && statusHint && (
+        <div className="pulse-card__qa-foot">
+          <span className="pulse-card__qa-hint">
+            <Check aria-hidden="true" />
+            {statusHint}
           </span>
-          <PulseTime when={when} />
-        </p>
-        <PulseBox kind="mom">
-          <MomentCard
-            game={item.game}
-            title={titleLine}
-            icon={Play}
-            detail="Started playing"
-            coverPriority={coverPriority}
-            onClick={(e) => {
-              e.stopPropagation()
-              goUserActivity(navigate, item.author)
-            }}
-          />
-          <PulseActions item={item} onComments={onComments} />
-        </PulseBox>
-      </div>
-    </PulseShell>
+          <button type="button" className="pulse-card__ans" onClick={openQuestion}>
+            <span className="pulse-card__ans-pill">Answer</span>
+          </button>
+        </div>
+      )}
+    </PulseCard>
   )
 }
-
-function StartedPost({ item, coverPriority, followsReview, navigate }) {
-  const when = formatActivityDate(item.createdAt, { pulse: true })
-  const onComments = (e) => {
-    e?.stopPropagation?.()
-    navigate(`/activity/${item.id}/comments`)
-  }
-  return (
-    <PulseShell followsReview={followsReview}>
-      <PulseAvatar
-        user={item.author}
-        onClick={(e) => {
-          e.stopPropagation()
-          goProfile(navigate, item.author)
-        }}
-      />
-      <div className="pulse-post__body">
-        <p className="pulse-post__head pulse-post__head--oneline">
-          <b>{actorLabel(item)}</b>
-          <span className="pulse-post__verb pulse-post__verb--status">started</span>
-          <PulseTime when={when} />
-        </p>
-        <PulseBox kind="mom">
-          <MomentCard
-            game={item.game}
-            icon={Play}
-            detail="Started playing"
-            coverPriority={coverPriority}
-            onClick={(e) => goGame(navigate, item.game, e)}
-          />
-          <PulseActions item={item} onComments={onComments} showBacklog />
-        </PulseBox>
-      </div>
-    </PulseShell>
-  )
-}
-
-function OwnPost({ item, coverPriority, followsReview, navigate }) {
-  const when = formatActivityDate(item.createdAt, { pulse: true })
-  const onComments = (e) => {
-    e?.stopPropagation?.()
-    navigate(`/activity/${item.id}/comments`)
-  }
-  return (
-    <PulseShell followsReview={followsReview}>
-      <PulseAvatar
-        user={item.author}
-        onClick={(e) => {
-          e.stopPropagation()
-          goProfile(navigate, item.author)
-        }}
-      />
-      <div className="pulse-post__body">
-        <p className="pulse-post__head pulse-post__head--oneline">
-          <b>You</b>
-          <span className="pulse-post__verb pulse-post__verb--status">finished</span>
-          <PulseTime when={when} />
-        </p>
-        <PulseBox kind="mom">
-          <MomentCard
-            game={item.game}
-            icon={HiOutlineFlag}
-            detail="Finished"
-            coverPriority={coverPriority}
-            onClick={(e) => goGame(navigate, item.game, e)}
-          />
-          <PulseActions item={item} onComments={onComments} heartReadOnly />
-        </PulseBox>
-      </div>
-    </PulseShell>
-  )
-}
-
-function CompactPost({ item, coverPriority, followsReview, navigate }) {
-  const when = formatActivityDate(item.createdAt, { pulse: true })
-  const onComments = (e) => {
-    e?.stopPropagation?.()
-    if (item.type === 'listed' && item.listId) navigate(`/list/${item.listId}`)
-    else navigate(`/activity/${item.id}/comments`)
-  }
-  const verb =
-    item.type === 'listed'
-      ? item.listKind === 'created'
-        ? 'made a list'
-        : 'added to a list'
-      : item.type === 'played'
-        ? 'played'
-        : item.type === 'backlogged'
-          ? 'wants to play'
-          : item.type || 'updated'
-  const detail = compactMomentDetail(item)
-  const cardTitle =
-    item.type === 'listed' && item.listKind === 'added'
-      ? item.listName || item.game?.title || ''
-      : item.game?.title || ''
-  const cardGame = item.game
-  const cardIcon =
-    item.type === 'listed'
-      ? Layers
-      : item.type === 'played'
-        ? Gamepad2
-        : item.type === 'backlogged'
-          ? Layers
-          : null
-  const onCardClick = (e) => {
-    if (item.type === 'listed' && item.listId) {
-      e.stopPropagation()
-      navigate(`/list/${item.listId}`)
-      return
-    }
-    goGame(navigate, item.game, e)
-  }
-
-  return (
-    <PulseShell followsReview={followsReview}>
-      <PulseAvatar
-        user={item.author}
-        onClick={(e) => {
-          e.stopPropagation()
-          goProfile(navigate, item.author)
-        }}
-      />
-      <div className="pulse-post__body">
-        <p className="pulse-post__head pulse-post__head--oneline">
-          <b>{actorLabel(item)}</b>
-          <span
-            className={`pulse-post__verb ${
-              item.type === 'listed' ? 'pulse-post__verb--journal' : 'pulse-post__verb--status'
-            }`}
-          >
-            {verb}
-          </span>
-          <PulseTime when={when} />
-        </p>
-        <PulseBox kind="mom">
-          {(cardGame || cardTitle) && (
-            <MomentCard
-              game={cardGame}
-              title={cardTitle}
-              icon={cardIcon}
-              detail={detail}
-              coverPriority={coverPriority}
-              onClick={onCardClick}
-            />
-          )}
-          <PulseActions
-            item={item}
-            onComments={onComments}
-            showBacklog={Boolean(item.game) && item.type !== 'listed'}
-          />
-        </PulseBox>
-      </div>
-    </PulseShell>
-  )
-}
-
-/* ------------------------------------------------------------------ */
-/* Posts and polls (checkpoint_posts_and_polls.html, screen 1)         */
-/* ------------------------------------------------------------------ */
 
 // One heart at a time per post, even if the card remounts mid-write.
 const likingNow = new Set()
@@ -983,18 +814,23 @@ function PostExcerpt({ post, hidden }) {
     setClipped(el.scrollHeight > el.clientHeight + 1)
   }, [post.body])
 
-  const text = <p ref={ref} className="pulse-post__exc">{post.body}</p>
+  const text = <p ref={ref} className="pulse-card__exc">{post.body}</p>
   const more = post.bodyLength > post.body.length || clipped
 
   return (
     <>
       {hidden ? <SpoilerOverlay label={'Spoilers \u00b7 tap to show'}>{text}</SpoilerOverlay> : text}
-      {more && <span className="pulse-post__more">Read more {'\u00b7'} {post.readMinutes} min</span>}
+      {more && <span className="pulse-card__more">Read more {'\u00b7'} {post.readMinutes} min</span>}
     </>
   )
 }
 
-function PostPost({ item, coverPriority, followsReview, navigate }) {
+/**
+ * The post card, also rendered by Profile's posts tab and GamePosts. Those
+ * pages hide the meta line (.pulse-post__head) and the game chip
+ * (.pulse-post__grow) through those class names.
+ */
+function PostPost({ item, navigate }) {
   const { post } = item
   const live = usePostLive(item)
   const { poll } = live
@@ -1004,7 +840,6 @@ function PostPost({ item, coverPriority, followsReview, navigate }) {
   const verb = poll && !hasText ? 'started a poll' : 'posted'
   // Same rule as a review: the author is not asked to click through their own spoiler.
   const blurred = post.isSpoiler && !item.isOwn && hasText
-  const ChipIcon = poll ? ChartNoAxesColumn : FileText
 
   const openPost = () => navigate(`/post/${item.id}`)
 
@@ -1030,165 +865,68 @@ function PostPost({ item, coverPriority, followsReview, navigate }) {
   }
 
   return (
-    <PulseShell followsReview={followsReview}>
-      <PulseAvatar
-        user={item.author}
-        onClick={(e) => {
-          e.stopPropagation()
-          goProfile(navigate, item.author)
-        }}
+    <PulseCard size="page">
+      <CoverLight image={item.game?.image} />
+      <CardTap label={`Open post: ${post.title}`} onClick={openPost} />
+      <MetaLine
+        className="pulse-post__head"
+        navigate={navigate}
+        author={item.author}
+        name={name}
+        verb={verb}
+        tone="journal"
+        when={when}
       />
-      <div className="pulse-post__body">
-        <p className="pulse-post__head pulse-post__head--oneline">
-          <b>{name}</b>
-          <span className="pulse-post__verb pulse-post__verb--journal">{verb}</span>
-          <PulseTime when={when} />
-        </p>
-        <PulseBox kind="text">
-          <div className="pulse-post__pbody">
-            {/* The box body: one click handler, so the game row, title, text and
-                "Read more" all open the post. The title is a real button so the
-                body can be reached by keyboard; its click bubbles up here. The
-                poll and the action row are siblings of this div, not children,
-                so a tap on an option or a row button cannot reach it. */}
-            <div className="pulse-post__ptap" onClick={openPost}>
-              <div className="pulse-post__grow">
-                <img
-                  className="pulse-post__grow-cover"
-                  src={coverSrc(item, 30)}
-                  alt=""
-                  width={30}
-                  height={40}
-                  onError={handleImgError}
-                  {...(coverPriority || { loading: 'lazy', decoding: 'async' })}
-                />
-                <span className="pulse-post__grow-title">{post.gameTitle}</span>
-                <span className="pulse-post__chip">
-                  <ChipIcon size={13} strokeWidth={2} aria-hidden="true" />
-                  {poll ? 'Poll' : 'Post'}
-                </span>
-              </div>
-              <button type="button" className="pulse-post__ttl">
-                {post.title}
-              </button>
-              {hasText && <PostExcerpt post={post} hidden={blurred} />}
-            </div>
-            {poll && <PostPoll postId={item.id} poll={poll} isOwn={item.isOwn} />}
-          </div>
-          <ActionRow
-            likeActive={live.liked}
-            likeInteractive
-            likeCount={live.likeCount}
-            commentCount={live.replyCount}
-            onLike={onHeart}
-            onComment={onReplies}
-            backlogGame={!item.isOwn ? item.game : null}
-            backlogSaveTarget={!item.isOwn ? pulseSaveTarget(item) : null}
-          />
-        </PulseBox>
-      </div>
-    </PulseShell>
+      <span className="pulse-card__chip pulse-post__grow">
+        <ChipCover image={item.game?.image} />
+        <span className="pulse-card__chip-name">{post.gameTitle}</span>
+      </span>
+      <p className="pulse-card__title">{post.title}</p>
+      {hasText && <PostExcerpt post={post} hidden={blurred} />}
+      {poll && <PostPoll postId={item.id} poll={poll} isOwn={item.isOwn} />}
+      <ActionRow
+        likeActive={live.liked}
+        likeInteractive
+        likeCount={live.likeCount}
+        commentCount={live.replyCount}
+        onLike={onHeart}
+        onComment={onReplies}
+        backlogGame={!item.isOwn ? item.game : null}
+        backlogSaveTarget={!item.isOwn ? pulseSaveTarget(item) : null}
+      />
+    </PulseCard>
   )
 }
 
 /**
- * PulsePost — one shaped pulse entry from shapePulseFeedEntries.
+ * PulsePost — one shaped pulse entry from shapePulseFeedEntries (plus the
+ * 'post' and 'backlogRun' kinds HomePulseFeed adds).
  */
-export default function PulsePost({ entry, coverPriority, followsReview = false }) {
+export default function PulsePost({ entry, coverPriority }) {
   const navigate = useNavigate()
   switch (entry.kind) {
     case 'finished':
-      return (
-        <FinishedPost
-          item={entry.item}
-          coverPriority={coverPriority}
-          followsReview={followsReview}
-          navigate={navigate}
-        />
-      )
-    case 'rated':
-      return (
-        <RatedPost
-          item={entry.item}
-          coverPriority={coverPriority}
-          followsReview={followsReview}
-          navigate={navigate}
-        />
-      )
-    case 'cluster':
-      return (
-        <ClusterPost
-          entry={entry}
-          coverPriority={coverPriority}
-          followsReview={followsReview}
-          navigate={navigate}
-        />
-      )
-    case 'qa':
-      return <QaPost item={entry.item} followsReview={followsReview} navigate={navigate} />
-    case 'post':
-      return (
-        <PostPost
-          item={entry.item}
-          coverPriority={coverPriority}
-          followsReview={followsReview}
-          navigate={navigate}
-        />
-      )
-    case 'sessions':
-      return (
-        <SessionsPost
-          entry={entry}
-          coverPriority={coverPriority}
-          followsReview={followsReview}
-          navigate={navigate}
-        />
-      )
-    case 'list':
-      return (
-        <PulseListGate
-          item={entry.item}
-          coverPriority={coverPriority}
-          followsReview={followsReview}
-          navigate={navigate}
-        />
-      )
-    case 'started':
-      return (
-        <StartedPost
-          item={entry.item}
-          coverPriority={coverPriority}
-          followsReview={followsReview}
-          navigate={navigate}
-        />
-      )
-    case 'startedRun':
-      return (
-        <StartedRunPost
-          entry={entry}
-          coverPriority={coverPriority}
-          followsReview={followsReview}
-          navigate={navigate}
-        />
-      )
     case 'own':
-      return (
-        <OwnPost
-          item={entry.item}
-          coverPriority={coverPriority}
-          followsReview={followsReview}
-          navigate={navigate}
-        />
-      )
+      return <FinishedPost item={entry.item} coverPriority={coverPriority} navigate={navigate} />
+    case 'rated':
+      return <RatedPost item={entry.item} coverPriority={coverPriority} navigate={navigate} />
+    case 'cluster':
+      return <ClusterPost entry={entry} coverPriority={coverPriority} navigate={navigate} />
+    case 'qa':
+      return <QaPost item={entry.item} navigate={navigate} />
+    case 'post':
+      return <PostPost item={entry.item} navigate={navigate} />
+    case 'sessions':
+      return <SessionsPost entry={entry} coverPriority={coverPriority} navigate={navigate} />
+    case 'list':
+      return <PulseListGate item={entry.item} coverPriority={coverPriority} navigate={navigate} />
+    case 'started':
+      return <StartedPost item={entry.item} coverPriority={coverPriority} navigate={navigate} />
+    case 'startedRun':
+    case 'backlogRun':
+      return <RunPost entry={entry} coverPriority={coverPriority} navigate={navigate} />
     case 'compact':
-      return (
-        <CompactPost
-          item={entry.item}
-          coverPriority={coverPriority}
-          followsReview={followsReview}
-          navigate={navigate}
-        />
-      )
+      return <CompactPost item={entry.item} coverPriority={coverPriority} navigate={navigate} />
     default:
       return null
   }

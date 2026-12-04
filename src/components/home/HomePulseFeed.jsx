@@ -61,36 +61,97 @@ function computeSubline({ items, scope, lastSeenAt }) {
 }
 
 /**
- * FeedSkeleton — three FULL cards at HomeReviewCard's own metrics:
- * shell padding, 48px poster, title + second line, byline, action row.
- * Same classes as the real card so the feed doesn't grow when items land.
+ * FeedSkeleton — three slim Pulse cards (PulsePosts.css): the same shell
+ * and padding, the 46x61 cover, meta line, title and action row.
  */
 function FeedSkeleton() {
   return (
     <div className="pulse-feed__skeleton" aria-hidden="true">
       {Array.from({ length: 3 }, (_, i) => (
-        <div
-          key={i}
-          className="review-card-shell home-review-card pulse-feed__skeleton-card pulse-feed__item pulse-feed__item--full"
-        >
-          <div className="home-review-card__game">
-            <div className="skeleton pulse-feed__skeleton-cover" />
-            <div className="home-review-card__game-meta">
-              <span className="skeleton pulse-feed__skeleton-line" />
+        <div key={i} className="pulse-card pulse-card--slim pulse-feed__skeleton-card">
+          <span className="skeleton pulse-feed__skeleton-cover" />
+          <span className="pulse-feed__skeleton-text">
+            <span className="pulse-feed__skeleton-meta">
+              <span className="skeleton pulse-feed__skeleton-avatar" />
               <span className="skeleton pulse-feed__skeleton-line pulse-feed__skeleton-line--short" />
-            </div>
-          </div>
-          <div className="home-review-card__footer">
-            <span className="skeleton pulse-feed__skeleton-byline" />
-          </div>
-          <div className="home-review-card__actions">
-            <span className="skeleton pulse-feed__skeleton-pill" />
-            <span className="skeleton pulse-feed__skeleton-pill" />
-          </div>
+            </span>
+            <span className="skeleton pulse-feed__skeleton-line" />
+            <span className="pulse-feed__skeleton-acts">
+              <span className="skeleton pulse-feed__skeleton-pill" />
+              <span className="skeleton pulse-feed__skeleton-pill" />
+            </span>
+          </span>
         </div>
       ))}
     </div>
   )
+}
+
+const PULSE_GROUP_WINDOW_MS = 24 * 60 * 60 * 1000
+
+function isBacklogAdd(entry) {
+  return entry.kind === 'compact' && entry.item.type === 'backlogged' && Boolean(entry.item.game)
+}
+
+/**
+ * Consecutive Backlog adds (same author, same pulsePage, each within 24h of
+ * the previous) become one 'backlogRun', newest first. The same rule as
+ * communityService._groupStartedRuns. Never reorders anything else.
+ */
+function groupBacklogRuns(entries) {
+  const out = []
+  let i = 0
+  while (i < entries.length) {
+    const entry = entries[i]
+    if (!isBacklogAdd(entry)) {
+      out.push(entry)
+      i += 1
+      continue
+    }
+    const first = entry.item
+    const page = first.pulsePage || 'first'
+    const authorId = first.author?.id
+    const run = [first]
+    let j = i + 1
+    while (j < entries.length && isBacklogAdd(entries[j])) {
+      const item = entries[j].item
+      if ((item.pulsePage || 'first') !== page) break
+      if (!authorId || item.author?.id !== authorId) break
+      const prevMs = new Date(run[run.length - 1].createdAt).getTime()
+      const nextMs = new Date(item.createdAt).getTime()
+      if (!Number.isFinite(prevMs) || !Number.isFinite(nextMs)) break
+      if (Math.abs(nextMs - prevMs) > PULSE_GROUP_WINDOW_MS) break
+      run.push(item)
+      j += 1
+    }
+    if (run.length > 1) {
+      run.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+      out.push({ kind: 'backlogRun', items: run })
+    } else {
+      out.push(entry)
+    }
+    i = j
+  }
+  return out
+}
+
+function pulseEntryKey(entry) {
+  switch (entry.kind) {
+    case 'review':
+      return entry.item.id
+    case 'cluster':
+      return `cluster-${entry.item.id}`
+    case 'sessions':
+      return `sessions-${entry.items[0].id}`
+    case 'startedRun':
+      return `startedrun-${entry.items[0].id}`
+    case 'backlogRun':
+      return `backlogrun-${entry.items[0].id}`
+    case 'post':
+      return `post-${entry.item.id}`
+    default:
+      return entry.item.id
+  }
 }
 
 /**
@@ -169,11 +230,14 @@ const HomePulseFeed = forwardRef(function HomePulseFeed(_props, ref) {
   //
   // Posts and polls ride in `items` as type 'post'. The shaper treats any type
   // it does not know as a lone 'compact' row, so those rows are re-tagged here
-  // as kind 'post' for PulsePost (the order is untouched).
+  // as kind 'post' for PulsePost, and runs of Backlog adds are folded into
+  // 'backlogRun' (the order is untouched).
   const displayList = useMemo(
     () =>
-      shapePulseFeedEntries(items).map((entry) =>
-        entry.kind === 'compact' && entry.item.type === 'post' ? { kind: 'post', item: entry.item } : entry
+      groupBacklogRuns(
+        shapePulseFeedEntries(items).map((entry) =>
+          entry.kind === 'compact' && entry.item.type === 'post' ? { kind: 'post', item: entry.item } : entry
+        )
       ),
     [items]
   )
@@ -242,32 +306,16 @@ const HomePulseFeed = forwardRef(function HomePulseFeed(_props, ref) {
             <div className="pulse-feed__list">
               {displayList.map((entry, index) => {
                 const coverPriority = coverLoadingProps(index, 3)
-                const followsReview =
-                  index > 0 && displayList[index - 1].kind === 'review'
                 if (entry.kind === 'review') {
                   return (
-                    <WindowedListItem key={entry.item.id} className="pulse-feed__item pulse-feed__item--full">
+                    <WindowedListItem key={pulseEntryKey(entry)} className="pulse-feed__item pulse-feed__item--full">
                       <HomeReviewCard item={entry.item} coverPriority={coverPriority} />
                     </WindowedListItem>
                   )
                 }
-                const postKey =
-                  entry.kind === 'cluster'
-                    ? `cluster-${entry.item.id}`
-                    : entry.kind === 'sessions'
-                      ? `sessions-${entry.items[0].id}`
-                      : entry.kind === 'startedRun'
-                        ? `startedrun-${entry.items[0].id}`
-                        : entry.kind === 'post'
-                          ? `post-${entry.item.id}`
-                          : entry.item.id
                 return (
-                  <WindowedListItem key={postKey} className="pulse-feed__item pulse-feed__item--post">
-                    <PulsePost
-                      entry={entry}
-                      coverPriority={coverPriority}
-                      followsReview={followsReview}
-                    />
+                  <WindowedListItem key={pulseEntryKey(entry)} className="pulse-feed__item pulse-feed__item--post">
+                    <PulsePost entry={entry} coverPriority={coverPriority} />
                   </WindowedListItem>
                 )
               })}

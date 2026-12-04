@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { HiOutlineHeart, HiHeart, HiOutlineChat, HiCheck } from 'react-icons/hi'
-import { List as ListIcon } from 'lucide-react'
+import { Check, List as ListIcon } from 'lucide-react'
 import Avatar from '../Avatar'
 import StarRatingDisplay from '../StarRatingDisplay'
 import Pressable from '../Pressable'
@@ -21,6 +21,7 @@ import StatusChip from '../StatusChip'
 import { formatActivityDate } from '../../utils/formatActivityDate'
 import { hapticImpact } from '../../utils/haptics'
 import { useMotionPreference } from '../../hooks/useMotionPreference'
+import { useViewerGameStatus } from '../../hooks/useViewerGameStatus'
 import BacklogPill from './BacklogPill'
 import { pulseSaveTarget } from '../../services/postService'
 import './HomeReviewCard.css'
@@ -283,6 +284,28 @@ export function ActionRow({
 
       {backlogGame ? <BacklogPill game={backlogGame} saveTarget={backlogSaveTarget} /> : null}
     </div>
+  )
+}
+
+const VIEWER_STATUS_LINE = {
+  played: 'You played this too',
+  currently: "You're playing this too",
+  want: 'In your Backlog',
+}
+
+/**
+ * "You played this too" — the viewer's own library status for the game on
+ * someone else's card. Nothing for 'dropped', no status, or your own card.
+ */
+export function ViewerStatusLine({ gameId, isOwn }) {
+  const status = useViewerGameStatus(isOwn ? null : gameId)
+  const text = VIEWER_STATUS_LINE[status]
+  if (!text) return null
+  return (
+    <p className="home-review-card__viewer-status">
+      <Check size={12} strokeWidth={2.4} aria-hidden="true" />
+      {text}
+    </p>
   )
 }
 
@@ -690,6 +713,8 @@ export default function HomeReviewCard({
       </div>
 
       <LikedBy total={likedBy?.total} likers={likedBy?.likers} />
+
+      <ViewerStatusLine gameId={item.game?.id} isOwn={item.isOwn} />
 
       <ActionRow
         likeActive={heartActive}

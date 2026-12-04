@@ -10,8 +10,7 @@
   gap: var(--space-8);
 }
 
-/* Options are 44px rows. The extra class beats the Pulse-wide
-   `.pulse-post button { min-height: 0 }` so the tap area stays 44px there. */
+/* Options are 44px rows on a soft tint, no border (checkpoint_pulse.html .opt). */
 .post-poll .post-poll__opt {
   position: relative;
   display: flex;
@@ -22,9 +21,9 @@
   min-width: 0;
   min-height: 44px;
   padding: var(--space-8) var(--space-12);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--bg-surface-2);
+  border: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
   color: var(--text-primary);
   font: inherit;
   font-size: 14.5px;
@@ -39,7 +38,7 @@
 }
 
 .post-poll .post-poll__opt--mine {
-  border-color: var(--accent-journal);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
 }
 
 .post-poll__opt > :not(.post-poll__bar) {
@@ -51,7 +50,7 @@
   position: absolute;
   inset: 0 auto 0 0;
   width: 0;
-  background: color-mix(in srgb, var(--accent-journal) 20%, transparent);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
   transition: width var(--motion-slide) var(--ease-move);
   pointer-events: none;
 }

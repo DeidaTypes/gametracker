@@ -463,6 +463,26 @@ button.home-review-card__game-title:focus-visible {
   white-space: nowrap;
 }
 
+/* The viewer's own status for this game ("You played this too"), from
+   their library. Also used by the big Pulse cards. */
+.home-review-card__viewer-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin: var(--space-8) 0 0;
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: var(--font-weight-medium);
+  line-height: 1.3;
+  color: var(--accent-review-text);
+}
+
+.home-review-card__viewer-status svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
 /* ── D — ACTIONS: one quiet row inside the box, under a hairline.
    Heart, replies, Backlog: flat buttons (no border, no pill), icon + count,
    each a 44px tap area. The row is shared by the review card and every
@@ -483,9 +503,8 @@ button.home-review-card__game-title:focus-visible {
   border-top: 1px solid var(--border-subtle);
 }
 
-/* The 44px tap area is explicit: Pulse boxes switch the global 44px
-   minimum off for their buttons (.pulse-post button), and a row button
-   must keep it. */
+/* The 44px tap area is explicit, so a row button keeps it everywhere the
+   row is used, not only where the global phone minimum applies. */
 .home-review-card__actions .home-review-card__fb {
   display: inline-flex;
   align-items: center;

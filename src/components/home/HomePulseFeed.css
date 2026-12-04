@@ -56,24 +56,18 @@
 }
 
 /* ── List ──
-   Each item is now an individually bounded <ReviewCardShell/> card
-   (no shared divider borders), so the list needs its own gap — the
-   same --section-gap every other review list in the app uses. */
+   Every entry is its own card, 8px apart, no dividers. Pulse cards carry
+   their own side inset (PulsePosts.css); the review card gets the same
+   inset from its wrapper. */
 .pulse-feed__list {
   display: flex;
   flex-direction: column;
-  gap: 0;
+  gap: var(--space-8);
   padding: 0;
 }
 
 .pulse-feed__item--full {
   padding: 0 var(--container-padding);
-}
-
-/* 10px gap between a pulse post and a review card (either direction). */
-.pulse-feed__item--full + .pulse-feed__item,
-.pulse-feed__item + .pulse-feed__item--full {
-  margin-top: var(--space-8);
 }
 
 /* ── Find people nudge (secondary CTA) ── */
@@ -124,14 +118,17 @@
 }
 
 /* ── Skeleton ──
-   Same shell as HomeReviewCard (review-card-shell + home-review-card
-   supply padding, border, radius). Cover is the card's 48px poster.
-   Spacing between cards comes from .pulse-feed__item--full. */
+   Three slim Pulse cards: the shell, padding and inset come from
+   .pulse-card--slim (PulsePosts.css); the rows match its meta line,
+   title and action row so the feed doesn't jump when items land. */
 .pulse-feed__skeleton {
   display: flex;
   flex-direction: column;
-  gap: 0;
-  padding: 0 var(--container-padding);
+  gap: var(--space-8);
+}
+
+.pulse-feed__skeleton .pulse-card + .pulse-card {
+  margin-top: 0;
 }
 
 .pulse-feed__skeleton-card {
@@ -139,35 +136,57 @@
 }
 
 .pulse-feed__skeleton-cover {
-  flex-shrink: 0;
-  width: 48px;
-  aspect-ratio: var(--cover-ratio);
-  border-radius: var(--radius-sm);
+  flex: none;
+  width: 46px;
+  height: 61px;
+  border-radius: 7px;
+}
+
+.pulse-feed__skeleton-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.pulse-feed__skeleton-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  height: var(--space-24);
+}
+
+.pulse-feed__skeleton-avatar {
+  flex: none;
+  width: var(--space-24);
+  height: var(--space-24);
+  border-radius: var(--radius-full);
 }
 
 .pulse-feed__skeleton-line {
   display: block;
-  height: calc(16px * 1.3);
   width: 68%;
+  height: var(--space-20);
   border-radius: var(--radius-sm);
 }
 
 .pulse-feed__skeleton-line--short {
-  height: calc(var(--font-size-caption) * var(--line-height-caption));
-  width: 40%;
+  width: 45%;
+  height: var(--space-12);
 }
 
-.pulse-feed__skeleton-byline {
-  display: block;
-  width: 55%;
-  height: 22px;
-  border-radius: var(--radius-full);
+.pulse-feed__skeleton-acts {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+  height: var(--space-32);
 }
 
 .pulse-feed__skeleton-pill {
   display: block;
-  width: 72px;
-  height: 34px;
+  width: var(--space-40);
+  height: var(--space-20);
   border-radius: var(--radius-full);
 }
 
