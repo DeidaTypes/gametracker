@@ -1,0 +1,212 @@
+/* Where to buy — game page slot (Questions/Posts → here → Top reviews). */
+
+.wtb-slot.reserved-slot--empty {
+  margin-top: 0;
+}
+
+.wtb-wrap {
+  position: relative;
+  z-index: 3;
+  max-width: var(--page-max-width);
+  margin: var(--space-20) auto 0;
+  padding: 0 var(--space-20);
+}
+
+.wtb-wrap .gd-section-label {
+  margin-bottom: var(--space-12);
+}
+
+.wtb-card {
+  overflow: hidden;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+.wtb-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  width: 100%;
+  min-height: 64px;
+  /* Spec: 12 / 14 / 12 / 16 — 14px is between grid steps. */
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  padding: var(--space-12) 14px var(--space-12) var(--space-16);
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.wtb-header:disabled {
+  cursor: default;
+}
+
+.wtb-header-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.wtb-header-count {
+  display: block;
+  font-family: var(--font-body);
+  font-size: 16px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.wtb-header-count--skel {
+  width: 5.5rem;
+  height: 1.1em;
+  border-radius: var(--radius-sm);
+}
+
+.wtb-header-platforms {
+  display: block;
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  line-height: var(--line-height-caption);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wtb-header-platforms--skel {
+  width: 70%;
+  max-width: 14rem;
+  height: 0.95em;
+  margin-top: var(--space-2);
+  border-radius: var(--radius-sm);
+}
+
+.wtb-header-chevron {
+  flex: none;
+  color: var(--text-tertiary);
+  transition: transform var(--wtb-move-ms, var(--motion-seg-move)) var(--ease-move);
+}
+
+.wtb-card--open .wtb-header-chevron {
+  transform: rotate(180deg);
+}
+
+.wtb-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--wtb-move-ms, var(--motion-seg-move)) var(--ease-move);
+}
+
+.wtb-card--open .wtb-body {
+  grid-template-rows: 1fr;
+}
+
+.wtb-body-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.wtb-body-in {
+  opacity: 0;
+  transition: opacity var(--wtb-fade-out-ms, var(--motion-seg-out)) var(--ease-fade);
+}
+
+.wtb-card--open .wtb-body-in {
+  opacity: 1;
+  transition:
+    opacity var(--wtb-fade-in-ms, var(--motion-seg-in)) var(--ease-fade)
+    var(--wtb-fade-delay, 0ms);
+}
+
+.wtb-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  width: 100%;
+  min-height: 56px;
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  padding: 10px 14px 10px var(--space-16);
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.wtb-row:active {
+  background: var(--bg-surface-2);
+}
+
+.wtb-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.wtb-row-name {
+  display: block;
+  font-family: var(--font-body);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.2;
+  color: var(--text-primary);
+}
+
+.wtb-row-platforms {
+  display: block;
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  line-height: var(--line-height-caption);
+  color: var(--text-secondary);
+}
+
+.wtb-row-icon {
+  flex: none;
+  color: var(--text-tertiary);
+}
+
+.wtb-footer {
+  margin: 0;
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  padding: 10px 14px var(--space-12);
+  border-top: 1px solid var(--border-subtle);
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  line-height: var(--line-height-caption);
+  color: var(--text-tertiary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wtb-header-chevron,
+  .wtb-body,
+  .wtb-body-in {
+    transition-duration: var(--motion-reduced-fade);
+  }
+
+  .wtb-card--open .wtb-body-in {
+    transition-delay: 0ms;
+  }
+}
+
+[data-reduce-motion='true'] .wtb-header-chevron,
+[data-reduce-motion='true'] .wtb-body {
+  transition: none;
+}
+
+[data-reduce-motion='true'] .wtb-body-in {
+  transition: opacity var(--motion-reduced-fade) var(--ease-fade);
+}
+
+[data-reduce-motion='true'] .wtb-card--open .wtb-body-in {
+  transition-delay: 0ms;
+}

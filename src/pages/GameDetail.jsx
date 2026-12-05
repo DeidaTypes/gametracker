@@ -16,6 +16,7 @@ import TimeToBeatSheet from '../components/TimeToBeatSheet'
 import GameInfoSheet from '../components/GameInfoSheet'
 import SimilarGamesRow from '../components/SimilarGamesRow'
 import ReservedSlot from '../components/ReservedSlot'
+import WhereToBuy from '../components/WhereToBuy'
 import { Arrive } from '../components/motion/ContentSwap'
 import { getSizedImageUrl } from '../services/imageUtils'
 import { getReviewsForGame, getRatingDistributionForGame, getCachedUserReviews } from '../services/reviewService'
@@ -924,7 +925,7 @@ function GameDetail() {
         />
       </div>
 
-      {/* Where to buy goes here: after Questions/Posts, before Top reviews. */}
+      <WhereToBuy gameId={gameId} />
 
       {/* ── Content Area ── */}
       <div className="gd-content">
