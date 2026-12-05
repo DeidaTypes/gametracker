@@ -99,6 +99,15 @@ const ALL_SETTINGS_ENTRIES = [
     keywords: ['push', 'alerts', 'bell', 'notify'],
   },
   {
+    // Only searchable while the row shows on the hub (iOS app, 'platforms'
+    // flag on); Settings.jsx drops it from the results otherwise.
+    id: 'connected',
+    label: 'Connected accounts',
+    section: 'Settings',
+    route: '/settings/connected',
+    keywords: ['steam', 'nintendo', 'achievements', 'connect', 'link'],
+  },
+  {
     id: 'privacy',
     label: 'Privacy & safety',
     section: 'Settings',

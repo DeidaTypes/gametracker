@@ -7,6 +7,7 @@ import {
   LuCircleHelp,
   LuContrast,
   LuFlag,
+  LuLink2,
   LuLogOut,
   LuPencil,
   LuSearch,
@@ -21,6 +22,7 @@ import { showToast } from '../components/Toast'
 import ActionSheet from '../components/ActionSheet'
 import EditProfileModal from '../components/EditProfileModal'
 import SettingsHeader from '../components/SettingsHeader'
+import ReservedSlot from '../components/ReservedSlot'
 import { SettingsGroup, SettingsRow } from '../components/SettingsRows'
 import Avatar from '../components/Avatar'
 import { getProfile, initializeProfile } from '../services/profileService'
@@ -36,7 +38,9 @@ import { hapticImpact } from '../utils/haptics'
 import { useFlagEnabled } from '../hooks/useFlagEnabled'
 import { APP_RESUMED_EVENT, isLongAbsence } from '../hooks/useAppResume'
 import { MODERATION_CHANGED_EVENT, getOpenReportCount } from '../services/moderationService'
+import { canConnect, getPlatformAccounts } from '../services/platformService'
 import './Settings.css'
+import './SettingsConnected.css'
 
 function maskEmail(email) {
   if (!email || typeof email !== 'string') return ''
@@ -61,6 +65,7 @@ const HUB_ICONS = {
   accessibility: LuAccessibility,
   account: LuUser,
   notifications: LuBell,
+  connected: LuLink2,
   privacy: LuShield,
   invite: LuUserPlus,
   help: LuCircleHelp,
@@ -135,6 +140,33 @@ function Settings() {
     }
   }, [isAdmin])
 
+  // Connected accounts: only inside the iOS app (the sign-in sheet plugin) and
+  // only while the 'platforms' flag is on for this account.
+  const platformsFlag = useFlagEnabled('platforms')
+  const canLink = useMemo(() => canConnect(), [])
+  const connectedVisible = canLink && platformsFlag
+  const userId = user?.id || null
+  const [linkedCount, setLinkedCount] = useState(0)
+  useEffect(() => {
+    if (!connectedVisible || !userId) return undefined
+    let alive = true
+    const read = () => {
+      getPlatformAccounts(userId)
+        .then((rows) => {
+          if (alive) setLinkedCount(rows.length)
+        })
+        .catch(() => {})
+    }
+    read()
+    window.addEventListener('platforms:changed', read)
+    window.addEventListener('app:platform-link', read)
+    return () => {
+      alive = false
+      window.removeEventListener('platforms:changed', read)
+      window.removeEventListener('app:platform-link', read)
+    }
+  }, [connectedVisible, userId])
+
   // Plus is hidden until RevenueCat and the Terms / Privacy links exist.
   const plusVisible = PLUS_ENABLED && Boolean(TERMS_URL && PRIVACY_URL)
   const plusRowVisible = plusVisible && (plusActive || PLUS_PURCHASES_AVAILABLE)
@@ -148,8 +180,11 @@ function Settings() {
 
   const trimmedQuery = query.trim()
   const results = useMemo(
-    () => (trimmedQuery ? searchSettings(trimmedQuery) : []),
-    [trimmedQuery],
+    () =>
+      trimmedQuery
+        ? searchSettings(trimmedQuery).filter((entry) => entry.id !== 'connected' || connectedVisible)
+        : [],
+    [trimmedQuery, connectedVisible],
   )
   const showingResults = trimmedQuery.length > 0
 
@@ -387,6 +422,19 @@ function Settings() {
                 label="Notifications"
                 onClick={() => navigate('/settings/notifications')}
               />
+              {canLink && (
+                <ReservedSlot open={connectedVisible} className="settings-connected-slot">
+                  {connectedVisible && (
+                    <SettingsRow
+                      settingId="connected"
+                      icon={<LuLink2 size={18} strokeWidth={1.6} />}
+                      label="Connected accounts"
+                      value={linkedCount > 0 ? `${linkedCount} linked` : undefined}
+                      onClick={() => navigate('/settings/connected')}
+                    />
+                  )}
+                </ReservedSlot>
+              )}
               <SettingsRow
                 settingId="privacy"
                 icon={<LuShield size={18} strokeWidth={1.6} />}

@@ -1,0 +1,310 @@
+/* ============================================================
+   Connected accounts (Settings > Connected accounts)
+   Platform rows: inset group, hairlines, 64pt rows, a 40pt
+   line-icon well. Tokens only; the group, title and switch row
+   come from Settings.css.
+   ============================================================ */
+
+.conn-sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+.conn-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: var(--space-64);
+}
+
+/* Hairline starts at the text: 16 inset + 40 well + 12 gap. */
+.conn-row + .conn-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: calc(var(--space-16) + var(--space-40) + var(--space-12));
+  height: 1px;
+  background: var(--border-subtle);
+}
+
+.conn-row__main {
+  flex: 1 1 auto;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-height: var(--space-64);
+  padding: 0 var(--space-8) 0 var(--space-16);
+  background: transparent;
+  border: 0;
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.conn-row__main--tappable {
+  cursor: pointer;
+  transition: background-color var(--motion-arrive) var(--ease-fade);
+}
+
+.conn-row__main--tappable:active {
+  background: var(--theme-fill);
+}
+
+/* 40pt line-icon well. */
+.conn-row__well {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-40);
+  height: var(--space-40);
+  border-radius: var(--radius-md);
+  background: var(--theme-fill);
+  color: var(--text-secondary);
+}
+
+.conn-row__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.conn-row__title,
+.conn-row__sub {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conn-row__title {
+  font-weight: var(--font-weight-medium);
+  color: var(--text-primary);
+}
+
+.conn-row__sub {
+  font-weight: var(--font-weight-normal);
+  color: var(--text-tertiary);
+}
+
+.conn-row__sub--secondary {
+  color: var(--text-secondary);
+}
+
+.conn-row__chevron {
+  flex: none;
+  color: var(--text-tertiary);
+}
+
+/* The 44pt element is the tap area; the 36pt pill is drawn inside it. */
+.conn-row__action {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin-right: var(--space-8);
+  padding: 0;
+  background: transparent;
+  border: 0;
+  font-family: var(--font-body);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.conn-row__action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.conn-row__pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--space-48);
+  height: 36px;
+  padding: 0 var(--space-12);
+  border-radius: var(--radius-full);
+  font-weight: var(--font-weight-semibold);
+  color: var(--accent);
+  transition: opacity var(--motion-arrive) var(--ease-fade);
+}
+
+.conn-row__action--filled .conn-row__pill {
+  background: var(--accent);
+  color: var(--color-on-accent);
+}
+
+.conn-row__action:active:not(:disabled) .conn-row__pill {
+  opacity: 0.7;
+}
+
+/* Footer caption: 13px, --text-secondary. */
+.conn-footer {
+  margin: 0;
+  padding: 0 var(--space-16);
+  font-weight: var(--font-weight-normal);
+  color: var(--text-secondary);
+}
+
+/* ---- Skeleton: same boxes as the real rows ---- */
+
+.conn-row--skeleton {
+  pointer-events: none;
+}
+
+.conn-sk-well {
+  flex: none;
+  display: block;
+  width: var(--space-40);
+  height: var(--space-40);
+  border-radius: var(--radius-md);
+}
+
+.conn-sk-title,
+.conn-sk-sub {
+  display: block;
+  border-radius: var(--radius-sm);
+}
+
+.conn-sk-title {
+  width: 96px;
+  height: 14px;
+}
+
+.conn-sk-sub {
+  width: 140px;
+  height: 12px;
+  margin-top: var(--space-4);
+}
+
+.conn-sk-action {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin-right: var(--space-8);
+}
+
+.conn-sk-pill {
+  display: block;
+  width: var(--space-64);
+  height: 36px;
+  border-radius: var(--radius-full);
+}
+
+.conn-switch-sk {
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.conn-sk-label {
+  display: block;
+  width: 200px;
+  height: 14px;
+  border-radius: var(--radius-sm);
+}
+
+.conn-sk-switch {
+  display: block;
+  width: 51px;
+  height: 31px;
+  border-radius: var(--radius-full);
+}
+
+/* ---- Friend code popup ---- */
+
+.conn-modal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-16);
+}
+
+.conn-code {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 0 var(--space-12);
+  min-height: var(--space-48);
+  background: var(--bg-surface);
+  border: 0.5px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  font-family: var(--font-body);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  transition: border-color var(--motion-arrive) var(--ease-fade);
+}
+
+.conn-code:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+}
+
+.conn-code--error,
+.conn-code--error:focus-within {
+  border-color: var(--status-danger);
+}
+
+.conn-code__prefix {
+  flex: none;
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-tertiary);
+}
+
+.conn-code__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--space-48);
+  padding: 0;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: var(--font-weight-semibold);
+}
+
+.conn-code__input::placeholder {
+  color: var(--text-tertiary);
+  font-weight: var(--font-weight-normal);
+}
+
+/* ---- Settings hub: the Connected accounts row sits inside a ReservedSlot ----
+   The slot wraps the row, so Settings.css's `.settings-row + .settings-row`
+   hairline no longer reaches it or the row after it. Draw both here. */
+
+.settings-connected-slot .settings-row::before,
+.settings-connected-slot + .settings-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 1px;
+  background: var(--border-subtle);
+  /* 14px inset + 18px icon + 12px gap, same as the other hub rows. */
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  left: 44px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conn-row__main--tappable,
+  .conn-row__pill,
+  .conn-code {
+    transition: none;
+  }
+}
+
+body[data-reduce-motion='true'] .conn-row__main--tappable,
+body[data-reduce-motion='true'] .conn-row__pill,
+body[data-reduce-motion='true'] .conn-code {
+  transition: none !important;
+}

@@ -99,6 +99,8 @@ import RouteChunkPlaceholder from './components/RouteChunkPlaceholder'
 const PostDetail = React.lazy(() => import('./pages/PostDetail'))
 // All the posts about one game: /game/:gameId/posts.
 const GamePosts = React.lazy(() => import('./pages/GamePosts'))
+// Settings > Connected accounts. Lazy here for the same reason as PostDetail.
+const SettingsConnected = React.lazy(() => import('./pages/SettingsConnected'))
 // Dev-only visual harnesses. Lazily imported and only registered when
 // import.meta.env.DEV is true so they're stripped from production bundles.
 const ReviewCardDemo = import.meta.env.DEV
@@ -1916,6 +1918,16 @@ function AppContent() {
                 <RequireAuth>
                   <ErrorBoundary>
                     <PageTransition swipeBack><LazyScreen><PlusPaywall /></LazyScreen></PageTransition>
+                  </ErrorBoundary>
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/settings/connected"
+              element={
+                <RequireAuth>
+                  <ErrorBoundary>
+                    <PageTransition swipeBack><LazyScreen><SettingsConnected /></LazyScreen></PageTransition>
                   </ErrorBoundary>
                 </RequireAuth>
               }
