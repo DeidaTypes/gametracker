@@ -186,7 +186,7 @@ export default function WhereToBuy({ gameId }) {
                         key={row.store}
                         type="button"
                         className="wtb-row"
-                        onClick={() => handleRowClick(row.url, row.name)}
+                        onClick={() => handleRowClick(row.url)}
                         aria-label={`Open ${row.name}`}
                       >
                         <span className="wtb-row-text">
