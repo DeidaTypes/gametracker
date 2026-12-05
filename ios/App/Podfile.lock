@@ -23,6 +23,8 @@ PODS:
     - Capacitor
   - CapacitorStatusBar (7.0.6):
     - Capacitor
+  - CapacitorWebAuth (0.1.0):
+    - Capacitor
   - Google-Mobile-Ads-SDK (12.12.0):
     - GoogleUserMessagingPlatform (>= 1.1)
   - GoogleUserMessagingPlatform (3.0.0)
@@ -46,6 +48,7 @@ DEPENDENCIES:
   - "CapacitorPushNotifications (from `../../node_modules/@capacitor/push-notifications`)"
   - "CapacitorShare (from `../../node_modules/@capacitor/share`)"
   - "CapacitorStatusBar (from `../../node_modules/@capacitor/status-bar`)"
+  - CapacitorWebAuth (from `../../plugins/capacitor-web-auth`)
   - "RevenuecatPurchasesCapacitor (from `../../node_modules/@revenuecat/purchases-capacitor`)"
 
 SPEC REPOS:
@@ -79,6 +82,8 @@ EXTERNAL SOURCES:
     :path: "../../node_modules/@capacitor/share"
   CapacitorStatusBar:
     :path: "../../node_modules/@capacitor/status-bar"
+  CapacitorWebAuth:
+    :path: "../../plugins/capacitor-web-auth"
   RevenuecatPurchasesCapacitor:
     :path: "../../node_modules/@revenuecat/purchases-capacitor"
 
@@ -94,6 +99,7 @@ SPEC CHECKSUMS:
   CapacitorPushNotifications: f7e0909b16354405bbf4fd50b1ae5111843220ab
   CapacitorShare: 14b5d7f0a2c6de86dcad8995da80fb707ee32f62
   CapacitorStatusBar: a3acb591ff56301e28aa1a01791ba74a8e1faabb
+  CapacitorWebAuth: f403b102d2766990cc1a83fff58ded46aa1efae3
   Google-Mobile-Ads-SDK: 4dde70a8c18d96b14f9548759b8cec6ecb0bc3e6
   GoogleUserMessagingPlatform: f8d0cdad3ca835406755d0a69aa634f00e76d576
   IONFilesystemLib: e6610c2b260d15e4b9cb9d5e37a87095479b669e
@@ -101,6 +107,6 @@ SPEC CHECKSUMS:
   RevenueCat: 9357239a9f0978285e68983637b8a602e65c94f0
   RevenuecatPurchasesCapacitor: a922e9f7c1a009625b91e99de81f0308efb7c7ef
 
-PODFILE CHECKSUM: bd0a66c6621a55f5483c9430f96c39cefaf27896
+PODFILE CHECKSUM: ebc79d5e81b0758a556d0ad814cb8626a588a644
 
 COCOAPODS: 1.13.0

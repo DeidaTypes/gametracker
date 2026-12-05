@@ -1,0 +1,21 @@
+{
+  "name": "capacitor-web-auth",
+  "version": "0.1.0",
+  "description": "Opens a web sign-in page in iOS's own sign-in sheet (ASWebAuthenticationSession) and returns the callback URL.",
+  "private": true,
+  "type": "module",
+  "main": "index.js",
+  "files": [
+    "ios/Sources",
+    "CapacitorWebAuth.podspec",
+    "index.js"
+  ],
+  "peerDependencies": {
+    "@capacitor/core": ">=7.0.0"
+  },
+  "capacitor": {
+    "ios": {
+      "src": "ios"
+    }
+  }
+}

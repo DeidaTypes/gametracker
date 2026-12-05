@@ -4,6 +4,7 @@ import { capturePendingReferral } from './inviteService'
 import { parseRecoveryParams, establishRecoverySession } from './passwordReset'
 import { runResumeSequence, cancelResumeSequence, markBackgrounded } from './resumeSequence'
 import { initPush } from './pushService'
+import { parseLinkCallback } from '../utils/platformLink'
 
 /**
  * Module-level Capacitor app-lifecycle wiring.
@@ -168,6 +169,20 @@ function handleAppUrl(url) {
     const target = `${parsed.host || ''}${parsed.pathname || ''}`
     if (/reset-password/.test(target)) {
       handleRecoveryUrl(url, parsed)
+      return
+    }
+
+    // Platform sign-in return: checkpoint://link/<provider>?result=<code>.
+    // The sign-in sheet normally catches this callback itself; this is the
+    // fallback when the app is opened with it. It is announced and nothing
+    // else: no deep link, no navigation.
+    const link = parseLinkCallback(url)
+    if (link) {
+      window.dispatchEvent(
+        new CustomEvent('app:platform-link', {
+          detail: { provider: link.provider, result: link.result },
+        }),
+      )
       return
     }
 
