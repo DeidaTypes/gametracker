@@ -15,6 +15,7 @@ import {
   LuBookmark,
   LuBookmarkCheck,
   LuFlag,
+  LuImage,
 } from 'react-icons/lu'
 import { HiDotsVertical, HiPlus } from 'react-icons/hi'
 import {
@@ -42,6 +43,7 @@ import { COVER_FALLBACK } from '../utils/coverFallback'
 import { getGameNavStub } from '../utils/gameNavStub'
 import AddGamesModal from '../components/AddGamesModal'
 import EditListModal from '../components/EditListModal'
+import CoverEditor from '../components/CoverEditor'
 import ActionSheet from '../components/ActionSheet'
 import MenuSheet from '../components/MenuSheet'
 import DeleteConfirmModal from '../components/DeleteConfirmModal'
@@ -181,6 +183,7 @@ function ListDetail() {
   const [isLoading, setIsLoading] = useState(cachedList === undefined)
   const [loadError, setLoadError] = useState(false)
   const [showActionSheet, setShowActionSheet] = useState(false)
+  const [showCoverEditor, setShowCoverEditor] = useState(false)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [showAddGames, setShowAddGames] = useState(false)
   const [currentUserId, setCurrentUserId] = useState(null)
@@ -942,6 +945,7 @@ function ListDetail() {
         ...shareItem,
         { icon: <LuMaximize2 size={18} />, label: 'Clear mode', onClick: () => setIsClearMode(true) },
         { icon: <LuPencil size={18} />, label: 'Edit details', onClick: openDescEdit },
+        { icon: <LuImage size={18} />, label: 'Edit cover', onClick: () => setShowCoverEditor(true) },
         {
           icon: <LuUsers size={18} />,
           label: 'Manage collaborators',
@@ -994,6 +998,28 @@ function ListDetail() {
     setEditListFieldError(null)
     setEditListDraftOverride(null)
     setEditListSaving(false)
+  }
+
+  // The cover editor reads the list as it is when it opens: games in list order.
+  const coverEditorList = useMemo(
+    () => (showCoverEditor && listInfo ? { ...listInfo, games } : null),
+    [showCoverEditor, listInfo, games]
+  )
+
+  // The editor has already patched the shared caches; this keeps the page's own copy in step.
+  const handleCoverSaved = (saved) => {
+    setListInfo((l) =>
+      l
+        ? {
+            ...l,
+            cover: saved.cover,
+            coverText: saved.coverText,
+            coverSubtext: saved.coverSubtext,
+            coverImageUrl: saved.coverImageUrl,
+            updatedAt: saved.updatedAt,
+          }
+        : l
+    )
   }
 
   const handleEditListSave = async ({ name, description, isPublic }) => {
@@ -1566,6 +1592,14 @@ function ListDetail() {
         <ClearModeOverlay
           games={visibleGames}
           onClose={() => setIsClearMode(false)}
+        />
+      )}
+
+      {isOwner && showCoverEditor && coverEditorList && (
+        <CoverEditor
+          list={coverEditorList}
+          onClose={() => setShowCoverEditor(false)}
+          onSaved={handleCoverSaved}
         />
       )}
 

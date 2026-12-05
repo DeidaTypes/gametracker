@@ -1,7 +1,9 @@
 import React, { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { LuImage } from 'react-icons/lu'
 import ActionSheet from '../ActionSheet'
 import CollaboratorSheet from '../CollaboratorSheet'
+import CoverEditor from '../CoverEditor'
 import DeleteConfirmModal from '../DeleteConfirmModal'
 import ShareMenu from '../ShareMenu'
 import { showToast } from '../Toast'
@@ -64,6 +66,7 @@ export default function ListCardActionHost({
   const [showCollaboratorSheet, setShowCollaboratorSheet] = useState(false)
   const [collaborators, setCollaborators] = useState([])
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
+  const [coverEditorOpen, setCoverEditorOpen] = useState(false)
 
   const isOwner = isListCardOwner(list, currentUserId)
   const kind = listCardMenuKind(list, currentUserId)
@@ -128,6 +131,11 @@ export default function ListCardActionHost({
             label: list.description?.trim() ? 'Edit description' : 'Add a description',
             onClick: handleEditDescription,
           },
+          {
+            icon: <LuImage size={18} aria-hidden="true" />,
+            label: 'Edit cover',
+            onClick: () => setCoverEditorOpen(true),
+          },
           { label: 'Share', onClick: handleShare },
           {
             label: list.isPinned ? 'Unpin from profile' : 'Pin to profile',
@@ -179,6 +187,10 @@ export default function ListCardActionHost({
           setShowCollaboratorSheet(false)
         }}
       />
+
+      {isOwner && coverEditorOpen && list ? (
+        <CoverEditor list={list} onClose={() => setCoverEditorOpen(false)} />
+      ) : null}
 
       <DeleteConfirmModal
         isOpen={showDeleteConfirm}
