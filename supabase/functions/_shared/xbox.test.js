@@ -156,7 +156,16 @@ describe('xuidFromLookup', () => {
   it('collapses runs of spaces but does not ignore them', () => {
     assert.equal(xuidFromLookup(ACCOUNT, 'Test   Pilot'), XUID)
     assert.equal(xuidFromLookup(ACCOUNT, 'TestPilot'), null)
-    assert.equal(xuidFromLookup(profile({ Gamertag: 'The Anti Fail' }), 'The Antifail'), null)
+    assert.equal(xuidFromLookup(profile({ Gamertag: 'Night Owl' }), 'Nightowl'), null)
+  })
+
+  it('is null for a lookalike with extra letters', () => {
+    const owl = profile({ Gamertag: 'Night Owl', ModernGamertag: 'Night Owl', UniqueModernGamertag: 'Night Owl' })
+    assert.equal(xuidFromLookup(owl, 'Night Owl'), XUID)
+    assert.equal(xuidFromLookup(owl, 'Night Owls'), null)
+    assert.equal(xuidFromLookup(owl, 'Night Owl2'), null)
+    assert.equal(xuidFromLookup(owl, 'The Night Owl'), null)
+    assert.equal(xuidFromLookup(owl, 'Night Ow'), null)
   })
 
   it('compares a typed "#1234" suffix against UniqueModernGamertag', () => {
@@ -254,16 +263,16 @@ describe('titlesFrom', () => {
   })
 
   it('includes Xbox 360 titles and marks them legacy', () => {
-    const only360 = titleListEntry({ titleId: '1313671254', name: 'Old Game', devices: ['Xbox360'], mediaItemType: 'Xbox360Game' })
-    const arcade = titleListEntry({ titleId: '1313671255', name: 'Arcade Game', devices: ['Xbox360', 'XboxOne'], mediaItemType: 'XboxArcadeGame' })
-    const devices360 = titleListEntry({ titleId: '1313671256', name: 'Odd Game', devices: ['Xbox360'], mediaItemType: 'Application' })
-    const backCompat = titleListEntry({ titleId: '1313671257', name: 'Back Compat', devices: ['Xbox360', 'XboxOne', 'XboxSeries'], mediaItemType: 'Application' })
+    const only360 = titleListEntry({ titleId: '1000000001', name: 'Old Game', devices: ['Xbox360'], mediaItemType: 'Xbox360Game' })
+    const arcade = titleListEntry({ titleId: '1000000002', name: 'Arcade Game', devices: ['Xbox360', 'XboxOne'], mediaItemType: 'XboxArcadeGame' })
+    const devices360 = titleListEntry({ titleId: '1000000003', name: 'Odd Game', devices: ['Xbox360'], mediaItemType: 'Application' })
+    const backCompat = titleListEntry({ titleId: '1000000004', name: 'Back Compat', devices: ['Xbox360', 'XboxOne', 'XboxSeries'], mediaItemType: 'Application' })
     const out = titlesFrom({ titles: [only360, arcade, devices360, backCompat] })
     assert.deepEqual(out.map((t) => [t.id, t.legacy]), [
-      ['1313671254', true],
-      ['1313671255', true],
-      ['1313671256', true],
-      ['1313671257', false],
+      ['1000000001', true],
+      ['1000000002', true],
+      ['1000000003', true],
+      ['1000000004', false],
     ])
   })
 
@@ -330,12 +339,12 @@ function modernAchievement(over = {}) {
     serviceConfigId: '00000000-0000-0000-0000-000000000000',
     name: 'First Win',
     progressState: 'Achieved',
-    progression: { requirements: [], timeUnlocked: '2023-09-18T03:20:52.0770000Z' },
+    progression: { requirements: [], timeUnlocked: '2024-05-11T14:07:33.4120000Z' },
     mediaAssets: [{ name: 'icon', type: 'Icon', url: 'https://images-eds-ssl.xboxlive.com/image?url=x' }],
     isSecret: true,
     description: 'Win a match',
     rewards: [{ name: null, description: null, value: '10', type: 'Gamerscore', valueType: 'Int' }],
-    rarity: { currentCategory: 'Common', currentPercentage: '37.68' },
+    rarity: { currentCategory: 'Common', currentPercentage: '41.25' },
     ...over,
   }
 }
@@ -364,9 +373,9 @@ describe('achievementsFrom (modern)', () => {
       name: 'First Win',
       description: 'Win a match',
       iconUrl: 'https://images-eds-ssl.xboxlive.com/image?url=x',
-      percent: 37.68,
+      percent: 41.25,
       unlocked: true,
-      unlockedAt: '2023-09-18T03:20:52.077Z',
+      unlockedAt: '2024-05-11T14:07:33.412Z',
       gamerscore: 10,
     })
     assert.equal(locked.unlocked, false)
@@ -374,6 +383,20 @@ describe('achievementsFrom (modern)', () => {
     assert.equal(locked.description, null)
     assert.equal(locked.percent, 3.1)
     assert.equal(locked.gamerscore, 25)
+  })
+
+  it('turns the Gamerscore reward string into an integer', () => {
+    const [a, b, c] = achievementsFrom({
+      achievements: [
+        modernAchievement({ id: '1', rewards: [{ type: 'Gamerscore', value: '10' }] }),
+        modernAchievement({ id: '2', rewards: [{ type: 'Gamerscore', value: '250' }] }),
+        modernAchievement({ id: '3', rewards: [{ type: 'Gamerscore', value: 'lots' }] }),
+      ],
+    }, false)
+    assert.equal(a.gamerscore, 10)
+    assert.equal(b.gamerscore, 250)
+    assert.equal(c.gamerscore, null)
+    assert.equal(Number.isInteger(a.gamerscore), true)
   })
 
   it('turns a year-1 unlock date into null', () => {
@@ -426,7 +449,7 @@ describe('achievementsFrom (legacy)', () => {
   const body = [
     {
       id: '30',
-      titleId: '1313671254',
+      titleId: '1000000001',
       name: 'Old Win',
       unlocked: true,
       isSecret: false,
@@ -434,8 +457,8 @@ describe('achievementsFrom (legacy)', () => {
       imageId: '30',
       description: 'You did it',
       lockedDescription: 'Do it',
-      timeUnlocked: '2014-08-22T17:43:38.9900000Z',
-      rarity: { currentCategory: 'Common', currentPercentage: '14.92' },
+      timeUnlocked: '2013-03-14T09:12:05.2500000Z',
+      rarity: { currentCategory: 'Common', currentPercentage: '8.5' },
     },
     {
       id: '31',
@@ -462,9 +485,9 @@ describe('achievementsFrom (legacy)', () => {
       name: 'Old Win',
       description: 'You did it',
       iconUrl: null,
-      percent: 14.92,
+      percent: 8.5,
       unlocked: true,
-      unlockedAt: '2014-08-22T17:43:38.990Z',
+      unlockedAt: '2013-03-14T09:12:05.250Z',
       gamerscore: 15,
     })
     assert.equal(b.iconUrl, null)
@@ -477,6 +500,12 @@ describe('achievementsFrom (legacy)', () => {
     assert.equal(b.unlockedAt, null)
     assert.equal(c.unlocked, true)
     assert.equal(c.unlockedAt, null)
+  })
+
+  it('reads gamerscore when it is a number', () => {
+    const [a] = achievementsFrom([{ id: '1', name: 'X', unlocked: true, gamerscore: 25, timeUnlocked: '2013-03-14T09:12:05Z' }], true)
+    assert.equal(a.gamerscore, 25)
+    assert.equal(Number.isInteger(a.gamerscore), true)
   })
 
   it('does not treat the string "true" as unlocked, and reads { achievements: [...] } too', () => {
@@ -501,9 +530,16 @@ describe('minutesFrom', () => {
   it('maps titleId -> whole minutes from statlistscollection', () => {
     const map = minutesFrom({
       groups: [],
-      statlistscollection: [{ arrangebyfield: 'xuid', arrangebyfieldid: XUID, stats: [stat('1000000001', '2790'), stat('1000000002', '61.4')] }],
+      statlistscollection: [{ arrangebyfield: 'xuid', arrangebyfieldid: XUID, stats: [stat('1000000001', '1830'), stat('1000000002', '61.4')] }],
     })
-    assert.deepEqual([...map], [['1000000001', 2790], ['1000000002', 61]])
+    assert.deepEqual([...map], [['1000000001', 1830], ['1000000002', 61]])
+  })
+
+  it('reads the lowercase titleid key (and skips a non-numeric value)', () => {
+    const map = minutesFrom({
+      statlistscollection: [{ stats: [{ name: 'MinutesPlayed', titleid: '1000000001', value: '90' }, { name: 'MinutesPlayed', titleid: '1000000002', value: 'n/a' }] }],
+    })
+    assert.deepEqual([...map], [['1000000001', 90]])
   })
 
   it('ignores other stat names, bad values and bad ids', () => {
@@ -569,8 +605,8 @@ describe('request paths', () => {
     assert.equal(accountPath(XUID), `/account/${XUID}`)
     assert.equal(titlesPath(XUID), `/achievements/player/${XUID}`)
     assert.equal(modernAchievementsPath(XUID, '1000000001'), `/achievements/player/${XUID}/1000000001`)
-    assert.equal(legacyAchievementsPath(XUID, '1313671254'), `/achievements/player/${XUID}/title/1313671254`)
-    assert.equal(x360AchievementsPath(XUID, '1313671254'), `/achievements/x360/${XUID}/title/1313671254`)
+    assert.equal(legacyAchievementsPath(XUID, '1000000001'), `/achievements/player/${XUID}/title/1000000001`)
+    assert.equal(x360AchievementsPath(XUID, '1000000001'), `/achievements/x360/${XUID}/title/1000000001`)
     for (const fn of [accountPath, titlesPath]) assert.equal(fn('../x'), null)
     for (const fn of [modernAchievementsPath, legacyAchievementsPath, x360AchievementsPath]) {
       assert.equal(fn(XUID, '1/../x'), null)

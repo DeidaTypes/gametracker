@@ -955,7 +955,8 @@ async function syncXboxUser(db: any, row: any, deadline: number, run: { halted: 
         if (error) throw new Error(`map upsert: ${error.message}`)
       }
 
-      const stats: Record<string, unknown> = { titles: titles.length }
+      // The Games count: the titles that are synced, so it matches the Games list.
+      const stats: Record<string, unknown> = { titles: active.length }
       const gamerscore = gamerscoreFromDelta(state.accountGamerscore, state.titleSumAtAccount, titles)
       if (gamerscore !== null) stats.gamerscore = gamerscore
       await setStats(db, userId, 'xbox', stats)
