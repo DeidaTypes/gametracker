@@ -65,124 +65,18 @@
    action-button row keep their own natural alignment below.
    ============================================================ */
 
-/* Identity detail below the player card: bio, social links, and the
-   visitor action row. Every child is conditional, so with none of them
-   present this collapses to zero height and the tabs sit directly under
-   the card. */
-.profile-ig-hero {
-  padding: 14px var(--page-padding) 0;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
+/* Bio, links, and empty-bio CTA inside ProfilePlayerCard `.ppc__more`. */
+
+.ppc__more .profile-ig-hero__bio-wrap {
+  margin-top: var(--space-8);
 }
 
-/* ── Row 1: Avatar ── */
-
-/* Avatar — 84px circle with 2px cobalt ring */
-.profile-ig-hero__avatar {
-  width: 84px;
-  height: 84px;
-  flex-shrink: 0;
-  display: block;
-  border-radius: var(--radius-full);
-  overflow: hidden;
-  padding: 0;
-  background: var(--bg-surface);
-  border: 2px solid var(--accent);
-  cursor: default;
-  -webkit-tap-highlight-color: transparent;
-  transition: border-color var(--transition-fast);
+.ppc__more .profile-ig-hero__bio-cta {
+  margin-top: var(--space-8);
 }
-
-.profile-ig-hero__avatar--editable {
-  cursor: pointer;
-}
-
-.profile-ig-hero__avatar--editable:hover {
-  border-color: var(--accent-hover);
-}
-
-.profile-ig-hero__avatar-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.profile-ig-hero__avatar-fallback {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-primary);
-  font-family: var(--font-body);
-  font-size: 28px;
-  font-weight: var(--font-weight-bold);
-  line-height: 1;
-}
-
-/* ── Row 2: Display name ── */
-
-.profile-ig-hero__name {
-  margin: 16px 0 0;
-  font-family: var(--font-body);
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.3;
-  color: var(--text-primary);
-}
-
-/* ── Row 3: @username ── */
-
-.profile-ig-hero__handle {
-  margin: 4px 0 0;
-  font-family: var(--font-body);
-  font-size: 13px;
-  font-weight: var(--font-weight-normal);
-  line-height: 1.3;
-  color: var(--text-secondary);
-}
-
-/* ── Live status line ── */
-
-.profile-ig-hero__live-status {
-  margin: 6px 0 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-family: var(--font-body);
-  font-size: 13px;
-  font-weight: var(--font-weight-normal);
-  line-height: 1.3;
-  color: var(--accent);
-}
-
-.profile-ig-hero__live-dot {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background-color: var(--accent);
-  flex-shrink: 0;
-  animation: live-pulse 2s ease-in-out infinite;
-}
-
-@keyframes live-pulse {
-  0%, 100% { opacity: 1; }
-  50%       { opacity: 0.35; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .profile-ig-hero__live-dot {
-    animation: none;
-  }
-}
-
-/* ── Row 4: Bio ── */
 
 .profile-ig-hero__bio-wrap {
-  margin-top: 10px;
+  margin-top: 0;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -247,7 +141,7 @@ p.profile-ig-hero__bio {
 /* Empty-bio CTA on own profile */
 .profile-ig-hero__bio-cta {
   align-self: flex-start;
-  margin-top: 10px;
+  margin-top: 0;
   background: none;
   border: none;
   padding: 0;
@@ -265,69 +159,47 @@ p.profile-ig-hero__bio {
   color: var(--accent);
 }
 
-/* Best answers + socials — one quiet extras row under the bio */
-.profile-ig-hero__extras {
-  margin-top: 10px;
+.profile-links {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 16px;
+  gap: 0 18px;
+  margin-top: 6px;
 }
 
-.profile-ig-hero__extra {
+.profile-links__social {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 14px 0;
-  margin: -14px 0;
-  background: none;
+  gap: var(--space-4);
+  padding: 0;
+  margin: 0;
   border: none;
+  background: none;
   font-family: var(--font-body);
-  font-size: 13.5px;
-  line-height: 1.2;
-  color: var(--text-tertiary);
+  font-size: 14px;
+  font-weight: var(--font-weight-medium);
+  line-height: 1.3;
+  color: var(--text-secondary);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: opacity var(--transition-fast);
-  max-width: 100%;
 }
 
-.profile-ig-hero__extra > svg {
-  flex-shrink: 0;
+.profile-links__social svg:last-child {
+  color: var(--text-tertiary);
 }
 
-.profile-ig-hero__extra-label {
-  color: var(--text-secondary);
-}
-
-.profile-ig-hero__extra-label--handle {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 140px;
-}
-
-.profile-ig-hero__extra-strong {
-  font-weight: var(--font-weight-semibold);
-  color: var(--text-primary);
-}
-
-.profile-ig-hero__extra:hover {
-  opacity: 0.85;
-}
-
-.profile-ig-hero__extra:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: var(--radius-xs);
-}
-
-/* ── Action buttons row ── */
-.profile-ig-hero__actions {
-  display: flex;
+.profile-links__icon {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 16px;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* flex: 1 makes a lone button fill the row; two buttons split it evenly */
@@ -386,6 +258,24 @@ p.profile-ig-hero__bio {
 /* Following state — quiet toggle, secondary style with border-strong */
 .profile-ig-btn--following {
   border-color: var(--border-strong);
+}
+
+.profile-ig-btn--compact {
+  flex: none;
+  padding: 0 18px;
+}
+
+.profile-tab__count {
+  margin-left: 6px;
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+}
+
+.profile-home__ratings-anchor {
+  scroll-margin-top: calc(var(--safe-area-inset-top) + var(--ppc-bar-height) + 64px);
 }
 
 /* ── Open header skeleton (username → UUID resolving) ── */
@@ -527,10 +417,10 @@ p.profile-ig-hero__bio {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .profile-ig-hero__avatar,
   .profile-ig-hero__bio-toggle,
   .profile-ig-hero__bio-cta,
-  .profile-ig-hero__extra,
+  .profile-links__social,
+  .profile-links__icon,
   .profile-ig-btn,
   .profile-tab {
     transition: none;
@@ -1792,11 +1682,6 @@ body[data-reduce-motion='true'] .profile-favorite-card__cover--lifted {
     padding: 11px 12px;
   }
 
-  /* Inline stats line: tighten slightly so 4 segments still fit one
-     comfortable wrap on narrow screens. */
-  .profile-ig-hero__stats-line {
-    font-size: 12px;
-  }
 }
 
 @media (min-width: 769px) {

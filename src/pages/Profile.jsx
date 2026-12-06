@@ -22,6 +22,7 @@ import {
   LuLink,
   LuUserX,
   LuFlag,
+  LuArrowUpRight,
 } from 'react-icons/lu'
 import {
   HiOutlineHeart,
@@ -113,6 +114,7 @@ import ProfilePhotoMenus, { EMPTY_PROFILE_HEADER_PREVIEW } from '../components/P
 import ProfileLevelRow from '../components/level/ProfileLevelRow'
 import LevelPopup from '../components/level/LevelPopup'
 import { useLevel } from '../hooks/useLevel'
+import { useMotionPreference } from '../hooks/useMotionPreference'
 import { loadMyXpExtras } from '../services/xpService'
 import ProfileRatingsChart, { MIN_RATINGS_FOR_CHART, meanRating } from '../components/ProfileRatingsChart'
 import ProfileTasteDNA from '../components/ProfileTasteDNA'
@@ -908,6 +910,31 @@ function Profile() {
   const [showEditModal, setShowEditModal] = useState(false)
   const [levelPopupOpen, setLevelPopupOpen] = useState(false)
   const openLevelPopup = useCallback(() => setLevelPopupOpen(true), [])
+  const { reduced: motionReduced } = useMotionPreference()
+  const ratingScrollPending = useRef(false)
+  const [ratingsAnchorNode, setRatingsAnchorNode] = useState(null)
+  const ratingsAnchorRef = useCallback((node) => {
+    setRatingsAnchorNode(node)
+  }, [])
+  const onRatingClick = useCallback(() => {
+    ratingScrollPending.current = true
+    if (activeTab !== 'home') {
+      setActiveTab('home')
+    }
+  }, [activeTab])
+  useEffect(() => {
+    if (!ratingScrollPending.current || activeTab !== 'home' || !ratingsAnchorNode) {
+      return undefined
+    }
+    const id = requestAnimationFrame(() => {
+      ratingsAnchorNode.scrollIntoView({
+        block: 'start',
+        behavior: motionReduced ? 'auto' : 'smooth',
+      })
+      ratingScrollPending.current = false
+    })
+    return () => cancelAnimationFrame(id)
+  }, [ratingsAnchorNode, activeTab, motionReduced])
   const [showBioSheet, setShowBioSheet] = useState(false)
   const [showSortSheet, setShowSortSheet] = useState(false)
   const [showCreateListModal, setShowCreateListModal] = useState(false)
@@ -2018,6 +2045,86 @@ function Profile() {
     (p) => (profile[p.profileField] || '').trim().length > 0
   )
 
+  // PR-4 renders <ProfilePlatformsLink> here
+  const platformsLink = null
+
+  const profileCardActions = isOwnProfile ? (
+    <button
+      type="button"
+      className="profile-ig-btn profile-ig-btn--secondary profile-ig-btn--compact"
+      onClick={() => setShowEditModal(true)}
+    >
+      Edit profile
+    </button>
+  ) : (
+    <>
+      <button
+        type="button"
+        className={`profile-ig-btn profile-ig-btn--compact${
+          following
+            ? ' profile-ig-btn--secondary profile-ig-btn--following'
+            : ' profile-ig-btn--follow'
+        }`}
+        onClick={handleFollowToggle}
+        disabled={followPending}
+        aria-pressed={following ? 'true' : 'false'}
+        aria-label={following ? 'Unfollow' : 'Follow'}
+      >
+        {following && <LuCheck size={16} aria-hidden="true" />}{' '}
+        {following ? 'Following' : 'Follow'}
+      </button>
+      {showMessageAction && (
+        <button
+          type="button"
+          className="profile-ig-btn profile-ig-btn--secondary profile-ig-btn--compact"
+          onClick={handleMessageUser}
+          aria-label="Send message"
+        >
+          Message
+        </button>
+      )}
+    </>
+  )
+
+  const profileSocialLinks =
+    setSocials.length === 1 ? (
+      (() => {
+        const p = setSocials[0]
+        const handle = (profile[p.profileField] || '').trim()
+        const Icon = p.Icon
+        return (
+          <button
+            type="button"
+            className="profile-links__social"
+            onClick={() => openExternalLink(p.url(handle))}
+            aria-label={`Open ${p.key} profile @${handle}`}
+          >
+            <Icon size={14} aria-hidden="true" />
+            <span>@{handle}</span>
+            <LuArrowUpRight size={12} aria-hidden="true" />
+          </button>
+        )
+      })()
+    ) : (
+      setSocials.map((p) => {
+        const handle = (profile[p.profileField] || '').trim()
+        const Icon = p.Icon
+        return (
+          <button
+            type="button"
+            key={p.key}
+            className="profile-links__icon"
+            onClick={() => openExternalLink(p.url(handle))}
+            aria-label={`Open ${p.key} profile @${handle}`}
+          >
+            <Icon size={18} aria-hidden="true" />
+          </button>
+        )
+      })
+    )
+
+  const hasProfileLinks = platformsLink || setSocials.length > 0
+
   const favoriteGames = profile.favoriteGames || []
 
   return (
@@ -2040,9 +2147,7 @@ function Profile() {
           gamesCount={gamesCount}
           hoursPlayed={hoursPlayed}
           statsLoading={profileLoading}
-          reviewsCount={reviewsCount}
           avgRating={avgRating}
-          listsCount={listsCount}
           bestAnswersCount={bestAnswersCount}
           joinedYear={joinedYear}
           careerLoading={careerLoading}
@@ -2060,20 +2165,23 @@ function Profile() {
                   state: { gamesCountHint: gamesCount },
                 })
           }
-          onReviewsClick={() => setActiveTab('reviews')}
-          onListsClick={() => setActiveTab('lists')}
+          onHoursClick={() => setActiveTab('diary')}
+          onRatingClick={onRatingClick}
+          onLevelClick={openLevelPopup}
           onBestAnswersClick={() => navigate(`/user/${profilePathSegment}/best-answers`)}
           level={levelLoading ? null : playerLevel}
           progress={levelLoading ? null : levelProgress}
-        />
-
-        {/* ═════════════════════════════════════════════════════════
-            IDENTITY DETAIL — bio, social links, and the primary
-            action, all below the card. Each hides when it has nothing
-            to show, so an own profile with no bio set renders just the
-            card and the tabs.
-            ═════════════════════════════════════════════════════════ */}
-        <section className="profile-ig-hero">
+          actions={profileCardActions}
+          tasteMatch={
+            !isOwnProfile ? (
+              <ProfileTasteMatchBanner
+                viewerId={user?.id}
+                ownerId={targetUserId}
+                variant="inline"
+              />
+            ) : null
+          }
+        >
           {profile.bio ? (
             <div className="profile-ig-hero__bio-wrap">
               <p
@@ -2118,64 +2226,13 @@ function Profile() {
               </button>
             )
           )}
-
-          {setSocials.length > 0 && (
-            <div className="profile-ig-hero__extras">
-              {setSocials.map((p) => {
-                const handle = (profile[p.profileField] || '').trim()
-                const Icon = p.Icon
-                return (
-                  <button
-                    type="button"
-                    key={p.key}
-                    className="profile-ig-hero__extra"
-                    onClick={() => openExternalLink(p.url(handle))}
-                    aria-label={`Open ${p.key} profile @${handle}`}
-                  >
-                    <Icon size={14} aria-hidden="true" />
-                    <span className="profile-ig-hero__extra-label profile-ig-hero__extra-label--handle">
-                      @{handle}
-                    </span>
-                  </button>
-                )
-              })}
+          {hasProfileLinks && (
+            <div className="profile-links">
+              {platformsLink}
+              {setSocials.length > 0 ? profileSocialLinks : null}
             </div>
           )}
-
-          {!isOwnProfile && (
-            <ProfileTasteMatchBanner viewerId={user?.id} ownerId={targetUserId} />
-          )}
-
-          {!isOwnProfile && (
-            <div className="profile-ig-hero__actions">
-              <button
-                type="button"
-                className={`profile-ig-btn${
-                  following
-                    ? ' profile-ig-btn--secondary profile-ig-btn--following'
-                    : ' profile-ig-btn--follow'
-                }`}
-                onClick={handleFollowToggle}
-                disabled={followPending}
-                aria-pressed={following ? 'true' : 'false'}
-                aria-label={following ? 'Unfollow' : 'Follow'}
-              >
-                {following && <LuCheck size={16} aria-hidden="true" />}{' '}
-                {following ? 'Following' : 'Follow'}
-              </button>
-              {showMessageAction && (
-                <button
-                  type="button"
-                  className="profile-ig-btn profile-ig-btn--secondary"
-                  onClick={handleMessageUser}
-                  aria-label="Send message"
-                >
-                  Message
-                </button>
-              )}
-            </div>
-          )}
-        </section>
+        </ProfilePlayerCard>
 
         {/* ═════════════════════════════════════════════════════════
             OVERFLOW SHEET (⋯) — self vs visitor get entirely different
@@ -2256,25 +2313,40 @@ function Profile() {
             ═════════════════════════════════════════════════════════ */}
         <div className="profile-tabs" role="tablist" aria-label="Profile sections">
           {[
-            { id: 'home', label: 'Home' },
-            { id: 'reviews', label: 'Reviews' },
-            { id: 'lists', label: 'Lists' },
-            { id: 'diary', label: 'Diary' },
+            { id: 'home', label: 'Home', count: null },
+            { id: 'reviews', label: 'Reviews', count: reviewsCount },
+            { id: 'lists', label: 'Lists', count: listsCount },
+            { id: 'diary', label: 'Diary', count: null },
           ].map((tab) => {
             const isActive = activeTab === tab.id
+            const showCount = tab.count != null && tab.count > 0
+            const tabAriaLabel =
+              tab.id === 'reviews' && showCount
+                ? `Reviews, ${tab.count}`
+                : tab.id === 'lists' && showCount
+                  ? `Lists, ${tab.count}`
+                  : undefined
             return (
               <button
                 key={tab.id}
                 type="button"
                 role="tab"
                 aria-selected={isActive}
+                aria-label={tabAriaLabel}
                 className={`profile-tab${isActive ? ' profile-tab--active' : ''}`}
                 onClick={() => {
                   if (!isActive) hapticImpact('Light')
                   setActiveTab(tab.id)
                 }}
               >
-                <span className="profile-tab__label">{tab.label}</span>
+                <span className="profile-tab__label">
+                  {tab.label}
+                  {showCount && (
+                    <span className="profile-tab__count" aria-hidden="true">
+                      {tab.count.toLocaleString('en-US')}
+                    </span>
+                  )}
+                </span>
                 {isActive && (
                   <motion.span
                     layoutId="profile-tab-underline"
@@ -2320,6 +2392,7 @@ function Profile() {
                   levelTier={levelTier}
                   levelXpTotal={levelXpTotal}
                   onOpenLevelPopup={openLevelPopup}
+                  ratingsAnchorRef={ratingsAnchorRef}
                 />
               )}
 
@@ -2756,6 +2829,7 @@ function HomeTab({
   levelTier,
   levelXpTotal,
   onOpenLevelPopup,
+  ratingsAnchorRef,
 }) {
   const [tasteVisible, setTasteVisible] = useState(false)
   const [tasteLoading, setTasteLoading] = useState(true)
@@ -2830,11 +2904,13 @@ function HomeTab({
         {tasteVisible && ratingsVisible && (
           <hr className="profile-home__hairline" aria-hidden="true" />
         )}
-        <ProfileRatingsChart
-          reviews={allReviews}
-          onReviewTap={onReviewTap}
-          embedded
-        />
+        <div ref={ratingsAnchorRef} className="profile-home__ratings-anchor">
+          <ProfileRatingsChart
+            reviews={allReviews}
+            onReviewTap={onReviewTap}
+            embedded
+          />
+        </div>
       </section>
     </div>
   )

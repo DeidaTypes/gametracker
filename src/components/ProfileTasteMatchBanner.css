@@ -57,3 +57,10 @@
   border-radius: 50%;
   flex-shrink: 0;
 }
+
+.ptmb-inline {
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: var(--font-weight-semibold);
+  color: var(--accent-review);
+}

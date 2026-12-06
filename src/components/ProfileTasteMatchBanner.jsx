@@ -16,7 +16,7 @@ const TOP_SHARED_GENRES = 2
  * should already gate on `!isOwnProfile`, this is belt-and-suspenders),
  * or when the engine hasn't computed enough signal for this pair yet.
  */
-export default function ProfileTasteMatchBanner({ viewerId, ownerId }) {
+export default function ProfileTasteMatchBanner({ viewerId, ownerId, variant = 'default' }) {
   const [match, setMatch] = useState(null)
   const [loaded, setLoaded] = useState(false)
 
@@ -42,6 +42,12 @@ export default function ProfileTasteMatchBanner({ viewerId, ownerId }) {
   }, [viewerId, ownerId])
 
   if (!loaded || !match) return null
+
+  if (variant === 'inline') {
+    return (
+      <span className="ptmb-inline">{Math.round(match.score)}% taste match</span>
+    )
+  }
 
   const topGenres = (match.genres || []).slice(0, TOP_SHARED_GENRES)
 

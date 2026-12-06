@@ -5,8 +5,8 @@ import { normalizeUserId } from '../services/levelCache'
 import LevelRing from './level/LevelRing'
 import './Avatar.css'
 
-/** xs/sm/md/lg/xl — the one size scale every avatar in the app uses. */
-export const AVATAR_SIZES = { xs: 24, sm: 32, md: 40, lg: 56, xl: 64 }
+/** xs/sm/md/lg/xl/xxl — the one size scale every avatar in the app uses. */
+export const AVATAR_SIZES = { xs: 24, sm: 32, md: 40, lg: 56, xl: 64, xxl: 80 }
 
 /**
  * Avatar — the single shared user-avatar primitive for the whole app.
