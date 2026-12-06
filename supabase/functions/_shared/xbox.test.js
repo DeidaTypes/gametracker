@@ -1,0 +1,592 @@
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
+import {
+  accountPath,
+  achievementsFrom,
+  bioHasCode,
+  changedXboxTitles,
+  igdbSearchTerm,
+  legacyAchievementsPath,
+  lookupPath,
+  minutesFrom,
+  modernAchievementsPath,
+  pickIgdbForXbox,
+  playtimeRequest,
+  profileXuid,
+  settingsMap,
+  titlesFrom,
+  titlesPath,
+  unwrap,
+  validGamertag,
+  validXuid,
+  x360AchievementsPath,
+  xboxSignature,
+  xuidFromLookup,
+  XBL_BASE,
+  XBOX_PLATFORMS,
+} from './xbox.js'
+
+// Fixtures are shaped like the OpenXBL probe output, with made-up values.
+const XUID = '2500000000000001'
+const OTHER_XUID = '2500000000000002'
+
+function settings(map) {
+  return Object.entries(map).map(([id, value]) => ({ id, value }))
+}
+
+function profile(map, id = XUID) {
+  return { profileUsers: [{ id, hostId: id, settings: settings(map) }] }
+}
+
+const ACCOUNT = profile({
+  Gamertag: 'Test Pilot',
+  GameDisplayPicRaw: 'https://images-eds-ssl.xboxlive.com/image?url=abc',
+  Gamerscore: '12345',
+  AccountTier: 'Gold',
+  RealName: 'Not Stored',
+  RealNameOverride: 'Not Stored Either',
+  Location: 'Nowhere',
+  Bio: 'hello CP-7Q4K there',
+  ModernGamertag: 'Test Pilot',
+  ModernGamertagSuffix: '',
+  UniqueModernGamertag: 'Test Pilot',
+})
+
+const SUFFIXED = profile({
+  Gamertag: 'Test Pilot',
+  ModernGamertag: 'Test Pilot',
+  ModernGamertagSuffix: '1234',
+  UniqueModernGamertag: 'Test Pilot#1234',
+})
+
+describe('constants', () => {
+  it('uses OpenXBL v2 and the Xbox + PC IGDB platforms', () => {
+    assert.equal(XBL_BASE, 'https://api.xbl.io/v2')
+    assert.deepEqual([...XBOX_PLATFORMS].sort((a, b) => a - b), [6, 12, 49, 169])
+  })
+
+  it('re-exports igdbSearchTerm from psn.js', () => {
+    assert.equal(igdbSearchTerm('Halo™ "Infinite"'), 'Halo Infinite')
+  })
+})
+
+describe('validGamertag', () => {
+  it('accepts letters, digits and inner spaces, trimmed', () => {
+    for (const ok of ['a', 'Test Pilot', '  Test Pilot  ', 'Pilot 42', 'ABCDEFGHIJKLMNOP', 'Zoë Ünal']) {
+      assert.equal(validGamertag(ok), true, ok)
+    }
+  })
+
+  it('accepts a "#" suffix of 1-4 digits', () => {
+    for (const ok of ['Test#1', 'Test Pilot#1234']) assert.equal(validGamertag(ok), true, ok)
+  })
+
+  it('rejects empty, only spaces, too long, odd characters and bad suffixes', () => {
+    for (const bad of ['', '   ', 'ABCDEFGHIJKLMNOPQ', 'a_b', 'a-b', 'a.b', 'a/b', 'Test#', 'Test#12345', 'Test#12a', '#1234', ' #1234', 'a#1#2']) {
+      assert.equal(validGamertag(bad), false, JSON.stringify(bad))
+    }
+    for (const bad of [null, undefined, 42, {}, []]) assert.equal(validGamertag(bad), false)
+  })
+})
+
+describe('validXuid', () => {
+  it('is digits only', () => {
+    assert.equal(validXuid(XUID), true)
+    for (const bad of ['', 'abc', '12 3', '12.3', 12345, null, '1'.repeat(21)]) assert.equal(validXuid(bad), false)
+  })
+})
+
+describe('unwrap', () => {
+  it('reads an envelope: its code and content', () => {
+    assert.deepEqual(unwrap(200, { content: { a: 1 }, code: 200 }), { code: 200, content: { a: 1 } })
+    assert.deepEqual(unwrap(200, { content: null, code: 403 }), { code: 403, content: null })
+    assert.deepEqual(unwrap(200, { content: {}, code: '429' }), { code: 429, content: {} })
+  })
+
+  it('treats anything else as a plain body with the HTTP status', () => {
+    const body = { titles: [] }
+    assert.deepEqual(unwrap(200, body), { code: 200, content: body })
+    assert.deepEqual(unwrap(404, null), { code: 404, content: null })
+    assert.deepEqual(unwrap(200, [1, 2]), { code: 200, content: [1, 2] })
+    assert.deepEqual(unwrap(200, { content: 'x' }), { code: 200, content: { content: 'x' } })
+    assert.deepEqual(unwrap(200, { content: 'x', code: null }), { code: 200, content: { content: 'x', code: null } })
+    assert.deepEqual(unwrap(200, { content: 'x', code: 'oops' }), { code: 200, content: { content: 'x', code: 'oops' } })
+  })
+})
+
+describe('settingsMap', () => {
+  it('returns only the settings this app reads', () => {
+    assert.deepEqual(settingsMap(ACCOUNT), {
+      Gamertag: 'Test Pilot',
+      GameDisplayPicRaw: 'https://images-eds-ssl.xboxlive.com/image?url=abc',
+      Gamerscore: '12345',
+      Bio: 'hello CP-7Q4K there',
+      ModernGamertag: 'Test Pilot',
+      UniqueModernGamertag: 'Test Pilot',
+    })
+  })
+
+  it('never carries RealName, RealNameOverride or Location', () => {
+    const map = settingsMap(ACCOUNT)
+    for (const id of ['RealName', 'RealNameOverride', 'Location']) assert.equal(id in map, false, id)
+  })
+
+  it('keeps an empty bio as an empty string and survives junk', () => {
+    assert.equal(settingsMap(profile({ Bio: '' })).Bio, '')
+    for (const junk of [null, undefined, {}, { profileUsers: [] }, { profileUsers: [{}] }, { profileUsers: [{ settings: 'x' }] }]) {
+      assert.deepEqual(settingsMap(junk), {})
+    }
+  })
+})
+
+describe('xuidFromLookup', () => {
+  it('matches the typed gamertag in any case', () => {
+    for (const typed of ['Test Pilot', 'test pilot', 'TEST PILOT', '  Test Pilot  ']) {
+      assert.equal(xuidFromLookup(ACCOUNT, typed), XUID, typed)
+    }
+  })
+
+  it('collapses runs of spaces but does not ignore them', () => {
+    assert.equal(xuidFromLookup(ACCOUNT, 'Test   Pilot'), XUID)
+    assert.equal(xuidFromLookup(ACCOUNT, 'TestPilot'), null)
+    assert.equal(xuidFromLookup(profile({ Gamertag: 'The Anti Fail' }), 'The Antifail'), null)
+  })
+
+  it('compares a typed "#1234" suffix against UniqueModernGamertag', () => {
+    assert.equal(xuidFromLookup(SUFFIXED, 'Test Pilot#1234'), XUID)
+    assert.equal(xuidFromLookup(SUFFIXED, 'test pilot#1234'), XUID)
+    assert.equal(xuidFromLookup(SUFFIXED, 'Test Pilot#9999'), null)
+    assert.equal(xuidFromLookup(ACCOUNT, 'Test Pilot#1234'), null)
+  })
+
+  it('accepts the name without a suffix against Gamertag / ModernGamertag', () => {
+    assert.equal(xuidFromLookup(SUFFIXED, 'Test Pilot'), XUID)
+  })
+
+  it('is null for a different name, no profile, or a non-digit id', () => {
+    assert.equal(xuidFromLookup(ACCOUNT, 'Someone Else'), null)
+    assert.equal(xuidFromLookup({ profileUsers: [] }, 'Test Pilot'), null)
+    assert.equal(xuidFromLookup(null, 'Test Pilot'), null)
+    assert.equal(xuidFromLookup(profile({ Gamertag: 'Test Pilot' }, 'abc123'), 'Test Pilot'), null)
+    assert.equal(xuidFromLookup(ACCOUNT, ''), null)
+  })
+
+  it('only looks at the first profile', () => {
+    const two = {
+      profileUsers: [
+        { id: OTHER_XUID, settings: settings({ Gamertag: 'Other Person' }) },
+        { id: XUID, settings: settings({ Gamertag: 'Test Pilot' }) },
+      ],
+    }
+    assert.equal(xuidFromLookup(two, 'Test Pilot'), null)
+    assert.equal(xuidFromLookup(two, 'Other Person'), OTHER_XUID)
+  })
+})
+
+describe('profileXuid', () => {
+  it('is the first profile id when it is digits', () => {
+    assert.equal(profileXuid(ACCOUNT), XUID)
+    assert.equal(profileXuid(profile({}, 'x')), null)
+    assert.equal(profileXuid(null), null)
+  })
+})
+
+describe('bioHasCode', () => {
+  it('finds the code as a whole token, any case', () => {
+    assert.equal(bioHasCode('hello CP-7Q4K there', 'CP-7Q4K'), true)
+    assert.equal(bioHasCode('cp-7q4k', 'CP-7Q4K'), true)
+    assert.equal(bioHasCode('', 'CP-7Q4K'), false)
+  })
+
+  it('does not match a look-alike code or a longer token', () => {
+    assert.equal(bioHasCode('CP-7Q4X', 'CP-7Q4K'), false)
+    assert.equal(bioHasCode('CP-7Q4K2', 'CP-7Q4K'), false)
+    assert.equal(bioHasCode('XCP-7Q4K', 'CP-7Q4K'), false)
+    assert.equal(bioHasCode('CP-7Q4K', 'not a code'), false)
+  })
+})
+
+function titleListEntry(over = {}) {
+  return {
+    titleId: '1000000001',
+    name: 'Modern Game',
+    devices: ['PC', 'XboxOne', 'XboxSeries'],
+    mediaItemType: 'Application',
+    titleHistory: { lastTimePlayed: '2026-03-02T10:00:00.1230000Z' },
+    achievement: { currentAchievements: 5, totalAchievements: 20, currentGamerscore: 120, totalGamerscore: 1000 },
+    ...over,
+  }
+}
+
+describe('titlesFrom', () => {
+  it('reads titleId, name, last played, gamerscore and achievement counts', () => {
+    const [t] = titlesFrom({ titles: [titleListEntry()] })
+    assert.deepEqual(t, {
+      id: '1000000001',
+      name: 'Modern Game',
+      lastPlayedAt: '2026-03-02T10:00:00.123Z',
+      currentGamerscore: 120,
+      totalGamerscore: 1000,
+      currentAchievements: 5,
+      totalAchievements: 20,
+      legacy: false,
+    })
+  })
+
+  it('keeps mediaItemType Application titles with gamerscore (real games)', () => {
+    assert.equal(titlesFrom({ titles: [titleListEntry({ mediaItemType: 'Application' })] }).length, 1)
+  })
+
+  it('skips titles whose totalGamerscore is 0 (no achievements)', () => {
+    const none = titleListEntry({
+      titleId: '1000000002',
+      achievement: { currentAchievements: 0, totalAchievements: 0, currentGamerscore: 0, totalGamerscore: 0 },
+    })
+    const noAchievementBlock = titleListEntry({ titleId: '1000000003', achievement: undefined })
+    assert.deepEqual(titlesFrom({ titles: [none, noAchievementBlock] }), [])
+  })
+
+  it('includes Xbox 360 titles and marks them legacy', () => {
+    const only360 = titleListEntry({ titleId: '1313671254', name: 'Old Game', devices: ['Xbox360'], mediaItemType: 'Xbox360Game' })
+    const arcade = titleListEntry({ titleId: '1313671255', name: 'Arcade Game', devices: ['Xbox360', 'XboxOne'], mediaItemType: 'XboxArcadeGame' })
+    const devices360 = titleListEntry({ titleId: '1313671256', name: 'Odd Game', devices: ['Xbox360'], mediaItemType: 'Application' })
+    const backCompat = titleListEntry({ titleId: '1313671257', name: 'Back Compat', devices: ['Xbox360', 'XboxOne', 'XboxSeries'], mediaItemType: 'Application' })
+    const out = titlesFrom({ titles: [only360, arcade, devices360, backCompat] })
+    assert.deepEqual(out.map((t) => [t.id, t.legacy]), [
+      ['1313671254', true],
+      ['1313671255', true],
+      ['1313671256', true],
+      ['1313671257', false],
+    ])
+  })
+
+  it('nulls a missing or year-1 last played date', () => {
+    const noDate = titleListEntry({ titleId: '1000000004', titleHistory: undefined })
+    const year1 = titleListEntry({ titleId: '1000000005', titleHistory: { lastTimePlayed: '0001-01-01T00:00:00.0000000Z' } })
+    assert.deepEqual(titlesFrom({ titles: [noDate, year1] }).map((t) => t.lastPlayedAt), [null, null])
+  })
+
+  it('skips bad ids, nameless titles and duplicates; survives junk', () => {
+    const out = titlesFrom({
+      titles: [
+        titleListEntry({ titleId: 'abc' }),
+        titleListEntry({ titleId: '1000000006', name: '  ' }),
+        titleListEntry({ titleId: '1000000007' }),
+        titleListEntry({ titleId: '1000000007' }),
+        null,
+      ],
+    })
+    assert.deepEqual(out.map((t) => t.id), ['1000000007'])
+    for (const junk of [null, undefined, {}, 'x', 5]) assert.deepEqual(titlesFrom(junk), [])
+  })
+
+  it('accepts a bare array too', () => {
+    assert.equal(titlesFrom([titleListEntry()]).length, 1)
+  })
+})
+
+describe('xboxSignature / changedXboxTitles', () => {
+  const a = { id: '1', lastPlayedAt: '2026-03-01T00:00:00.000Z', currentGamerscore: 10 }
+  const b = { id: '2', lastPlayedAt: '2026-03-05T00:00:00.000Z', currentGamerscore: 20 }
+  const c = { id: '3', lastPlayedAt: null, currentGamerscore: 0 }
+
+  it('is last played + current gamerscore', () => {
+    assert.equal(xboxSignature(a), '2026-03-01T00:00:00.000Z|10')
+    assert.equal(xboxSignature(c), '|0')
+  })
+
+  it('lists every title when nothing was seen, most recently played first', () => {
+    assert.deepEqual(changedXboxTitles([a, c, b], {}), ['2', '1', '3'])
+    assert.deepEqual(changedXboxTitles([a, c, b], null), ['2', '1', '3'])
+  })
+
+  it('lists only titles whose signature changed', () => {
+    const seen = { 1: xboxSignature(a), 2: '2026-03-04T00:00:00.000Z|20', 3: xboxSignature(c) }
+    assert.deepEqual(changedXboxTitles([a, b, c], seen), ['2'])
+    assert.deepEqual(changedXboxTitles([a, b, c], { 1: xboxSignature(a), 2: xboxSignature(b), 3: xboxSignature(c) }), [])
+  })
+
+  it('notices a gamerscore change with the same last played date', () => {
+    assert.deepEqual(changedXboxTitles([{ ...a, currentGamerscore: 25 }], { 1: xboxSignature(a) }), ['1'])
+  })
+
+  it('breaks ties by id', () => {
+    const x = { id: '9', lastPlayedAt: null, currentGamerscore: 1 }
+    const y = { id: '4', lastPlayedAt: null, currentGamerscore: 1 }
+    assert.deepEqual(changedXboxTitles([x, y], {}), ['4', '9'])
+  })
+})
+
+function modernAchievement(over = {}) {
+  return {
+    id: '1',
+    serviceConfigId: '00000000-0000-0000-0000-000000000000',
+    name: 'First Win',
+    progressState: 'Achieved',
+    progression: { requirements: [], timeUnlocked: '2023-09-18T03:20:52.0770000Z' },
+    mediaAssets: [{ name: 'icon', type: 'Icon', url: 'https://images-eds-ssl.xboxlive.com/image?url=x' }],
+    isSecret: true,
+    description: 'Win a match',
+    rewards: [{ name: null, description: null, value: '10', type: 'Gamerscore', valueType: 'Int' }],
+    rarity: { currentCategory: 'Common', currentPercentage: '37.68' },
+    ...over,
+  }
+}
+
+describe('achievementsFrom (modern)', () => {
+  const body = {
+    achievements: [
+      modernAchievement(),
+      modernAchievement({
+        id: '2',
+        name: 'Not Yet',
+        progressState: 'NotStarted',
+        progression: { requirements: [], timeUnlocked: '0001-01-01T00:00:00.0000000Z' },
+        description: '  ',
+        rarity: { currentCategory: 'Rare', currentPercentage: '3.1' },
+        rewards: [{ type: 'Gamerscore', value: '25' }],
+      }),
+    ],
+    pagingInfo: { continuationToken: null, totalRecords: 2 },
+  }
+
+  it('reads the fields the probe showed', () => {
+    const [done, locked] = achievementsFrom(body, false)
+    assert.deepEqual(done, {
+      achievementId: '1',
+      name: 'First Win',
+      description: 'Win a match',
+      iconUrl: 'https://images-eds-ssl.xboxlive.com/image?url=x',
+      percent: 37.68,
+      unlocked: true,
+      unlockedAt: '2023-09-18T03:20:52.077Z',
+      gamerscore: 10,
+    })
+    assert.equal(locked.unlocked, false)
+    assert.equal(locked.unlockedAt, null)
+    assert.equal(locked.description, null)
+    assert.equal(locked.percent, 3.1)
+    assert.equal(locked.gamerscore, 25)
+  })
+
+  it('turns a year-1 unlock date into null', () => {
+    const [a] = achievementsFrom({ achievements: [modernAchievement({ progression: { timeUnlocked: '0001-01-01T00:00:00.0000000Z' } })] }, false)
+    assert.equal(a.unlocked, true)
+    assert.equal(a.unlockedAt, null)
+  })
+
+  it('nulls a missing date, a pre-2005 date and bad numbers', () => {
+    const [a, b, c] = achievementsFrom({
+      achievements: [
+        modernAchievement({ id: '3', progression: {} }),
+        modernAchievement({ id: '4', progression: { timeUnlocked: '1999-05-05T00:00:00Z' } }),
+        modernAchievement({ id: '5', rarity: { currentPercentage: 'n/a' }, rewards: [{ type: 'Other', value: '5' }] }),
+      ],
+    }, false)
+    assert.equal(a.unlockedAt, null)
+    assert.equal(b.unlockedAt, null)
+    assert.equal(c.percent, null)
+    assert.equal(c.gamerscore, null)
+  })
+
+  it('keeps only https icons of type Icon', () => {
+    const [a, b, c] = achievementsFrom({
+      achievements: [
+        modernAchievement({ id: '6', mediaAssets: [{ type: 'Icon', url: 'http://x/y.png' }] }),
+        modernAchievement({ id: '7', mediaAssets: [{ type: 'Banner', url: 'https://x/y.png' }] }),
+        modernAchievement({ id: '8', mediaAssets: undefined }),
+      ],
+    }, false)
+    assert.deepEqual([a.iconUrl, b.iconUrl, c.iconUrl], [null, null, null])
+  })
+
+  it('rejects percentages outside 0-100, skips nameless and duplicate ids, survives junk', () => {
+    const out = achievementsFrom({
+      achievements: [
+        modernAchievement({ id: '9', rarity: { currentPercentage: '140' } }),
+        modernAchievement({ id: '10', name: '' }),
+        modernAchievement({ id: '9' }),
+        null,
+      ],
+    }, false)
+    assert.equal(out.length, 1)
+    assert.equal(out[0].percent, null)
+    for (const junk of [null, undefined, {}, 'x']) assert.deepEqual(achievementsFrom(junk, false), [])
+  })
+})
+
+describe('achievementsFrom (legacy)', () => {
+  const body = [
+    {
+      id: '30',
+      titleId: '1313671254',
+      name: 'Old Win',
+      unlocked: true,
+      isSecret: false,
+      gamerscore: '15',
+      imageId: '30',
+      description: 'You did it',
+      lockedDescription: 'Do it',
+      timeUnlocked: '2014-08-22T17:43:38.9900000Z',
+      rarity: { currentCategory: 'Common', currentPercentage: '14.92' },
+    },
+    {
+      id: '31',
+      name: 'Fake Date',
+      unlocked: false,
+      gamerscore: '20',
+      imageId: '31',
+      timeUnlocked: '2009-01-01T00:00:00.0000000Z',
+      rarity: { currentPercentage: '2' },
+    },
+    {
+      id: '32',
+      name: 'Placeholder',
+      unlocked: true,
+      gamerscore: '5',
+      timeUnlocked: '0001-01-01T00:00:00.0000000Z',
+    },
+  ]
+
+  it('reads the 360 shape and never builds an icon url from imageId', () => {
+    const [a, b, c] = achievementsFrom(body, true)
+    assert.deepEqual(a, {
+      achievementId: '30',
+      name: 'Old Win',
+      description: 'You did it',
+      iconUrl: null,
+      percent: 14.92,
+      unlocked: true,
+      unlockedAt: '2014-08-22T17:43:38.990Z',
+      gamerscore: 15,
+    })
+    assert.equal(b.iconUrl, null)
+    assert.equal(c.iconUrl, null)
+  })
+
+  it('unlocked is the boolean; a fake date on a locked item is null', () => {
+    const [, b, c] = achievementsFrom(body, true)
+    assert.equal(b.unlocked, false)
+    assert.equal(b.unlockedAt, null)
+    assert.equal(c.unlocked, true)
+    assert.equal(c.unlockedAt, null)
+  })
+
+  it('does not treat the string "true" as unlocked, and reads { achievements: [...] } too', () => {
+    const [a] = achievementsFrom({ achievements: [{ id: '1', name: 'X', unlocked: 'true', gamerscore: 5 }] }, true)
+    assert.equal(a.unlocked, false)
+    assert.equal(achievementsFrom({ achievements: body }, true).length, 3)
+  })
+})
+
+describe('minutesFrom', () => {
+  const stat = (titleid, value, name = 'MinutesPlayed') => ({
+    groupproperties: {},
+    xuid: XUID,
+    scid: '00000000-0000-0000-0000-000000000000',
+    titleid,
+    name,
+    type: 'Integer',
+    value,
+    properties: {},
+  })
+
+  it('maps titleId -> whole minutes from statlistscollection', () => {
+    const map = minutesFrom({
+      groups: [],
+      statlistscollection: [{ arrangebyfield: 'xuid', arrangebyfieldid: XUID, stats: [stat('1000000001', '2790'), stat('1000000002', '61.4')] }],
+    })
+    assert.deepEqual([...map], [['1000000001', 2790], ['1000000002', 61]])
+  })
+
+  it('ignores other stat names, bad values and bad ids', () => {
+    const map = minutesFrom({
+      statlistscollection: [{ stats: [stat('1000000001', '5', 'Other'), stat('x', '5'), stat('1000000003', 'lots'), stat('1000000004', '-3'), stat('1000000005', '0')] }],
+    })
+    assert.deepEqual([...map], [['1000000005', 0]])
+  })
+
+  it('also reads a collection inside groups[]', () => {
+    const map = minutesFrom({ groups: [{ name: 'Hero', titleid: '1000000001', statlistscollection: [{ stats: [stat('1000000001', '7')] }] }] })
+    assert.equal(map.get('1000000001'), 7)
+  })
+
+  it('is an empty Map for an unknown shape', () => {
+    for (const junk of [null, undefined, {}, 'x', { statlistscollection: 'x' }, { statlistscollection: [{}] }]) {
+      const map = minutesFrom(junk)
+      assert.equal(map instanceof Map, true)
+      assert.equal(map.size, 0)
+    }
+  })
+})
+
+describe('pickIgdbForXbox', () => {
+  const game = (id, name, platforms, alt = []) => ({ id, name, platforms, alternative_names: alt.map((n) => ({ name: n })) })
+
+  it('picks the one game with an exact normalized name on an Xbox or PC platform', () => {
+    assert.equal(pickIgdbForXbox('Modern Game™', [game(7, 'Modern Game', [49])]), 7)
+    assert.equal(pickIgdbForXbox('Modern Game', [game(7, 'Modern Game', [6])]), 7)
+    assert.equal(pickIgdbForXbox('Modern Game', [game(7, 'Modern Game', [{ id: 169 }])]), 7)
+    assert.equal(pickIgdbForXbox('Old Game', [game(8, 'Old Game', [12])]), 8)
+  })
+
+  it('matches an alternative name', () => {
+    assert.equal(pickIgdbForXbox('Alt Title', [game(9, 'Real Title', [49], ['Alt Title'])]), 9)
+  })
+
+  it('ignores games that are not on an Xbox or PC platform (PlayStation only)', () => {
+    assert.equal(pickIgdbForXbox('Modern Game', [game(7, 'Modern Game', [48, 167])]), null)
+  })
+
+  it('is null for none or for more than one match', () => {
+    assert.equal(pickIgdbForXbox('Modern Game', []), null)
+    assert.equal(pickIgdbForXbox('Modern Game', [game(1, 'Other Game', [49])]), null)
+    assert.equal(pickIgdbForXbox('Modern Game', [game(1, 'Modern Game', [49]), game(2, 'Modern Game', [6])]), null)
+    assert.equal(pickIgdbForXbox('', [game(1, 'Modern Game', [49])]), null)
+    assert.equal(pickIgdbForXbox('Modern Game', null), null)
+  })
+
+  it('counts the same game once', () => {
+    assert.equal(pickIgdbForXbox('Modern Game', [game(1, 'Modern Game', [49]), game(1, 'Modern Game', [6])]), 1)
+  })
+})
+
+describe('request paths', () => {
+  it('builds the lookup path with the gamertag encoded, "#" included', () => {
+    assert.equal(lookupPath('Test Pilot'), '/friends/search/Test%20Pilot')
+    assert.equal(lookupPath('  Test Pilot#1234 '), '/friends/search/Test%20Pilot%231234')
+    assert.equal(lookupPath('bad/name'), null)
+  })
+
+  it('builds account, title list and per-title paths for digit ids only', () => {
+    assert.equal(accountPath(XUID), `/account/${XUID}`)
+    assert.equal(titlesPath(XUID), `/achievements/player/${XUID}`)
+    assert.equal(modernAchievementsPath(XUID, '1000000001'), `/achievements/player/${XUID}/1000000001`)
+    assert.equal(legacyAchievementsPath(XUID, '1313671254'), `/achievements/player/${XUID}/title/1313671254`)
+    assert.equal(x360AchievementsPath(XUID, '1313671254'), `/achievements/x360/${XUID}/title/1313671254`)
+    for (const fn of [accountPath, titlesPath]) assert.equal(fn('../x'), null)
+    for (const fn of [modernAchievementsPath, legacyAchievementsPath, x360AchievementsPath]) {
+      assert.equal(fn(XUID, '1/../x'), null)
+      assert.equal(fn('x', '1'), null)
+    }
+  })
+
+  it('builds the stats request: one MinutesPlayed entry per title, at most 100', () => {
+    const req = playtimeRequest(XUID, ['1000000001', '1000000002', 'bad'])
+    assert.deepEqual(req, {
+      method: 'POST',
+      path: '/player/stats',
+      body: {
+        xuids: [XUID],
+        stats: [
+          { name: 'MinutesPlayed', titleId: '1000000001' },
+          { name: 'MinutesPlayed', titleId: '1000000002' },
+        ],
+      },
+    })
+    const many = Array.from({ length: 150 }, (_, i) => String(1000 + i))
+    assert.equal(playtimeRequest(XUID, many).body.stats.length, 100)
+    assert.equal(playtimeRequest(XUID, []), null)
+    assert.equal(playtimeRequest('x', ['1']), null)
+  })
+})

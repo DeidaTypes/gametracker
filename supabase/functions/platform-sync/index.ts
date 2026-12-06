@@ -5,7 +5,7 @@
 //
 // Pulls linked platform accounts' games and achievements into
 // platform_game_map / platform_achievement_defs / platform_titles /
-// platform_unlocks. Steam and PlayStation ('psn').
+// platform_unlocks. Steam, PlayStation ('psn') and Xbox ('xbox').
 //
 // Auth: deployed with verify_jwt=false and requires the shared
 // `x-engine-secret` header matching ENGINE_SECRET (same gate as
@@ -22,14 +22,22 @@
 // Work is resumable: platform_sync_queue.state holds
 //   seen    — Steam: appid -> rtime_last_played as of the last achievements read
 //             PSN:   npCommunicationId -> lastUpdatedDateTime as of the last read
-//   pending — appids / npCommunicationIds still to read, newest first
+//             Xbox:  titleId -> "lastPlayedAt|currentGamerscore" as of the last read
+//   pending — appids / npCommunicationIds / titleIds still to read, newest first
+//   meta, playtime — Xbox only: what the title list said about each pending
+//             title, and its minutes played, so a resumed run needs no list call
 // so a large library spreads across runs. No new row starts after 45 s.
+//
+// Xbox goes through OpenXBL, which allows 150 requests an hour for the whole
+// app, so one run sends at most XBOX_CALLS_PER_RUN (20) of them: the count is
+// kept by _shared/xblClient.ts (reset and capped at the top of the handler).
 //
 // Never writes activity_events (Pulse 'achieved' is Sprint 2).
 //
-// Secrets: STEAM_WEB_API_KEY, PSN_NPSSO (via _shared/psnAuth.ts). Never log
-// the Steam key or a Steam URL: Deno's fetch errors embed the request URL,
-// which carries the key. Never log a PSN token or the NPSSO.
+// Secrets: STEAM_WEB_API_KEY, PSN_NPSSO (via _shared/psnAuth.ts), XBL_API_KEY
+// (via _shared/xblClient.ts). Never log the Steam key or a Steam URL: Deno's
+// fetch errors embed the request URL, which carries the key. Never log a PSN
+// token or the NPSSO, or anything from OpenXBL (URLs carry xuids).
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { changedApps, pickIgdbMatches, steamLevelFrom } from '../_shared/steam.js'
@@ -51,6 +59,31 @@ import {
   userTrophiesEarnedRequest,
 } from '../_shared/psn.js'
 import { getPsnAuth, psnFetch } from '../_shared/psnAuth.ts'
+import {
+  callsUsed,
+  recordXblError,
+  resetCalls,
+  setCallLimit,
+  XblBudgetExhausted,
+  XblRateLimited,
+  XblUnavailable,
+  xblFetch,
+} from '../_shared/xblClient.ts'
+import {
+  accountPath,
+  achievementsFrom,
+  changedXboxTitles,
+  legacyAchievementsPath,
+  minutesFrom,
+  modernAchievementsPath,
+  pickIgdbForXbox,
+  playtimeRequest,
+  settingsMap,
+  titlesFrom,
+  titlesPath,
+  x360AchievementsPath,
+  xboxSignature,
+} from '../_shared/xbox.js'
 
 // ── Config ──────────────────────────────────────────────────────────────────
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
@@ -68,12 +101,17 @@ const DUE_BATCH = 10
 const DEFS_TTL_MS = 7 * 24 * 60 * 60 * 1000
 const IGDB_BATCH = 10
 const UPSERT_CHUNK = 500
-const SYNC_PROVIDERS = ['steam', 'psn']
+const SYNC_PROVIDERS = ['steam', 'psn', 'xbox']
+// OpenXBL allows 150 requests an hour for the whole app. At most six
+// 10-minute runs an hour x 20 calls = 120, which leaves room for the link
+// actions. One run never sends more than this, whatever else happens.
+const XBOX_CALLS_PER_RUN = 20
 
 const MINUTE = 60 * 1000
 const HOUR = 60 * MINUTE
 const OK_INTERVAL_MS = 24 * HOUR
 const PRIVATE_INTERVAL_MS = 24 * HOUR
+const PRIVATE_FIRST_INTERVAL_MS = 1 * HOUR
 const ERROR_BACKOFF_MS = 30 * MINUTE
 const ERROR_BACKOFF_MAX_MS = 6 * HOUR
 const ERROR_AFTER_ATTEMPTS = 5
@@ -285,8 +323,14 @@ async function mapToIgdb(db: any, userId: string, appids: number[]) {
 
 // ── One Steam user ──────────────────────────────────────────────────────────
 async function markPrivate(db: any, userId: string, state: any, provider = 'steam') {
+  // A never-synced account was probably just linked and may be about to go
+  // public: look again in an hour. One that synced before waits a day.
+  const { data: account, error } = await db.from('platform_accounts').select('last_synced_at')
+    .eq('user_id', userId).eq('provider', provider).maybeSingle()
+  const neverSynced = !error && !account?.last_synced_at
+  const wait = neverSynced ? PRIVATE_FIRST_INTERVAL_MS : PRIVATE_INTERVAL_MS
   await setAccount(db, userId, { sync_status: 'private' }, provider)
-  await setQueue(db, userId, { state, next_run_at: iso(Date.now() + PRIVATE_INTERVAL_MS), attempts: 0 }, provider)
+  await setQueue(db, userId, { state, next_run_at: iso(Date.now() + wait), attempts: 0 }, provider)
   return 'private'
 }
 
@@ -782,6 +826,291 @@ async function syncPsnUser(db: any, row: any, deadline: number): Promise<string>
   }
 }
 
+// ── Xbox ────────────────────────────────────────────────────────────────────
+const XBOX_UNAVAILABLE_RETRY_MS = 6 * HOUR
+const XBOX_RATE_LIMITED_RETRY_MS = 15 * MINUTE
+// A new pass makes up to three calls (account, title list, playtime) before
+// any title is read.
+const XBOX_PASS_START_CALLS = 3
+
+// Errors that must stop the whole Xbox run, not just one optional read.
+const isXblStop = (err: unknown) =>
+  err instanceof XblRateLimited || err instanceof XblUnavailable || err instanceof XblBudgetExhausted
+
+/** One IGDB search per title; only an unambiguous Xbox / PC match is kept. */
+async function mapXboxToIgdb(db: any, userId: string, ids: string[], nameById: Map<string, string>) {
+  for (const id of ids) {
+    const name = nameById.get(id) || ''
+    const term = igdbSearchTerm(name)
+    if (!term) continue
+    let games: any[] = []
+    try {
+      games = await igdb('games', `search "${term}"; fields id, name, alternative_names.name, platforms; limit 10;`)
+    } catch (err) {
+      console.error('[platform-sync] IGDB lookup failed:', String(err))
+      continue
+    }
+    const igdbId = pickIgdbForXbox(name, games)
+    if (igdbId == null) continue
+    const { error: mapErr } = await db.from('platform_game_map')
+      .update({ igdb_game_id: igdbId, updated_at: new Date().toISOString() })
+      .eq('provider', 'xbox').eq('external_game_id', id)
+    if (mapErr) console.error('[platform-sync] map update failed:', mapErr.message)
+    const { error: titleErr } = await db.from('platform_titles')
+      .update({ igdb_game_id: igdbId })
+      .eq('user_id', userId).eq('provider', 'xbox').eq('external_game_id', id)
+      .is('igdb_game_id', null)
+    if (titleErr) console.error('[platform-sync] title igdb update failed:', titleErr.message)
+  }
+}
+
+/** An upstream code other than 200 (or 404: the title is gone) is an error. 403 is handled by the caller. */
+function xboxReadOk(res: { code: number }, what: string) {
+  if (res.code !== 200 && res.code !== 404) throw new Error(`${what}: status ${res.code}`)
+}
+
+async function syncXboxUser(db: any, row: any, deadline: number, run: { halted: boolean }): Promise<string> {
+  const userId = row.user_id
+  const state = row.state && typeof row.state === 'object' ? { ...row.state } : {}
+  const seen: Record<string, string> = state.seen && typeof state.seen === 'object' ? { ...state.seen } : {}
+  state.seen = seen
+
+  const { data: cred, error: credErr } = await db.from('platform_credentials').select('external_id')
+    .eq('user_id', userId).eq('provider', 'xbox').maybeSingle()
+  if (credErr) throw new Error(`credential read: ${credErr.message}`)
+  if (!cred?.external_id) {
+    await db.from('platform_sync_queue').delete().eq('user_id', userId).eq('provider', 'xbox')
+    return 'unlinked'
+  }
+  const xuid = cred.external_id
+
+  // OpenXBL answered 429 earlier in this run: no more Xbox calls until later.
+  if (run.halted) {
+    await setQueue(db, userId, { next_run_at: iso(Date.now() + XBOX_RATE_LIMITED_RETRY_MS) }, 'xbox')
+    return 'rate_limited'
+  }
+  // This run's OpenXBL budget is spent: pick up again on the next run.
+  if (callsUsed() >= XBOX_CALLS_PER_RUN) {
+    await setQueue(db, userId, { next_run_at: iso(Date.now()) }, 'xbox')
+    return 'continuing'
+  }
+
+  try {
+    // A new pass (nothing pending from the last run) refreshes the account,
+    // the title list and playtime; a resumed pass keeps state.meta / playtime.
+    const resuming = Array.isArray(state.pending) && state.pending.length > 0
+    if (!resuming) {
+      if (XBOX_CALLS_PER_RUN - callsUsed() < XBOX_PASS_START_CALLS) {
+        await setQueue(db, userId, { next_run_at: iso(Date.now()) }, 'xbox')
+        return 'continuing'
+      }
+
+      const account = await xblFetch(accountPath(xuid))
+      if (account.code !== 200) throw new Error(`account: status ${account.code}`)
+      const settings = settingsMap(account.content)
+      const profile: Record<string, unknown> = {}
+      if (settings.Gamertag?.trim()) profile.handle = settings.Gamertag.trim().slice(0, 64)
+      const avatar = httpsOrNull(settings.GameDisplayPicRaw)
+      if (avatar) profile.avatar_url = avatar
+
+      const list = await xblFetch(titlesPath(xuid))
+      if (list.code === 403) {
+        if (Object.keys(profile).length) await setAccount(db, userId, profile, 'xbox')
+        return await markPrivate(db, userId, state, 'xbox')
+      }
+      if (list.code !== 200 || !Array.isArray(list.content?.titles)) throw new Error(`title list: status ${list.code}`)
+      const titles = titlesFrom(list.content)
+      await setAccount(db, userId, { ...profile, sync_status: 'syncing' }, 'xbox')
+
+      const now = new Date().toISOString()
+      const mapRows = titles.map((t: any) => ({ provider: 'xbox', external_game_id: t.id, title: t.name, updated_at: now }))
+      for (const part of chunk(mapRows, UPSERT_CHUNK)) {
+        const { error } = await db.from('platform_game_map').upsert(part, { onConflict: 'provider,external_game_id' })
+        if (error) throw new Error(`map upsert: ${error.message}`)
+      }
+
+      const stats: Record<string, unknown> = { titles: titles.length }
+      if (/^\d{1,9}$/.test(settings.Gamerscore || '')) stats.gamerscore = Number(settings.Gamerscore)
+      await setStats(db, userId, 'xbox', stats)
+
+      state.pending = changedXboxTitles(titles, seen)
+      const byId = new Map<string, any>(titles.map((t: any) => [t.id, t]))
+      const meta: Record<string, unknown[]> = {}
+      for (const id of state.pending) {
+        const t = byId.get(id)
+        meta[id] = [t.lastPlayedAt, t.currentGamerscore, t.legacy ? 1 : 0, t.currentAchievements, t.totalAchievements]
+      }
+      state.meta = meta
+
+      // Playtime: one POST for the first 100 titles of this pass. Any failure
+      // just means no playtime; only a stop-the-run error propagates.
+      state.playtime = {}
+      const request = playtimeRequest(xuid, state.pending)
+      if (request) {
+        try {
+          const res = await xblFetch(request.path, { method: request.method, body: request.body })
+          if (res.code === 200) state.playtime = Object.fromEntries(minutesFrom(res.content))
+        } catch (err) {
+          if (isXblStop(err)) throw err
+        }
+      }
+    }
+
+    // Names and known IGDB ids for what is pending.
+    const igdbById = new Map<string, number>()
+    const nameById = new Map<string, string>()
+    for (const part of chunk(state.pending.map(String), UPSERT_CHUNK)) {
+      const { data, error } = await db.from('platform_game_map').select('external_game_id, title, igdb_game_id')
+        .eq('provider', 'xbox').in('external_game_id', part)
+      if (error) throw new Error(`map read: ${error.message}`)
+      for (const r of data || []) {
+        if (typeof r.title === 'string' && r.title) nameById.set(r.external_game_id, r.title)
+        if (r.igdb_game_id != null) igdbById.set(r.external_game_id, Number(r.igdb_game_id))
+      }
+    }
+
+    const processed: string[] = []
+    while (state.pending.length && Date.now() < deadline) {
+      const id = state.pending[0]
+      const meta = state.meta?.[id]
+      if (!Array.isArray(meta)) {
+        // Nothing known about this title (damaged state): the next full pass re-adds it.
+        state.pending.shift()
+        continue
+      }
+      const legacy = meta[2] === 1
+      // The per-run OpenXBL cap: a modern title costs one call, a legacy one up
+      // to two (its own path, then the Xbox 360 one).
+      if (callsUsed() + (legacy ? 2 : 1) > XBOX_CALLS_PER_RUN) break
+      if (!(await stillLinked(db, userId, xuid, 'xbox'))) return 'unlinked'
+
+      let rows: any[]
+      if (!legacy) {
+        const res = await xblFetch(modernAchievementsPath(xuid, id))
+        if (res.code === 403) return await markPrivate(db, userId, state, 'xbox')
+        xboxReadOk(res, 'achievements')
+        rows = res.code === 200 ? achievementsFrom(res.content, false) : []
+      } else {
+        const first = await xblFetch(legacyAchievementsPath(xuid, id))
+        if (first.code === 403) return await markPrivate(db, userId, state, 'xbox')
+        xboxReadOk(first, 'achievements')
+        rows = first.code === 200 ? achievementsFrom(first.content, true) : []
+        if (rows.length === 0) {
+          const second = await xblFetch(x360AchievementsPath(xuid, id))
+          if (second.code === 403) return await markPrivate(db, userId, state, 'xbox')
+          xboxReadOk(second, 'achievements')
+          rows = second.code === 200 ? achievementsFrom(second.content, true) : []
+        }
+      }
+
+      const now = new Date().toISOString()
+      const defs = rows.map((a: any) => ({
+        provider: 'xbox',
+        external_game_id: id,
+        achievement_id: a.achievementId,
+        name: a.name,
+        description: a.description,
+        icon_url: a.iconUrl,
+        grade: null,
+        global_percent: a.percent,
+        updated_at: now,
+      }))
+      for (const part of chunk(defs, UPSERT_CHUNK)) {
+        const { error } = await db.from('platform_achievement_defs')
+          .upsert(part, { onConflict: 'provider,external_game_id,achievement_id' })
+        if (error) throw new Error(`defs upsert: ${error.message}`)
+      }
+
+      const unlocks = rows
+        .filter((a: any) => a.unlocked && a.unlockedAt)
+        .map((a: any) => ({
+          user_id: userId,
+          provider: 'xbox',
+          external_game_id: id,
+          achievement_id: a.achievementId,
+          unlocked_at: a.unlockedAt,
+        }))
+
+      // The counts are Xbox's own, from the title list. Playtime is left out
+      // (not nulled) when unknown, so an earlier value survives.
+      const titleRow: Record<string, unknown> = {
+        user_id: userId,
+        provider: 'xbox',
+        external_game_id: id,
+        unlocked: Number(meta[3]) || 0,
+        total: Number(meta[4]) || 0,
+        last_played_at: typeof meta[0] === 'string' ? meta[0] : null,
+        updated_at: now,
+      }
+      const minutes = state.playtime?.[id]
+      if (Number.isInteger(minutes) && minutes >= 0) titleRow.playtime_minutes = minutes
+      const igdbId = igdbById.get(id)
+      if (igdbId != null) titleRow.igdb_game_id = igdbId
+      const { error: titleErr } = await db.from('platform_titles')
+        .upsert(titleRow, { onConflict: 'user_id,provider,external_game_id' })
+      if (titleErr) throw new Error(`title upsert: ${titleErr.message}`)
+
+      for (const part of chunk(unlocks, UPSERT_CHUNK)) {
+        const { error } = await db.from('platform_unlocks')
+          .upsert(part, { onConflict: 'user_id,provider,external_game_id,achievement_id' })
+        if (error) throw new Error(`unlocks upsert: ${error.message}`)
+      }
+
+      seen[id] = xboxSignature({ lastPlayedAt: meta[0], currentGamerscore: meta[1] })
+      state.pending.shift()
+      if (state.meta) delete state.meta[id]
+      processed.push(id)
+    }
+
+    if (processed.length && (await stillLinked(db, userId, xuid, 'xbox'))) {
+      await mapXboxToIgdb(db, userId, processed.filter((id) => !igdbById.has(id)), nameById)
+    }
+
+    await recordXblError(db, null)
+    if (state.pending.length === 0) {
+      state.meta = {}
+      state.playtime = {}
+      const now = Date.now()
+      await setAccount(db, userId, { sync_status: 'ok', last_synced_at: iso(now) }, 'xbox')
+      await setQueue(db, userId, { state, next_run_at: iso(now + OK_INTERVAL_MS), attempts: 0 }, 'xbox')
+      return 'ok'
+    }
+    await setQueue(db, userId, { state, next_run_at: iso(Date.now()), attempts: 0 }, 'xbox')
+    return 'continuing'
+  } catch (err) {
+    // Progress so far (seen, pending, meta) is kept in every branch below.
+    if (err instanceof XblRateLimited) {
+      run.halted = true
+      await recordXblError(db, 'rate_limited')
+      await setQueue(db, userId, { state, next_run_at: iso(Date.now() + XBOX_RATE_LIMITED_RETRY_MS) }, 'xbox')
+      return 'rate_limited'
+    }
+    if (err instanceof XblUnavailable) {
+      await recordXblError(db, err.reason)
+      await setQueue(db, userId, { state, next_run_at: iso(Date.now() + XBOX_UNAVAILABLE_RETRY_MS) }, 'xbox')
+      return 'xbox_unavailable'
+    }
+    if (err instanceof XblBudgetExhausted) {
+      await setQueue(db, userId, { state, next_run_at: iso(Date.now()) }, 'xbox')
+      return 'continuing'
+    }
+
+    const attempts = (Number(row.attempts) || 0) + 1
+    const message = err instanceof Error ? err.message : String(err)
+    console.error('[platform-sync] xbox user sync failed:', message.replace(/https?:\/\/\S+/g, '[url]'))
+    const { data: account } = await db.from('platform_accounts').select('last_synced_at')
+      .eq('user_id', userId).eq('provider', 'xbox').maybeSingle()
+    const status = attempts >= ERROR_AFTER_ATTEMPTS ? 'error' : (account?.last_synced_at ? 'ok' : 'pending')
+    await setAccount(db, userId, { sync_status: status }, 'xbox')
+    await setQueue(db, userId, {
+      state,
+      attempts,
+      next_run_at: iso(Date.now() + Math.min(ERROR_BACKOFF_MS * attempts, ERROR_BACKOFF_MAX_MS)),
+    }, 'xbox')
+    return 'error'
+  }
+}
+
 // ── HTTP entrypoint ─────────────────────────────────────────────────────────
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
@@ -801,6 +1130,10 @@ Deno.serve(async (req: Request) => {
   let body: any = {}
   try { body = await req.json() } catch { /* empty body is fine */ }
   const deadline = Date.now() + RUN_BUDGET_MS
+  // This invocation's OpenXBL budget starts empty and is capped.
+  resetCalls()
+  setCallLimit(XBOX_CALLS_PER_RUN)
+  const xboxRun = { halted: false }
   const db = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false } })
 
   try {
@@ -832,6 +1165,8 @@ Deno.serve(async (req: Request) => {
       if (Date.now() >= deadline) break
       if (row.provider === 'psn') {
         results.push({ result: await syncPsnUser(db, row, deadline) })
+      } else if (row.provider === 'xbox') {
+        results.push({ result: await syncXboxUser(db, row, deadline, xboxRun) })
       } else if (!STEAM_KEY) {
         console.error('[platform-sync] STEAM_WEB_API_KEY is not set')
         results.push({ result: 'error' })

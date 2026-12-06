@@ -103,7 +103,8 @@ export async function getPsnAuth(db: any): Promise<PsnAuth | null> {
     console.error('[psn-auth] refresh failed, trying NPSSO')
   }
 
-  const npsso = Deno.env.get('PSN_NPSSO') || ''
+  // A pasted secret often carries stray whitespace or one pair of quotes.
+  const npsso = (Deno.env.get('PSN_NPSSO') || '').trim().replace(/^(["'])(.*)\1$/s, '$2').trim()
   if (!npsso) {
     console.error('[psn-auth] PSN_NPSSO is not set')
     await recordError(db, 'npsso_missing')
