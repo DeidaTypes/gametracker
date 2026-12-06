@@ -28,8 +28,12 @@ export const XBL_BASE = 'https://api.xbl.io/v2'
 // IGDB platform ids: Xbox One, Xbox Series X|S, Xbox 360, PC.
 export const XBOX_PLATFORMS = new Set([49, 169, 12, 6])
 
-/** Most titles one /player/stats call asks about. */
-export const PLAYTIME_TITLES_MAX = 100
+/** Most titles one /player/stats call asks about, and most such calls in one pass. */
+export const PLAYTIME_POST_TITLES = 25
+export const PLAYTIME_POSTS_MAX = 4
+
+/** The account profile (handle, avatar, Gamerscore baseline) is re-read at most this often. */
+export const ACCOUNT_REFRESH_MS = 7 * 24 * 60 * 60 * 1000
 
 const DIGITS = /^\d{1,20}$/
 const GAMERTAG = /^([\p{L}\p{N} ]{1,16})(#\d{1,4})?$/u
@@ -196,6 +200,36 @@ export function titlesFrom(content) {
   return out
 }
 
+/** Sum of currentGamerscore over a title list. */
+export function titleGamerscoreSum(titles) {
+  let sum = 0
+  for (const t of Array.isArray(titles) ? titles : []) sum += whole(t?.currentGamerscore)
+  return sum
+}
+
+/**
+ * True when the account profile should be read again: never read (accountAt
+ * missing or not a date), 7 days or more ago, or dated in the future.
+ */
+export function accountDue(accountAt, now = Date.now()) {
+  const at = typeof accountAt === 'string' ? Date.parse(accountAt) : NaN
+  if (!Number.isFinite(at)) return true
+  return at > now || now - at >= ACCOUNT_REFRESH_MS
+}
+
+/**
+ * Gamerscore without calling /account: the account's Gamerscore when it was
+ * last read, plus how much the title list's total has grown since
+ *   accountGamerscore + (sum of currentGamerscore now - titleSumAtAccount).
+ * Never below 0. Null when the stored baseline is not usable.
+ */
+export function gamerscoreFromDelta(accountGamerscore, titleSumAtAccount, titles) {
+  const base = numeric(accountGamerscore)
+  const then = numeric(titleSumAtAccount)
+  if (base === null || then === null || base < 0 || then < 0) return null
+  return Math.max(0, Math.round(base + (titleGamerscoreSum(titles) - then)))
+}
+
 /** What a title looked like the last time its achievements were read. */
 export function xboxSignature(t) {
   return `${t.lastPlayedAt || ''}|${t.currentGamerscore}`
@@ -338,12 +372,26 @@ export function x360AchievementsPath(xuid, titleId) {
 }
 
 /**
+ * Title ids split into the /player/stats calls one pass sends: batches of
+ * PLAYTIME_POST_TITLES, at most PLAYTIME_POSTS_MAX of them (the first ids win,
+ * so pass them most recently played first).
+ */
+export function playtimeBatches(titleIds) {
+  const ids = (Array.isArray(titleIds) ? titleIds : []).filter(validXuid)
+  const batches = []
+  for (let i = 0; i < ids.length && batches.length < PLAYTIME_POSTS_MAX; i += PLAYTIME_POST_TITLES) {
+    batches.push(ids.slice(i, i + PLAYTIME_POST_TITLES))
+  }
+  return batches
+}
+
+/**
  * POST /player/stats for MinutesPlayed, one stats entry per title (at most
- * PLAYTIME_TITLES_MAX). Null without a valid xuid or any valid title id.
+ * PLAYTIME_POST_TITLES). Null without a valid xuid or any valid title id.
  */
 export function playtimeRequest(xuid, titleIds) {
   if (!validXuid(xuid)) return null
-  const ids = (Array.isArray(titleIds) ? titleIds : []).filter(validXuid).slice(0, PLAYTIME_TITLES_MAX)
+  const ids = (Array.isArray(titleIds) ? titleIds : []).filter(validXuid).slice(0, PLAYTIME_POST_TITLES)
   if (ids.length === 0) return null
   return {
     method: 'POST',

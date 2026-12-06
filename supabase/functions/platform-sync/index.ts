@@ -26,11 +26,17 @@
 //   pending — appids / npCommunicationIds / titleIds still to read, newest first
 //   meta, playtime — Xbox only: what the title list said about each pending
 //             title, and its minutes played, so a resumed run needs no list call
+//   accountAt, accountGamerscore, titleSumAtAccount — Xbox only: when the
+//             account was last read (at most weekly), its Gamerscore then, and
+//             the title list's total then; Gamerscore in between is
+//             accountGamerscore + (total now - titleSumAtAccount)
 // so a large library spreads across runs. No new row starts after 45 s.
 //
 // Xbox goes through OpenXBL, which allows 150 requests an hour for the whole
 // app, so one run sends at most XBOX_CALLS_PER_RUN (20) of them: the count is
 // kept by _shared/xblClient.ts (reset and capped at the top of the handler).
+// A daily refresh starts with the title list alone, so one where nothing
+// changed costs exactly 1 call.
 //
 // Never writes activity_events (Pulse 'achieved' is Sprint 2).
 //
@@ -70,15 +76,19 @@ import {
   xblFetch,
 } from '../_shared/xblClient.ts'
 import {
+  accountDue,
   accountPath,
   achievementsFrom,
   changedXboxTitles,
+  gamerscoreFromDelta,
   legacyAchievementsPath,
   minutesFrom,
   modernAchievementsPath,
   pickIgdbForXbox,
+  playtimeBatches,
   playtimeRequest,
   settingsMap,
+  titleGamerscoreSum,
   titlesFrom,
   titlesPath,
   x360AchievementsPath,
@@ -829,10 +839,6 @@ async function syncPsnUser(db: any, row: any, deadline: number): Promise<string>
 // ── Xbox ────────────────────────────────────────────────────────────────────
 const XBOX_UNAVAILABLE_RETRY_MS = 6 * HOUR
 const XBOX_RATE_LIMITED_RETRY_MS = 15 * MINUTE
-// A new pass makes up to three calls (account, title list, playtime) before
-// any title is read.
-const XBOX_PASS_START_CALLS = 3
-
 // Errors that must stop the whole Xbox run, not just one optional read.
 const isXblStop = (err: unknown) =>
   err instanceof XblRateLimited || err instanceof XblUnavailable || err instanceof XblBudgetExhausted
@@ -896,64 +902,86 @@ async function syncXboxUser(db: any, row: any, deadline: number, run: { halted: 
   }
 
   try {
-    // A new pass (nothing pending from the last run) refreshes the account,
-    // the title list and playtime; a resumed pass keeps state.meta / playtime.
+    // A new pass (nothing pending from the last run) starts with the title
+    // list alone; a resumed pass keeps state.meta / playtime and makes no list
+    // call. A pass where nothing changed costs exactly that one call.
     const resuming = Array.isArray(state.pending) && state.pending.length > 0
     if (!resuming) {
-      if (XBOX_CALLS_PER_RUN - callsUsed() < XBOX_PASS_START_CALLS) {
+      const list = await xblFetch(titlesPath(xuid))
+      if (list.code === 403) return await markPrivate(db, userId, state, 'xbox')
+      if (list.code !== 200 || !Array.isArray(list.content?.titles)) throw new Error(`title list: status ${list.code}`)
+      const titles = titlesFrom(list.content)
+
+      // Only titles with something earned are read (one call each); the rest
+      // have no achievements to show.
+      const active = titles.filter((t: any) => t.currentAchievements > 0)
+      const byId = new Map<string, any>(active.map((t: any) => [t.id, t]))
+      const changed = changedXboxTitles(active, seen)
+
+      // What else this pass will send, now that the list says what changed:
+      // the account when it is due, and one /player/stats POST per 25 changed
+      // modern titles (at most four POSTs).
+      const baselineOk = gamerscoreFromDelta(state.accountGamerscore, state.titleSumAtAccount, titles) !== null
+      const accountIsDue = accountDue(state.accountAt) || !baselineOk
+      const batches = playtimeBatches(changed.filter((id: string) => !byId.get(id).legacy))
+      if (XBOX_CALLS_PER_RUN - callsUsed() < (accountIsDue ? 1 : 0) + batches.length) {
         await setQueue(db, userId, { next_run_at: iso(Date.now()) }, 'xbox')
         return 'continuing'
       }
 
-      const account = await xblFetch(accountPath(xuid))
-      if (account.code !== 200) throw new Error(`account: status ${account.code}`)
-      const settings = settingsMap(account.content)
+      // The profile and the Gamerscore baseline: at most weekly. Between reads,
+      // Gamerscore = the account's Gamerscore + what the title list gained.
       const profile: Record<string, unknown> = {}
-      if (settings.Gamertag?.trim()) profile.handle = settings.Gamertag.trim().slice(0, 64)
-      const avatar = httpsOrNull(settings.GameDisplayPicRaw)
-      if (avatar) profile.avatar_url = avatar
-
-      const list = await xblFetch(titlesPath(xuid))
-      if (list.code === 403) {
-        if (Object.keys(profile).length) await setAccount(db, userId, profile, 'xbox')
-        return await markPrivate(db, userId, state, 'xbox')
+      if (accountIsDue) {
+        const account = await xblFetch(accountPath(xuid))
+        if (account.code !== 200) throw new Error(`account: status ${account.code}`)
+        const settings = settingsMap(account.content)
+        if (settings.Gamertag?.trim()) profile.handle = settings.Gamertag.trim().slice(0, 64)
+        const avatar = httpsOrNull(settings.GameDisplayPicRaw)
+        if (avatar) profile.avatar_url = avatar
+        if (/^\d{1,9}$/.test(settings.Gamerscore || '')) {
+          state.accountAt = new Date().toISOString()
+          state.accountGamerscore = Number(settings.Gamerscore)
+          state.titleSumAtAccount = titleGamerscoreSum(titles)
+        }
       }
-      if (list.code !== 200 || !Array.isArray(list.content?.titles)) throw new Error(`title list: status ${list.code}`)
-      const titles = titlesFrom(list.content)
-      await setAccount(db, userId, { ...profile, sync_status: 'syncing' }, 'xbox')
+      const syncing = changed.length > 0 ? { sync_status: 'syncing' } : {}
+      if (Object.keys(profile).length || changed.length) await setAccount(db, userId, { ...profile, ...syncing }, 'xbox')
 
       const now = new Date().toISOString()
-      const mapRows = titles.map((t: any) => ({ provider: 'xbox', external_game_id: t.id, title: t.name, updated_at: now }))
+      const mapRows = active.map((t: any) => ({ provider: 'xbox', external_game_id: t.id, title: t.name, updated_at: now }))
       for (const part of chunk(mapRows, UPSERT_CHUNK)) {
         const { error } = await db.from('platform_game_map').upsert(part, { onConflict: 'provider,external_game_id' })
         if (error) throw new Error(`map upsert: ${error.message}`)
       }
 
       const stats: Record<string, unknown> = { titles: titles.length }
-      if (/^\d{1,9}$/.test(settings.Gamerscore || '')) stats.gamerscore = Number(settings.Gamerscore)
+      const gamerscore = gamerscoreFromDelta(state.accountGamerscore, state.titleSumAtAccount, titles)
+      if (gamerscore !== null) stats.gamerscore = gamerscore
       await setStats(db, userId, 'xbox', stats)
 
-      state.pending = changedXboxTitles(titles, seen)
-      const byId = new Map<string, any>(titles.map((t: any) => [t.id, t]))
+      state.pending = changed
       const meta: Record<string, unknown[]> = {}
-      for (const id of state.pending) {
+      for (const id of changed) {
         const t = byId.get(id)
         meta[id] = [t.lastPlayedAt, t.currentGamerscore, t.legacy ? 1 : 0, t.currentAchievements, t.totalAchievements]
       }
       state.meta = meta
 
-      // Playtime: one POST for the first 100 titles of this pass. Any failure
-      // just means no playtime; only a stop-the-run error propagates.
-      state.playtime = {}
-      const request = playtimeRequest(xuid, state.pending)
-      if (request) {
+      // Playtime for the changed modern titles. A failed POST just means no
+      // playtime for its titles; only a stop-the-run error propagates.
+      const playtime: Record<string, number> = {}
+      for (const batch of batches) {
+        const request = playtimeRequest(xuid, batch)
+        if (!request) continue
         try {
           const res = await xblFetch(request.path, { method: request.method, body: request.body })
-          if (res.code === 200) state.playtime = Object.fromEntries(minutesFrom(res.content))
+          if (res.code === 200) for (const [id, minutes] of minutesFrom(res.content)) playtime[id] = minutes
         } catch (err) {
           if (isXblStop(err)) throw err
         }
       }
+      state.playtime = playtime
     }
 
     // Names and known IGDB ids for what is pending.

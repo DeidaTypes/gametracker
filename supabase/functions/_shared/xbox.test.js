@@ -1,19 +1,26 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
+  accountDue,
   accountPath,
+  ACCOUNT_REFRESH_MS,
   achievementsFrom,
   bioHasCode,
   changedXboxTitles,
+  gamerscoreFromDelta,
   igdbSearchTerm,
   legacyAchievementsPath,
   lookupPath,
   minutesFrom,
   modernAchievementsPath,
   pickIgdbForXbox,
+  playtimeBatches,
+  PLAYTIME_POST_TITLES,
+  PLAYTIME_POSTS_MAX,
   playtimeRequest,
   profileXuid,
   settingsMap,
+  titleGamerscoreSum,
   titlesFrom,
   titlesPath,
   unwrap,
@@ -571,7 +578,7 @@ describe('request paths', () => {
     }
   })
 
-  it('builds the stats request: one MinutesPlayed entry per title, at most 100', () => {
+  it('builds the stats request: one MinutesPlayed entry per title, at most 25', () => {
     const req = playtimeRequest(XUID, ['1000000001', '1000000002', 'bad'])
     assert.deepEqual(req, {
       method: 'POST',
@@ -585,8 +592,116 @@ describe('request paths', () => {
       },
     })
     const many = Array.from({ length: 150 }, (_, i) => String(1000 + i))
-    assert.equal(playtimeRequest(XUID, many).body.stats.length, 100)
+    assert.equal(playtimeRequest(XUID, many).body.stats.length, 25)
     assert.equal(playtimeRequest(XUID, []), null)
     assert.equal(playtimeRequest('x', ['1']), null)
+  })
+})
+
+describe('playtimeBatches', () => {
+  const ids = (n) => Array.from({ length: n }, (_, i) => String(1000 + i))
+
+  it('is 25 per POST and at most 4 POSTs', () => {
+    assert.equal(PLAYTIME_POST_TITLES, 25)
+    assert.equal(PLAYTIME_POSTS_MAX, 4)
+    assert.deepEqual(playtimeBatches(ids(60)).map((b) => b.length), [25, 25, 10])
+    assert.deepEqual(playtimeBatches(ids(100)).map((b) => b.length), [25, 25, 25, 25])
+    assert.deepEqual(playtimeBatches(ids(300)).map((b) => b.length), [25, 25, 25, 25])
+  })
+
+  it('keeps the first (most recent) ids when it has to drop some', () => {
+    const batches = playtimeBatches(ids(300))
+    assert.equal(batches[0][0], '1000')
+    assert.equal(batches[3][24], '1099')
+  })
+
+  it('is empty for no valid ids and skips invalid ones', () => {
+    assert.deepEqual(playtimeBatches([]), [])
+    assert.deepEqual(playtimeBatches(null), [])
+    assert.deepEqual(playtimeBatches(['x', '1000', '']), [['1000']])
+  })
+})
+
+describe('accountDue', () => {
+  const now = Date.parse('2026-12-06T12:00:00Z')
+
+  it('is due when accountAt is missing or not a date', () => {
+    for (const v of [undefined, null, '', 'nope', 42, {}]) assert.equal(accountDue(v, now), true)
+  })
+
+  it('is not due inside 7 days, due from 7 days on', () => {
+    assert.equal(accountDue(new Date(now - 60 * 1000).toISOString(), now), false)
+    assert.equal(accountDue(new Date(now - ACCOUNT_REFRESH_MS + 1000).toISOString(), now), false)
+    assert.equal(accountDue(new Date(now - ACCOUNT_REFRESH_MS).toISOString(), now), true)
+    assert.equal(accountDue(new Date(now - 8 * 24 * 3600 * 1000).toISOString(), now), true)
+  })
+
+  it('treats a date in the future as due', () => {
+    assert.equal(accountDue(new Date(now + 3600 * 1000).toISOString(), now), true)
+  })
+})
+
+describe('Gamerscore delta', () => {
+  const titles = (...scores) => scores.map((currentGamerscore, i) => ({ id: String(1000 + i), currentGamerscore }))
+
+  it('sums currentGamerscore over the titles', () => {
+    assert.equal(titleGamerscoreSum(titles(100, 250, 0)), 350)
+    assert.equal(titleGamerscoreSum([]), 0)
+    assert.equal(titleGamerscoreSum(null), 0)
+  })
+
+  it('is the account Gamerscore plus the title list growth', () => {
+    // Account said 12345 when the titles summed to 12000.
+    assert.equal(gamerscoreFromDelta(12345, 12000, titles(12000)), 12345)
+    assert.equal(gamerscoreFromDelta(12345, 12000, titles(7000, 5075)), 12420)
+    assert.equal(gamerscoreFromDelta('12345', '12000', titles(12100)), 12445)
+  })
+
+  it('keeps what the account counts beyond the titles (the 345 here)', () => {
+    assert.equal(gamerscoreFromDelta(12345, 12000, titles(12010)), 12355)
+  })
+
+  it('never goes below 0 and survives a shrinking list', () => {
+    assert.equal(gamerscoreFromDelta(100, 5000, titles(1000)), 0)
+    assert.equal(gamerscoreFromDelta(12345, 12000, titles(11000)), 11345)
+  })
+
+  it('is null when the stored baseline is missing or unusable', () => {
+    for (const [a, b] of [[undefined, 1], [1, undefined], ['x', 1], [1, null], [-5, 1], [1, -5]]) {
+      assert.equal(gamerscoreFromDelta(a, b, titles(10)), null)
+    }
+  })
+})
+
+describe('what one refresh pass costs', () => {
+  // Mirrors platform-sync: 1 (title list) + 1 if the account is due + the
+  // playtime POSTs for changed modern titles.
+  const now = Date.parse('2026-12-06T12:00:00Z')
+  const list = [
+    { id: '1', lastPlayedAt: '2026-03-01T00:00:00.000Z', currentGamerscore: 10, legacy: false },
+    { id: '2', lastPlayedAt: '2026-03-05T00:00:00.000Z', currentGamerscore: 20, legacy: true },
+  ]
+  const seenAll = { 1: xboxSignature(list[0]), 2: xboxSignature(list[1]) }
+  const cost = (titles, seen, accountAt) => {
+    const changed = changedXboxTitles(titles, seen)
+    const modern = changed.filter((id) => !titles.find((t) => t.id === id).legacy)
+    return 1 + (accountDue(accountAt, now) ? 1 : 0) + playtimeBatches(modern).length
+  }
+  const fresh = new Date(now - 24 * 3600 * 1000).toISOString()
+
+  it('is exactly 1 call when nothing changed and the account is not due', () => {
+    assert.equal(cost(list, seenAll, fresh), 1)
+  })
+
+  it('is 2 when the account is due (never read, or older than 7 days)', () => {
+    assert.equal(cost(list, seenAll, undefined), 2)
+    assert.equal(cost(list, seenAll, new Date(now - 8 * 24 * 3600 * 1000).toISOString()), 2)
+  })
+
+  it('adds one playtime POST per 25 changed modern titles, none for legacy-only changes', () => {
+    assert.equal(cost(list, { ...seenAll, 2: 'old' }, fresh), 1)
+    assert.equal(cost(list, { ...seenAll, 1: 'old' }, fresh), 2)
+    const many = Array.from({ length: 60 }, (_, i) => ({ id: String(100 + i), lastPlayedAt: null, currentGamerscore: i, legacy: false }))
+    assert.equal(cost(many, {}, fresh), 1 + 3)
   })
 })
