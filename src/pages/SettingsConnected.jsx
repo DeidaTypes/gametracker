@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { LuChevronRight, LuEye, LuEyeOff, LuPencil, LuRefreshCw, LuTrash2, LuUnlink } from 'react-icons/lu'
+import { ChevronRight, Gamepad2, GamepadDirectional, Monitor } from 'lucide-react'
+import { LuExternalLink, LuEye, LuEyeOff, LuPencil, LuRefreshCw, LuTrash2, LuUnlink } from 'react-icons/lu'
 import { useAuth } from '../contexts/AuthContext'
 import SettingsHeader from '../components/SettingsHeader'
 import { SettingsGroup, SettingsSwitchRow } from '../components/SettingsRows'
-import PlatformIcon from '../components/onboarding/PlatformIcon'
 import InlineErrorBanner from '../components/InlineErrorBanner'
 import MenuSheet from '../components/MenuSheet'
 import CenteredModal from '../components/CenteredModal'
+import PsnLinkModal from '../components/PsnLinkModal'
 import { Arrive } from '../components/motion/ContentSwap'
 import { useConfirmSheet } from '../components/ConfirmSheet'
 import { showToast } from '../components/Toast'
@@ -41,7 +42,9 @@ const STEAM_ERRORS = {
 }
 
 const FOOTER =
-  'Checkpoint never sees your passwords. Steam achievements sync when your Steam game details are public.'
+  'Checkpoint never sees your passwords. Achievements sync when your game details and trophies are public.'
+
+const PSN_PRIVACY_NOTE = 'Set Trophies to Anyone in your PlayStation privacy settings.'
 
 function formatDigits(digits) {
   return digits.match(/.{1,4}/g)?.join('-') ?? ''
@@ -55,43 +58,41 @@ function syncedLabel(timestamp) {
   return `Synced ${when}`
 }
 
-/** One platform row. `action` is the right-hand button; `onOpen` makes the row tappable. */
-function PlatformRow({ iconId, title, sub, subTone = 'normal', onOpen, action }) {
-  const Main = onOpen ? 'button' : 'div'
+/**
+ * One platform row: the whole row is one button.
+ *
+ * Not linked: `goLabel` ("Connect", "Add") in accent, then a chevron.
+ * Linked: only the chevron. `dot` puts the green "linked" dot before the
+ * second line. `busy` (a link in progress) draws the row without a button.
+ */
+function PlatformRow({ Icon, title, sub, subTone = 'normal', dot = false, goLabel = null, onOpen, busy = false }) {
+  const Root = onOpen && !busy ? 'button' : 'div'
   return (
-    <div className="conn-row">
-      <Main
-        type={onOpen ? 'button' : undefined}
-        className={`conn-row__main${onOpen ? ' conn-row__main--tappable' : ''}`}
-        onClick={onOpen}
-      >
-        <span className="conn-row__well" aria-hidden="true">
-          <PlatformIcon id={iconId} size={22} />
-        </span>
-        <span className="conn-row__text">
-          <span className="conn-row__title text-body">{title}</span>
-          <span
-            className={`conn-row__sub text-caption${subTone === 'secondary' ? ' conn-row__sub--secondary' : ''}`}
-            aria-live="polite"
-          >
-            {sub}
-          </span>
-        </span>
-        {onOpen && !action && (
-          <LuChevronRight className="conn-row__chevron" size={16} strokeWidth={1.75} aria-hidden="true" />
-        )}
-      </Main>
-      {action && (
-        <button
-          type="button"
-          className={`conn-row__action${action.filled ? ' conn-row__action--filled' : ''}`}
-          onClick={action.onClick}
-          disabled={action.disabled}
+    <Root
+      type={Root === 'button' ? 'button' : undefined}
+      className={`conn-row${Root === 'button' ? ' conn-row--tappable' : ''}`}
+      onClick={Root === 'button' ? onOpen : undefined}
+    >
+      <span className="conn-row__well" aria-hidden="true">
+        <Icon size={21} strokeWidth={1.75} />
+      </span>
+      <span className="conn-row__text">
+        <span className="conn-row__title">{title}</span>
+        <span
+          className={`conn-row__sub${subTone === 'secondary' ? ' conn-row__sub--secondary' : ''}`}
+          aria-live="polite"
         >
-          <span className="conn-row__pill text-caption">{action.label}</span>
-        </button>
+          {dot && <span className="conn-row__dot" aria-hidden="true" />}
+          {sub}
+        </span>
+      </span>
+      {Root === 'button' && (
+        <span className="conn-row__go">
+          {goLabel && <span className="conn-row__go-label">{goLabel}</span>}
+          <ChevronRight className="conn-row__chevron" size={18} strokeWidth={1.75} aria-hidden="true" />
+        </span>
       )}
-    </div>
+    </Root>
   )
 }
 
@@ -99,18 +100,14 @@ function SkeletonSections() {
   return (
     <div className="conn-sections" aria-hidden="true">
       <SettingsGroup title="Platforms">
-        {[0, 1].map((i) => (
+        {[0, 1, 2].map((i) => (
           <div key={i} className="conn-row conn-row--skeleton">
-            <span className="conn-row__main">
-              <span className="skeleton conn-sk-well" />
-              <span className="conn-row__text">
-                <span className="skeleton conn-sk-title" />
-                <span className="skeleton conn-sk-sub" />
-              </span>
+            <span className="skeleton conn-sk-well" />
+            <span className="conn-row__text">
+              <span className="skeleton conn-sk-title" />
+              <span className="skeleton conn-sk-sub" />
             </span>
-            <span className="conn-sk-action">
-              <span className="skeleton conn-sk-pill" />
-            </span>
+            <span className="skeleton conn-sk-go" />
           </div>
         ))}
       </SettingsGroup>
@@ -226,8 +223,10 @@ function SettingsConnected() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
   const [steamStep, setSteamStep] = useState(null) // null | 'connecting' | 'syncing'
-  const [sheet, setSheet] = useState(null) // null | 'steam' | 'nintendo'
+  const [psnStep, setPsnStep] = useState(null) // null | 'syncing'
+  const [sheet, setSheet] = useState(null) // null | 'steam' | 'psn' | 'nintendo'
   const [codeOpen, setCodeOpen] = useState(false)
+  const [psnOpen, setPsnOpen] = useState(false)
   const [confirm, confirmSheet] = useConfirmSheet()
 
   const aliveRef = useRef(true)
@@ -277,13 +276,16 @@ function SettingsConnected() {
   }, [refresh])
 
   const steam = accounts.find((a) => a.provider === 'steam') || null
+  const psn = accounts.find((a) => a.provider === 'psn') || null
   const nintendo = accounts.find((a) => a.provider === 'nintendo') || null
   const steamSyncing = Boolean(steam) && SYNCING.has(steam.sync_status) && !steamStep
+  const psnSyncing = Boolean(psn) && SYNCING.has(psn.sync_status) && !psnStep
+  const anySyncing = steamSyncing || psnSyncing
 
   // A sync that is still running (after a refresh, or a reopened app) is
   // re-read every few seconds, for a minute at most.
   useEffect(() => {
-    if (!steamSyncing) {
+    if (!anySyncing) {
       pollCount.current = 0
       return undefined
     }
@@ -293,7 +295,7 @@ function SettingsConnected() {
       refresh()
     }, POLL_MS)
     return () => clearTimeout(id)
-  }, [steamSyncing, accounts, refresh])
+  }, [anySyncing, accounts, refresh])
 
   // ── Steam ────────────────────────────────────────────────────────────────
 
@@ -320,39 +322,61 @@ function SettingsConnected() {
     }
   }
 
-  const handleRefreshSteam = async () => {
+  const handleRefreshPlatform = (provider, name) => async () => {
     hapticImpact('Light')
     try {
-      await refreshPlatform('steam')
+      await refreshPlatform(provider)
     } catch (err) {
-      console.error('[settings/connected] steam refresh failed:', err)
-      showToast("Couldn't refresh Steam", 'error')
+      console.error(`[settings/connected] ${provider} refresh failed:`, err)
+      showToast(`Couldn't refresh ${name}`, 'error')
     }
   }
 
-  const handleDisconnectSteam = async () => {
+  const handleDisconnectPlatform = (provider, name, message) => async () => {
     const ok = await confirm({
-      title: 'Disconnect Steam?',
-      message: 'Your Steam achievements leave Checkpoint. Your Library stays.',
+      title: `Disconnect ${name}?`,
+      message,
       confirmLabel: 'Disconnect',
       cancelLabel: 'Cancel',
       destructive: true,
     })
     if (!ok) return
     const previous = accounts
-    setAccounts((rows) => rows.filter((a) => a.provider !== 'steam'))
+    setAccounts((rows) => rows.filter((a) => a.provider !== provider))
     try {
-      await disconnectPlatform('steam')
+      await disconnectPlatform(provider)
     } catch (err) {
-      console.error('[settings/connected] steam disconnect failed:', err)
+      console.error(`[settings/connected] ${provider} disconnect failed:`, err)
       setAccounts(previous)
-      showToast("Couldn't disconnect Steam", 'error')
+      showToast(`Couldn't disconnect ${name}`, 'error')
     }
   }
 
   const openSteamPrivacy = () => {
     hapticImpact('Light')
     window.open(STEAM_PRIVACY_URL, '_blank', 'noopener')
+  }
+
+  // ── PlayStation ──────────────────────────────────────────────────────────
+
+  const handleConnectPsn = () => {
+    if (psnStep) return
+    hapticImpact('Light')
+    setPsnOpen(true)
+  }
+
+  // The link landed: the popup closes and the row shows the first sync.
+  const handlePsnLinked = () => {
+    if (!aliveRef.current) return
+    setPsnOpen(false)
+    setPsnStep('syncing')
+    refresh()
+  }
+
+  const handlePsnSettled = () => {
+    if (aliveRef.current) setPsnStep(null)
+    hapticSuccess()
+    refresh()
   }
 
   // ── Shared ───────────────────────────────────────────────────────────────
@@ -409,11 +433,13 @@ function SettingsConnected() {
     setSheet(which)
   }
 
+  const linkedName = (account, fallback) => account.handle || fallback
+
   let steamRow
   if (steamStep || !steam) {
     steamRow = (
       <PlatformRow
-        iconId="pc"
+        Icon={Monitor}
         title="Steam"
         sub={
           steamStep === 'connecting'
@@ -422,56 +448,110 @@ function SettingsConnected() {
               ? 'Syncing your games...'
               : 'Sign in on Steam'
         }
-        action={steamStep ? null : { label: 'Connect', filled: true, onClick: handleConnectSteam }}
+        busy={Boolean(steamStep)}
+        goLabel="Connect"
+        onOpen={handleConnectSteam}
       />
     )
   } else if (steam.sync_status === 'private') {
     steamRow = (
       <PlatformRow
-        iconId="pc"
-        title={steam.handle || 'Steam'}
+        Icon={Monitor}
+        title="Steam"
         sub="Game details are private"
         subTone="secondary"
         onOpen={openSheet('steam')}
-        action={{ label: 'Fix', onClick: openSteamPrivacy }}
       />
     )
-  } else {
-    const sub =
-      steam.sync_status === 'error'
-        ? "Couldn't sync. Tap to try again."
-        : SYNCING.has(steam.sync_status)
-          ? 'Syncing your games...'
-          : syncedLabel(steam.last_synced_at)
+  } else if (steam.sync_status === 'error') {
     steamRow = (
       <PlatformRow
-        iconId="pc"
-        title={steam.handle || 'Steam'}
-        sub={sub}
+        Icon={Monitor}
+        title="Steam"
+        sub="Couldn't sync. Tap to try again."
         onOpen={openSheet('steam')}
+      />
+    )
+  } else if (SYNCING.has(steam.sync_status)) {
+    steamRow = (
+      <PlatformRow Icon={Monitor} title="Steam" sub="Syncing your games..." onOpen={openSheet('steam')} />
+    )
+  } else {
+    steamRow = (
+      <PlatformRow
+        Icon={Monitor}
+        title="Steam"
+        sub={`${linkedName(steam, 'Steam')} · ${syncedLabel(steam.last_synced_at)}`}
+        dot
+        onOpen={openSheet('steam')}
+      />
+    )
+  }
+
+  let psnRow
+  if (psnStep || !psn) {
+    psnRow = (
+      <PlatformRow
+        Icon={Gamepad2}
+        title="PlayStation"
+        sub={psnStep ? 'Syncing your trophies...' : 'Use your PSN ID'}
+        busy={Boolean(psnStep)}
+        goLabel="Connect"
+        onOpen={handleConnectPsn}
+      />
+    )
+  } else if (psn.sync_status === 'private') {
+    psnRow = (
+      <PlatformRow
+        Icon={Gamepad2}
+        title="PlayStation"
+        sub="Trophies are private"
+        subTone="secondary"
+        onOpen={openSheet('psn')}
+      />
+    )
+  } else if (psn.sync_status === 'error') {
+    psnRow = (
+      <PlatformRow
+        Icon={Gamepad2}
+        title="PlayStation"
+        sub="Couldn't sync. Tap to try again."
+        onOpen={openSheet('psn')}
+      />
+    )
+  } else if (SYNCING.has(psn.sync_status)) {
+    psnRow = (
+      <PlatformRow Icon={Gamepad2} title="PlayStation" sub="Syncing your trophies..." onOpen={openSheet('psn')} />
+    )
+  } else {
+    psnRow = (
+      <PlatformRow
+        Icon={Gamepad2}
+        title="PlayStation"
+        sub={`${linkedName(psn, 'PlayStation')} · ${syncedLabel(psn.last_synced_at)}`}
+        dot
+        onOpen={openSheet('psn')}
       />
     )
   }
 
   const nintendoRow = nintendo ? (
     <PlatformRow
-      iconId="nintendo"
-      title={nintendo.handle || 'Nintendo'}
-      sub="Friend code"
+      Icon={GamepadDirectional}
+      title="Nintendo"
+      sub={nintendo.handle ? `Friend code · ${nintendo.handle}` : 'Friend code'}
+      dot
       onOpen={openSheet('nintendo')}
     />
   ) : (
     <PlatformRow
-      iconId="nintendo"
+      Icon={GamepadDirectional}
       title="Nintendo"
       sub="Add your friend code"
-      action={{
-        label: 'Add',
-        filled: true,
-        onClick: () => {
-          hapticImpact('Light')
-          setCodeOpen(true)
-        },
+      goLabel="Add"
+      onOpen={() => {
+        hapticImpact('Light')
+        setCodeOpen(true)
       }}
     />
   )
@@ -481,7 +561,7 @@ function SettingsConnected() {
         {
           icon: <LuRefreshCw size={18} aria-hidden="true" />,
           label: 'Refresh now',
-          onClick: handleRefreshSteam,
+          onClick: handleRefreshPlatform('steam', 'Steam'),
         },
         {
           icon: steam.show_on_profile ? <LuEyeOff size={18} aria-hidden="true" /> : <LuEye size={18} aria-hidden="true" />,
@@ -492,7 +572,46 @@ function SettingsConnected() {
           icon: <LuUnlink size={18} aria-hidden="true" />,
           label: 'Disconnect',
           destructive: true,
-          onClick: handleDisconnectSteam,
+          onClick: handleDisconnectPlatform(
+            'steam',
+            'Steam',
+            'Your Steam achievements leave Checkpoint. Your Library stays.',
+          ),
+        },
+      ]
+    : []
+
+  // A private Steam profile used to have a "Fix" button on its row; the row is
+  // one button now, so the same link lives first in the sheet.
+  if (steam?.sync_status === 'private') {
+    steamItems.unshift({
+      icon: <LuExternalLink size={18} aria-hidden="true" />,
+      label: 'Open Steam privacy settings',
+      onClick: openSteamPrivacy,
+    })
+  }
+
+  const psnItems = psn
+    ? [
+        {
+          icon: <LuRefreshCw size={18} aria-hidden="true" />,
+          label: 'Refresh now',
+          onClick: handleRefreshPlatform('psn', 'PlayStation'),
+        },
+        {
+          icon: psn.show_on_profile ? <LuEyeOff size={18} aria-hidden="true" /> : <LuEye size={18} aria-hidden="true" />,
+          label: psn.show_on_profile ? 'Hide from my profile' : 'Show on my profile',
+          onClick: () => handleToggleDisplay(psn),
+        },
+        {
+          icon: <LuUnlink size={18} aria-hidden="true" />,
+          label: 'Disconnect',
+          destructive: true,
+          onClick: handleDisconnectPlatform(
+            'psn',
+            'PlayStation',
+            'Your trophies leave Checkpoint. Your Library stays.',
+          ),
         },
       ]
     : []
@@ -542,8 +661,12 @@ function SettingsConnected() {
             <div className="conn-sections">
               <SettingsGroup title="Platforms">
                 {steamRow}
+                {psnRow}
                 {nintendoRow}
               </SettingsGroup>
+              {psn?.sync_status === 'private' && !psnStep && (
+                <p className="conn-note text-caption">{PSN_PRIVACY_NOTE}</p>
+              )}
 
               <SettingsGroup title="Privacy">
                 <SettingsSwitchRow
@@ -567,10 +690,22 @@ function SettingsConnected() {
         items={steamItems}
       />
       <MenuSheet
+        isOpen={sheet === 'psn' && Boolean(psn)}
+        onClose={() => setSheet(null)}
+        title="PlayStation"
+        items={psnItems}
+      />
+      <MenuSheet
         isOpen={sheet === 'nintendo' && Boolean(nintendo)}
         onClose={() => setSheet(null)}
         title="Nintendo"
         items={nintendoItems}
+      />
+      <PsnLinkModal
+        isOpen={psnOpen}
+        onClose={() => setPsnOpen(false)}
+        onLinked={handlePsnLinked}
+        onSettled={handlePsnSettled}
       />
       <FriendCodeModal isOpen={codeOpen} onClose={() => setCodeOpen(false)} initialDigits={initialDigits} />
       {confirmSheet}

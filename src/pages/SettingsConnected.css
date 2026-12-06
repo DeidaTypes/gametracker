@@ -1,8 +1,11 @@
 /* ============================================================
    Connected accounts (Settings > Connected accounts)
-   Platform rows: inset group, hairlines, 64pt rows, a 40pt
-   line-icon well. Tokens only; the group, title and switch row
-   come from Settings.css.
+   Platform rows: inset group, one full-width button per row (min 68pt),
+   a 40pt line-icon well, hairlines between rows starting after the icon.
+   Tokens only; the group, title and switch row come from Settings.css.
+   Approved: docs/design/checkpoint_connected_buttons.html, option A.
+   The row numbers below are that spec (14 / 16.5 / 13.5 / 68 are off the
+   spacing grid on purpose and carry a disable comment).
    ============================================================ */
 
 .conn-sections {
@@ -15,29 +18,13 @@
   position: relative;
   display: flex;
   align-items: center;
-  min-height: var(--space-64);
-}
-
-/* Hairline starts at the text: 16 inset + 40 well + 12 gap. */
-.conn-row + .conn-row::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  right: 0;
-  left: calc(var(--space-16) + var(--space-40) + var(--space-12));
-  height: 1px;
-  background: var(--border-subtle);
-}
-
-.conn-row__main {
-  flex: 1 1 auto;
-  min-width: 0;
-  align-self: stretch;
-  display: flex;
-  align-items: center;
-  gap: var(--space-12);
-  min-height: var(--space-64);
-  padding: 0 var(--space-8) 0 var(--space-16);
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  gap: 14px;
+  width: 100%;
+  min-height: 68px;
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  padding: 0 14px 0 var(--space-16);
+  box-sizing: border-box;
   background: transparent;
   border: 0;
   color: var(--text-primary);
@@ -46,16 +33,28 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.conn-row__main--tappable {
+.conn-row--tappable {
   cursor: pointer;
   transition: background-color var(--motion-arrive) var(--ease-fade);
 }
 
-.conn-row__main--tappable:active {
+.conn-row--tappable:active {
   background: var(--theme-fill);
 }
 
-/* 40pt line-icon well. */
+/* Hairline starts after the icon: 16 inset + 40 well + 14 gap. */
+.conn-row + .conn-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  left: calc(var(--space-16) + var(--space-40) + 14px);
+  height: 1px;
+  background: var(--border-subtle);
+}
+
+/* 40pt line-icon well, 21px icon in --text-primary. */
 .conn-row__well {
   flex: none;
   display: inline-flex;
@@ -63,9 +62,9 @@
   justify-content: center;
   width: var(--space-40);
   height: var(--space-40);
-  border-radius: var(--radius-md);
+  border-radius: 11px;
   background: var(--theme-fill);
-  color: var(--text-secondary);
+  color: var(--text-primary);
 }
 
 .conn-row__text {
@@ -84,17 +83,40 @@
 }
 
 .conn-row__title {
-  font-weight: var(--font-weight-medium);
+  font-size: 16.5px;
+  font-weight: var(--font-weight-semibold);
   color: var(--text-primary);
 }
 
 .conn-row__sub {
+  font-size: 13.5px;
   font-weight: var(--font-weight-normal);
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
 }
 
-.conn-row__sub--secondary {
-  color: var(--text-secondary);
+/* 7px "linked" dot before the second line. */
+.conn-row__dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: var(--space-8);
+  border-radius: var(--radius-full);
+  background: var(--accent-review);
+  vertical-align: 1px;
+}
+
+/* Right side: action word (not linked) then the chevron. */
+.conn-row__go {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.conn-row__go-label {
+  font-size: 15px;
+  font-weight: var(--font-weight-semibold);
+  color: var(--accent);
 }
 
 .conn-row__chevron {
@@ -102,48 +124,12 @@
   color: var(--text-tertiary);
 }
 
-/* The 44pt element is the tap area; the 36pt pill is drawn inside it. */
-.conn-row__action {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 44px;
-  min-height: 44px;
-  margin-right: var(--space-8);
-  padding: 0;
-  background: transparent;
-  border: 0;
-  font-family: var(--font-body);
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.conn-row__action:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.conn-row__pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: var(--space-48);
-  height: 36px;
-  padding: 0 var(--space-12);
-  border-radius: var(--radius-full);
-  font-weight: var(--font-weight-semibold);
-  color: var(--accent);
-  transition: opacity var(--motion-arrive) var(--ease-fade);
-}
-
-.conn-row__action--filled .conn-row__pill {
-  background: var(--accent);
-  color: var(--color-on-accent);
-}
-
-.conn-row__action:active:not(:disabled) .conn-row__pill {
-  opacity: 0.7;
+/* One line under the Platforms group (PlayStation trophies are private). */
+.conn-note {
+  margin: calc(-1 * var(--space-8)) 0 0;
+  padding: 0 var(--space-16);
+  font-weight: var(--font-weight-normal);
+  color: var(--text-secondary);
 }
 
 /* Footer caption: 13px, --text-secondary. */
@@ -176,7 +162,7 @@
 
 .conn-sk-title {
   width: 96px;
-  height: 14px;
+  height: 16px;
 }
 
 .conn-sk-sub {
@@ -185,21 +171,12 @@
   margin-top: var(--space-4);
 }
 
-.conn-sk-action {
+.conn-sk-go {
   flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 44px;
-  min-height: 44px;
-  margin-right: var(--space-8);
-}
-
-.conn-sk-pill {
   display: block;
-  width: var(--space-64);
-  height: 36px;
-  border-radius: var(--radius-full);
+  width: var(--space-48);
+  height: 14px;
+  border-radius: var(--radius-sm);
 }
 
 .conn-switch-sk {
@@ -296,15 +273,13 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .conn-row__main--tappable,
-  .conn-row__pill,
+  .conn-row--tappable,
   .conn-code {
     transition: none;
   }
 }
 
-body[data-reduce-motion='true'] .conn-row__main--tappable,
-body[data-reduce-motion='true'] .conn-row__pill,
+body[data-reduce-motion='true'] .conn-row--tappable,
 body[data-reduce-motion='true'] .conn-code {
   transition: none !important;
 }

@@ -1,0 +1,187 @@
+/* ============================================================
+   PlayStation link popup (CenteredModal, two steps).
+   Mockup: docs/design/checkpoint_psn_link.html. The popup shell, the
+   Cancel / title / action row and the spinner come from CenteredModal.css
+   and qaComposerModal.css. Tokens only. Nothing here animates; the step
+   crossfade is ContentSwap's.
+   ============================================================ */
+
+/* Both steps share one grid cell. The hidden copy of the taller step sets the
+   box's size, so the content arrives into a box already at its final size. */
+.psn-modal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  padding: var(--space-16) var(--space-16) var(--space-20);
+}
+
+.psn-modal__cell {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.psn-modal__sizer {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.psn-modal__label {
+  margin: 0 0 var(--space-8);
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-secondary);
+}
+
+/* Step 1: one 50pt field. */
+.psn-modal__field {
+  display: block;
+  width: 100%;
+  height: 50px;
+  padding: 0 var(--space-16);
+  box-sizing: border-box;
+  background: var(--theme-fill);
+  border: 0.5px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  outline: 0;
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: 17px;
+  transition: border-color var(--motion-arrive) var(--ease-fade);
+}
+
+.psn-modal__field::placeholder {
+  color: var(--text-tertiary);
+}
+
+.psn-modal__field:focus {
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+}
+
+.psn-modal__field[aria-invalid='true'] {
+  border-color: var(--status-danger);
+}
+
+.psn-modal__hint {
+  margin: var(--space-12) 0 0;
+  font-family: var(--font-body);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-normal);
+  line-height: var(--line-height-caption);
+  color: var(--text-secondary);
+}
+
+/* Step 2: the 64pt code box. */
+.psn-modal__code {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 64px;
+  margin: 0 0 var(--space-16);
+  padding: 0 var(--space-8) 0 var(--space-16);
+  box-sizing: border-box;
+  background: var(--theme-fill);
+  border: 0.5px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+.psn-modal__code-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-body);
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+/* The button is the 44pt tap area; the label is the shape. */
+.psn-modal__copy {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--space-12);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-md);
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: var(--font-weight-bold);
+  color: var(--accent);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity var(--motion-arrive) var(--ease-fade);
+}
+
+.psn-modal__copy:active {
+  opacity: 0.6;
+}
+
+/* Three numbered lines. */
+.psn-modal__steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: psn-step;
+}
+
+.psn-modal__steps li {
+  counter-increment: psn-step;
+  display: flex;
+  gap: var(--space-12);
+  padding: var(--space-4) 0;
+  font-family: var(--font-body);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-normal);
+  line-height: 1.4;
+  color: var(--text-primary);
+}
+
+.psn-modal__steps li::before {
+  content: counter(psn-step);
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-full);
+  background: var(--theme-fill);
+  font-size: 12px;
+  font-weight: var(--font-weight-bold);
+  color: var(--text-primary);
+}
+
+/* One plain line under the content: accent for "not yet", danger for a stop. */
+.psn-modal__msg {
+  margin: var(--space-12) 0 0;
+  font-family: var(--font-body);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-caption);
+}
+
+.psn-modal__msg--soft {
+  color: var(--accent);
+}
+
+.psn-modal__msg--error {
+  color: var(--status-danger);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .psn-modal__field,
+  .psn-modal__copy {
+    transition: none;
+  }
+}
+
+body[data-reduce-motion='true'] .psn-modal__field,
+body[data-reduce-motion='true'] .psn-modal__copy {
+  transition: none !important;
+}

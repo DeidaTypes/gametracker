@@ -239,6 +239,20 @@ async function waitForSync(userId, provider) {
   return status
 }
 
+/**
+ * The account row exists (pending) once a link succeeds: tell screens, then
+ * wait for the first sync. Shared by Steam and PlayStation.
+ */
+async function awaitFirstSync(userId, provider, onProgress) {
+  emitChanged(provider)
+  report(onProgress, 'syncing')
+
+  const status = await waitForSync(userId, provider)
+  emitChanged(provider)
+  report(onProgress, 'done')
+  return { ok: true, status }
+}
+
 let connecting = null
 
 async function runConnectSteam(onProgress) {
@@ -259,14 +273,7 @@ async function runConnectSteam(onProgress) {
   if (!parsed || parsed.provider !== 'steam') return { error: 'error' }
   if (!parsed.ok) return { error: parsed.error }
 
-  // The account row exists now (pending); screens can show it right away.
-  emitChanged('steam')
-  report(onProgress, 'syncing')
-
-  const status = await waitForSync(userId, 'steam')
-  emitChanged('steam')
-  report(onProgress, 'done')
-  return { ok: true, status }
+  return awaitFirstSync(userId, 'steam', onProgress)
 }
 
 /**
@@ -302,4 +309,77 @@ export async function refreshPlatform(provider) {
   const result = await callPlatformLink({ action: 'refresh', provider })
   emitChanged(provider)
   return result
+}
+
+// ── PlayStation ──────────────────────────────────────────────────────────────
+// PSN has no sign-in sheet. The person proves the online ID is theirs by
+// putting a short code in their About me, then taps Check.
+
+// Codes the server sends for the two PSN steps. Each arrives as a non-2xx
+// reply, so callPlatformLink throws; they come back as { error } instead.
+const PSN_START_ERRORS = new Set(['bad_online_id', 'psn_not_found', 'already_linked', 'psn_unavailable'])
+const PSN_COMPLETE_ERRORS = new Set(['expired', 'too_soon', 'code_not_found', 'already_linked', 'psn_not_found', 'psn_unavailable'])
+
+async function callPsn(body, known) {
+  try {
+    return await callPlatformLink(body)
+  } catch (err) {
+    if (known.has(err?.message)) return { error: err.message }
+    throw err
+  }
+}
+
+/**
+ * Step 1: ask for a code for this online ID.
+ *
+ * Resolves { code, expiresAt } or { error: 'bad_online_id' | 'psn_not_found' |
+ * 'already_linked' | 'psn_unavailable' }. Rejects on anything else (network,
+ * 'not_enabled', a server fault).
+ *
+ * @param {string} onlineId
+ * @returns {Promise<{ code: string, expiresAt: string } | { error: string }>}
+ */
+export async function startPsnLink(onlineId) {
+  const result = await callPsn(
+    { action: 'psn_start', provider: 'psn', onlineId: String(onlineId ?? '').trim() },
+    PSN_START_ERRORS,
+  )
+  if (result.error) return { error: result.error }
+  if (typeof result.code !== 'string' || !result.code) throw new Error('PlayStation link could not start.')
+  return { code: result.code, expiresAt: result.expiresAt }
+}
+
+let completingPsn = null
+
+async function runCompletePsnLink(onProgress) {
+  const userId = await currentUserId()
+  if (!userId) throw new Error('No active session. Please sign in first.')
+
+  report(onProgress, 'linking')
+  const result = await callPsn({ action: 'psn_complete', provider: 'psn' }, PSN_COMPLETE_ERRORS)
+  if (result.error) return { error: result.error }
+  if (!result.ok) throw new Error('PlayStation link failed.')
+
+  return awaitFirstSync(userId, 'psn', onProgress)
+}
+
+/**
+ * Step 2: check the About me for the code. On success the account row exists,
+ * so onProgress('syncing') fires right away (the popup can close) and the
+ * first sync is awaited the same way Steam's is.
+ *
+ * Resolves
+ *   { error: 'code_not_found' | 'too_soon' | 'expired' | 'already_linked' | ... }
+ *   { ok: true, status }   linked; status is the row's last sync_status
+ * Rejects on anything else. A second call while one is running shares the
+ * same promise.
+ *
+ * @param {(step: 'linking' | 'syncing' | 'done') => void} [onProgress]
+ */
+export function completePsnLink(onProgress) {
+  if (completingPsn) return completingPsn
+  completingPsn = runCompletePsnLink(onProgress).finally(() => {
+    completingPsn = null
+  })
+  return completingPsn
 }

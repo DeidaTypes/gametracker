@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseLinkCallback, normalizeFriendCode } from './platformLink.js'
+import { parseLinkCallback, normalizeFriendCode, validOnlineId } from './platformLink.js'
 
 test('parseLinkCallback: ok', () => {
   assert.deepEqual(parseLinkCallback('checkpoint://link/steam?result=ok'), {
@@ -69,4 +69,27 @@ test('normalizeFriendCode: wrong length is invalid', () => {
   assert.equal(normalizeFriendCode('12345678901'), null)
   assert.equal(normalizeFriendCode('1234567890123'), null)
   assert.equal(normalizeFriendCode('SW-1234-5678'), null)
+})
+
+test('validOnlineId: accepts 3-16 characters starting with a letter', () => {
+  for (const id of ['abc', 'Abc', 'theantifail_', 'a-b_c9', 'A1234567890123456'.slice(0, 16)]) {
+    assert.equal(validOnlineId(id), true, id)
+  }
+})
+
+test('validOnlineId: rejects the wrong length', () => {
+  assert.equal(validOnlineId(''), false)
+  assert.equal(validOnlineId('ab'), false)
+  assert.equal(validOnlineId('a'.repeat(17)), false)
+})
+
+test('validOnlineId: must start with a letter', () => {
+  for (const id of ['1abc', '_abc', '-abc']) assert.equal(validOnlineId(id), false, id)
+})
+
+test('validOnlineId: rejects other characters, spaces and non-strings', () => {
+  for (const id of ['ab c', 'ab.c', 'ab!c', 'abc ', ' abc', 'abcé']) {
+    assert.equal(validOnlineId(id), false, JSON.stringify(id))
+  }
+  for (const v of [null, undefined, 123, {}, ['abc']]) assert.equal(validOnlineId(v), false)
 })

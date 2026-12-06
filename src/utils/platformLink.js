@@ -58,3 +58,17 @@ export function normalizeFriendCode(input) {
   if (digits.length !== 12) return null
   return `SW-${digits.slice(0, 4)}-${digits.slice(4, 8)}-${digits.slice(8, 12)}`
 }
+
+// Same rule as the server (supabase/functions/_shared/psn.js ONLINE_ID).
+const ONLINE_ID = /^[A-Za-z][A-Za-z0-9_-]{2,15}$/
+
+/**
+ * PSN online ID: 3-16 letters, digits, - and _, starting with a letter.
+ * No trimming here, same as the server; callers trim what a person typed.
+ *
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+export function validOnlineId(value) {
+  return typeof value === 'string' && ONLINE_ID.test(value)
+}
