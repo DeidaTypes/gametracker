@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core'
 import { WebAuth } from 'capacitor-web-auth'
 import { supabase } from './supabase'
+import { igdbRequest, coverUrlFromImageId } from './igdb'
 import { parseLinkCallback, normalizeFriendCode } from '../utils/platformLink'
 
 /**
@@ -24,7 +25,7 @@ const POLL_MAX_MS = 60000
 const FINAL_STATUSES = new Set(['ok', 'private', 'error'])
 
 const ACCOUNT_COLUMNS =
-  'provider, handle, avatar_url, show_on_profile, sort_order, sync_status, last_synced_at'
+  'provider, handle, avatar_url, show_on_profile, sort_order, sync_status, last_synced_at, profile_main'
 const SETTINGS_COLUMNS = 'show_achievements, post_rare_unlocks'
 const SETTINGS_DEFAULTS = { show_achievements: true, post_rare_unlocks: true }
 
@@ -48,7 +49,7 @@ async function currentUserId() {
  * @param {string} userId
  * @returns {Promise<Array<{ provider: string, handle: string|null, avatar_url: string|null,
  *   show_on_profile: boolean, sort_order: number, sync_status: string,
- *   last_synced_at: string|null }>>}
+ *   last_synced_at: string|null, profile_main: boolean }>>}
  */
 export async function getPlatformAccounts(userId) {
   if (!userId) return []
@@ -60,6 +61,148 @@ export async function getPlatformAccounts(userId) {
     .order('linked_at', { ascending: true })
   if (error) throw error
   return data || []
+}
+
+// ── Achievement reads ────────────────────────────────────────────────────────
+// Each goes through a security-invoker function, so RLS still decides what a
+// visitor sees.
+
+const PROFILE_PROVIDERS = new Set(['steam', 'xbox', 'psn'])
+const COVER_BATCH_SIZE = 50
+
+function numberOrNull(value) {
+  if (value === null || value === undefined || value === '') return null
+  const n = Number(value)
+  return Number.isFinite(n) ? n : null
+}
+
+function httpsOrNull(url) {
+  return typeof url === 'string' && url.startsWith('https://') ? url : null
+}
+
+/**
+ * One row per linked platform the viewer may see, main first.
+ *
+ * @param {string} userId
+ */
+export async function getPlatformSummary(userId) {
+  if (!userId) return []
+  const { data, error } = await supabase.rpc('get_platform_summary', { p_user: userId })
+  if (error) throw error
+  return (data || []).map((row) => ({
+    provider: row.provider,
+    handle: row.handle ?? null,
+    avatarUrl: row.avatar_url ?? null,
+    isMain: row.profile_main === true,
+    sortOrder: row.sort_order,
+    syncStatus: row.sync_status,
+    lastSyncedAt: row.last_synced_at ?? null,
+    achievementsVisible: row.achievements_visible === true,
+    stats: row.stats && typeof row.stats === 'object' ? row.stats : {},
+    games: row.games,
+    unlocked: row.unlocked,
+    perfect: row.perfect,
+    minutes: row.minutes,
+  }))
+}
+
+/**
+ * A page of unlocked achievements.
+ *
+ * @param {string} userId
+ * @param {{ provider?: string|null, sort?: 'rarest'|'recent'|'game', limit?: number, offset?: number }} [options]
+ */
+export async function getPlatformUnlocks(
+  userId,
+  { provider = null, sort = 'rarest', limit = 50, offset = 0 } = {},
+) {
+  if (!userId) return []
+  const { data, error } = await supabase.rpc('get_platform_unlocks', {
+    p_user: userId,
+    p_provider: provider,
+    p_sort: sort,
+    p_limit: limit,
+    p_offset: offset,
+  })
+  if (error) throw error
+  return (data || []).map((row) => ({
+    provider: row.provider,
+    gameId: row.external_game_id,
+    achievementId: row.achievement_id,
+    name: row.name,
+    description: row.description ?? null,
+    iconUrl: httpsOrNull(row.icon_url),
+    grade: row.grade ?? null,
+    percent: numberOrNull(row.global_percent),
+    unlockedAt: row.unlocked_at,
+    gameTitle: row.game_title ?? null,
+    igdbGameId: numberOrNull(row.igdb_game_id),
+  }))
+}
+
+/**
+ * A platform's games, newest played first.
+ *
+ * @param {string} userId
+ * @param {string} provider
+ */
+export async function getPlatformGames(userId, provider) {
+  if (!userId || !provider) return []
+  const { data, error } = await supabase.rpc('get_platform_games', {
+    p_user: userId,
+    p_provider: provider,
+  })
+  if (error) throw error
+  return (data || []).map((row) => ({
+    gameId: row.external_game_id,
+    title: row.title,
+    igdbGameId: numberOrNull(row.igdb_game_id),
+    unlocked: row.unlocked,
+    total: row.total,
+    minutes: numberOrNull(row.playtime_minutes),
+    lastPlayedAt: row.last_played_at ?? null,
+  }))
+}
+
+/**
+ * Choose which platform leads the profile. null = All platforms.
+ *
+ * @param {'steam'|'xbox'|'psn'|null} provider
+ */
+export async function setProfilePlatform(provider) {
+  if (provider !== null && !PROFILE_PROVIDERS.has(provider)) {
+    throw new Error('bad_provider')
+  }
+  const { error } = await supabase.rpc('set_profile_platform', { p_provider: provider })
+  if (error) throw error
+  emitChanged(provider)
+}
+
+/**
+ * Small cover URLs for IGDB game ids. A failed batch is skipped.
+ *
+ * @param {Array<number|string>} ids
+ * @returns {Promise<Map<string, string>>} String(id) -> url
+ */
+export async function getCoversByIgdbIds(ids) {
+  const covers = new Map()
+  const unique = [...new Set((ids || []).map(Number).filter((n) => Number.isInteger(n) && n > 0))]
+  for (let i = 0; i < unique.length; i += COVER_BATCH_SIZE) {
+    const batch = unique.slice(i, i + COVER_BATCH_SIZE)
+    try {
+      const rows = await igdbRequest(
+        'games',
+        `fields cover.image_id; where id = (${batch.join(',')}); limit ${batch.length};`,
+      )
+      for (const row of rows || []) {
+        const url = coverUrlFromImageId(row?.cover?.image_id, 'cover_small')
+        if (url) covers.set(String(row.id), url)
+      }
+    } catch {
+      console.error('[platformService] cover batch failed')
+    }
+  }
+  return covers
 }
 
 /**
