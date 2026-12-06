@@ -261,7 +261,7 @@ document.getElementById('shRows').innerHTML=shRows();
 document.getElementById('openPl').addEventListener('click',openSheet);
 document.querySelectorAll('#shRows [data-plt]').forEach(function(b){b.addEventListener('click',function(){closeSheet();toast('Opens their '+b.querySelector('b').textContent+' tab on the Achievements page')})});
 document.querySelector('#shRows [data-copy]').addEventListener('click',function(){toast('Friend code copied')});
-document.getElementById('score').innerHTML=[['54','games','Opens their Library'],['57','hours','Opens their Library, most played first'],['3.7<em>★</em>','avg rating','Scrolls to How I rate'],['0','best answers','Opens their best answers']].map(function(x){return '<button data-tip="'+x[2]+'"><b>'+x[0]+'</b><span>'+x[1]+'</span></button>'}).join('');
+document.getElementById('score').innerHTML=[['54','games','Opens their Library'],['57','hours','Switches to the Diary tab'],['3.7<em>★</em>','avg rating','Scrolls to How I rate'],['0','best answers','Opens their best answers']].map(function(x){return '<button data-tip="'+x[2]+'"><b>'+x[0]+'</b><span>'+x[1]+'</span></button>'}).join('');
 document.getElementById('tabs').innerHTML=[['Home',''],['Reviews','11'],['Lists','3'],['Diary','']].map(function(x,i){return '<button class="'+(i===0?'on':'')+'" data-tip="'+(i===0?'You are here':'Switches to '+x[0]+' (as today)')+'">'+x[0]+(x[1]?'<i>'+x[1]+'</i>':'')+'</button>'}).join('');
 var flipped=false;
 function card(){var c=document.getElementById('card');
