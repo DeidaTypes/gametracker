@@ -151,3 +151,11 @@ export function newNonce() {
   for (const b of bytes) binary += String.fromCharCode(b)
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
+
+/** GetSteamLevel's player_level as an integer >= 0, else null. */
+export function steamLevelFrom(data) {
+  const raw = data?.response?.player_level
+  if (typeof raw !== 'number' && (typeof raw !== 'string' || !raw.trim())) return null
+  const level = Number(raw)
+  return Number.isInteger(level) && level >= 0 ? level : null
+}

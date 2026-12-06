@@ -270,3 +270,118 @@ export function pickAvatar(avatarUrls) {
   })
   return list[0]?.avatarUrl ?? null
 }
+
+// ── Headline numbers and playtime ────────────────────────────────────────────
+// src/trophy/user/getUserTrophyProfileSummary.ts and src/user/getUserPlayedGames.ts
+// (psn-api 2.18.0). Played games live on the gamelist host, not the trophy host.
+export const USER_GAMES_BASE_URL = 'https://m.np.playstation.com/api/gamelist/v2/users'
+
+/** GET; getUserTrophyProfileSummary. Null for an invalid account ID. */
+export function trophySummaryRequest(accountId) {
+  if (!validAccountId(accountId)) return null
+  return { method: 'GET', url: `${TROPHY_BASE_URL}/v1/users/${accountId}/trophySummary` }
+}
+
+/** GET; getUserPlayedGames, PS4 and PS5 games only. Null for an invalid account ID. */
+export function playedGamesRequest(accountId, { limit, offset } = {}) {
+  if (!validAccountId(accountId)) return null
+  return {
+    method: 'GET',
+    url: withQuery(`${USER_GAMES_BASE_URL}/${accountId}/titles`, {
+      categories: 'ps4_game,ps5_native_game',
+      limit,
+      offset,
+    }),
+  }
+}
+
+const DURATION = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$/
+
+/**
+ * An ISO 8601 duration "P[nD]T[nH][nM][nS]" as whole minutes (rounded).
+ * "PT228H56M33S" -> 13737. Anything that is not such a string -> null.
+ */
+export function durationToMinutes(s) {
+  if (typeof s !== 'string' || s === 'P' || s.endsWith('T')) return null
+  const m = DURATION.exec(s)
+  if (!m) return null
+  const [, d, h, min, sec] = m
+  const minutes = (Number(d) || 0) * 1440 + (Number(h) || 0) * 60 + (Number(min) || 0) + (Number(sec) || 0) / 60
+  return Number.isFinite(minutes) ? Math.round(minutes) : null
+}
+
+/**
+ * The trophy summary as the stats stored for the profile:
+ * { trophy_level, tier, progress, earned }. Null when the level is not an
+ * integer 1-999. tier (1-10) and progress (0-100) are left out when missing
+ * or unusable rather than invented.
+ */
+export function summaryToStats(data) {
+  const raw = data?.trophyLevel
+  if (typeof raw !== 'string' && typeof raw !== 'number') return null
+  const text = String(raw).trim()
+  if (!/^\d{1,4}$/.test(text)) return null
+  const level = Number(text)
+  if (level < 1 || level > 999) return null
+
+  const stats = { trophy_level: level }
+  const tier = Number(data?.tier)
+  if (Number.isInteger(tier) && tier >= 1 && tier <= 10) stats.tier = tier
+  const progress = typeof data?.progress === 'number' || typeof data?.progress === 'string' ? Number(data.progress) : NaN
+  if (Number.isFinite(progress)) stats.progress = Math.min(100, Math.max(0, Math.round(progress)))
+  const earned = data?.earnedTrophies && typeof data.earnedTrophies === 'object' ? data.earnedTrophies : {}
+  stats.earned = {
+    bronze: count(earned.bronze),
+    silver: count(earned.silver),
+    gold: count(earned.gold),
+    platinum: count(earned.platinum),
+  }
+  return stats
+}
+
+const PLAYED_CATEGORY_PLATFORM = { ps5_native_game: 'PS5', ps4_game: 'PS4' }
+
+function platformList(title) {
+  return typeof title?.trophyTitlePlatform === 'string'
+    ? title.trophyTitlePlatform.split(',').map((p) => p.trim().toUpperCase())
+    : []
+}
+
+/**
+ * PlayStation playtime per trophy title: [{ id, minutes, last_played_at }].
+ * A played PS5 / PS4 game matches only the single trophy title whose
+ * normalized name equals its own and whose platform list includes the game's
+ * platform; zero or several candidates -> skipped (a wrong match is worse than
+ * none). Entries that land on one trophy title are summed, last_played_at =
+ * the latest valid lastPlayedDateTime (ISO) or null.
+ */
+export function matchPlaytime(playedTitles, trophyTitles) {
+  const trophies = (Array.isArray(trophyTitles) ? trophyTitles : [])
+    .map((t) => ({ id: t?.npCommunicationId, name: normalizeTitle(t?.trophyTitleName), platforms: platformList(t) }))
+    .filter((t) => t.name)
+
+  const byId = new Map()
+  for (const played of Array.isArray(playedTitles) ? playedTitles : []) {
+    const platform = PLAYED_CATEGORY_PLATFORM[played?.category]
+    if (!platform) continue
+    const name = normalizeTitle(typeof played.name === 'string' && played.name.trim() ? played.name : played.localizedName)
+    if (!name) continue
+    const minutes = durationToMinutes(played.playDuration)
+    if (minutes === null) continue
+
+    const candidates = trophies.filter((t) => t.name === name && t.platforms.includes(platform))
+    if (candidates.length !== 1 || typeof candidates[0].id !== 'string' || !candidates[0].id) continue
+    const id = candidates[0].id
+
+    const when = Date.parse(played.lastPlayedDateTime)
+    const entry = byId.get(id) || { id, minutes: 0, last: null }
+    entry.minutes += minutes
+    if (Number.isFinite(when) && (entry.last === null || when > entry.last)) entry.last = when
+    byId.set(id, entry)
+  }
+  return [...byId.values()].map((e) => ({
+    id: e.id,
+    minutes: e.minutes,
+    last_played_at: e.last === null ? null : new Date(e.last).toISOString(),
+  }))
+}

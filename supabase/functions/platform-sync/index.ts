@@ -32,16 +32,20 @@
 // which carries the key. Never log a PSN token or the NPSSO.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { changedApps, pickIgdbMatches } from '../_shared/steam.js'
+import { changedApps, pickIgdbMatches, steamLevelFrom } from '../_shared/steam.js'
 import {
   changedTitles,
   gradeFromType,
   igdbSearchTerm,
   isPrivacyError,
+  matchPlaytime,
   pickIgdbByName,
+  playedGamesRequest,
   rateToPercent,
   serviceNameFor,
+  summaryToStats,
   titleTrophiesRequest,
+  trophySummaryRequest,
   trophyTotals,
   userTitlesRequest,
   userTrophiesEarnedRequest,
@@ -171,6 +175,13 @@ async function setQueue(db: any, userId: string, fields: Record<string, unknown>
   const { error } = await db.from('platform_sync_queue').update(fields)
     .eq('user_id', userId).eq('provider', provider)
   if (error) console.error('[platform-sync] queue update failed:', error.message)
+}
+
+/** Headline numbers for the profile. A failure is logged and never fails a sync. */
+async function setStats(db: any, userId: string, provider: string, stats: Record<string, unknown>) {
+  const { error } = await db.from('platform_stats')
+    .upsert({ user_id: userId, provider, stats, updated_at: new Date().toISOString() }, { onConflict: 'user_id,provider' })
+  if (error) console.error('[platform-sync] stats upsert failed')
 }
 
 // The account can be disconnected (or relinked to another SteamID / PSN
@@ -333,6 +344,17 @@ async function syncSteamUser(db: any, row: any, deadline: number): Promise<strin
         const { error } = await db.from('platform_game_map').upsert(part, { onConflict: 'provider,external_game_id' })
         if (error) throw new Error(`map upsert: ${error.message}`)
       }
+
+      // Headline numbers. The level is optional: any failure just omits it.
+      const stats: Record<string, unknown> = { games_owned: games.length }
+      try {
+        const levelRes = await steam('IPlayerService/GetSteamLevel/v1', { steamid: steamId })
+        const level = levelRes.status === 200 ? steamLevelFrom(levelRes.data) : null
+        if (level !== null) stats.level = level
+      } catch {
+        // Level omitted.
+      }
+      await setStats(db, userId, 'steam', stats)
     }
 
     // Apps already processed have seen[appid] updated, so this is exactly
@@ -438,6 +460,8 @@ async function syncSteamUser(db: any, row: any, deadline: number): Promise<strin
 const PSN_UNAVAILABLE_RETRY_MS = 6 * HOUR
 const PSN_TITLES_PAGE = 800
 const PSN_MAX_PAGES = 20
+const PSN_PLAYED_LIMIT = 200
+const PSN_PLAYED_PAGES = 10
 
 /** Every trophy title on the account, all pages; null when the list is private. */
 async function psnAllTitles(psn: any, accountId: string): Promise<any[] | null> {
@@ -454,6 +478,31 @@ async function psnAllTitles(psn: any, accountId: string): Promise<any[] | null> 
     offset = next
   }
   return titles
+}
+
+/**
+ * Played PS4 / PS5 games, newest first, up to PSN_PLAYED_PAGES pages. Any
+ * failure (non-200, privacy error, network) means no playtime: [] and never a
+ * throw, never a privacy flag.
+ */
+async function psnPlayedGames(psn: any, accountId: string): Promise<any[]> {
+  const played: any[] = []
+  let offset = 0
+  try {
+    for (let page = 0; page < PSN_PLAYED_PAGES; page++) {
+      const res = await psnFetch(psn, playedGamesRequest(accountId, { limit: PSN_PLAYED_LIMIT, offset }))
+      const list = res.data?.titles
+      if (isPrivacyError(res.status, res.data) || res.status !== 200 || !Array.isArray(list)) return []
+      if (list.length === 0) break
+      played.push(...list)
+      const next = Number(res.data?.nextOffset)
+      if (!Number.isInteger(next) || next <= offset) break
+      offset = next
+    }
+  } catch {
+    return []
+  }
+  return played
 }
 
 /**
@@ -582,6 +631,28 @@ async function syncPsnUser(db: any, row: any, deadline: number): Promise<string>
     const byId = new Map<string, any>()
     for (const t of titles) if (typeof t?.npCommunicationId === 'string') byId.set(t.npCommunicationId, t)
 
+    // A new pass (nothing pending from the last run) also refreshes the
+    // headline numbers and playtime; a resumed pass keeps state.playtime.
+    const resuming = Array.isArray(state.pending) && state.pending.length > 0
+    if (!resuming) {
+      try {
+        const summary = await psnFetch(psn, trophySummaryRequest(accountId))
+        const stats = summary.status === 200 ? summaryToStats(summary.data) : null
+        if (stats) await setStats(db, userId, 'psn', { ...stats, titles: titles.length })
+      } catch {
+        // Stats skipped.
+      }
+
+      const matches = matchPlaytime(await psnPlayedGames(psn, accountId), titles)
+      const playtime: Record<string, [number, string | null]> = {}
+      for (const m of matches) playtime[m.id] = [m.minutes, m.last_played_at]
+      state.playtime = playtime
+      if (matches.length) {
+        const { error: playErr } = await db.rpc('platform_apply_playtime', { p_user: userId, p_provider: 'psn', p_rows: matches })
+        if (playErr) console.error('[platform-sync] playtime apply failed')
+      }
+    }
+
     // Titles already processed have seen[id] updated, so this is exactly
     // what is left of the stored pending list plus anything updated since.
     state.pending = changedTitles(titles, seen)
@@ -653,14 +724,16 @@ async function syncPsnUser(db: any, row: any, deadline: number): Promise<string>
         }))
 
       const lastUpdated = Date.parse(title?.lastUpdatedDateTime)
+      const p = state.playtime?.[id]
+      const playedAt = p && typeof p[1] === 'string' && Number.isFinite(Date.parse(p[1])) ? p[1] : null
       const titleRow: Record<string, unknown> = {
         user_id: userId,
         provider: 'psn',
         external_game_id: id,
         unlocked,
         total,
-        playtime_minutes: null,
-        last_played_at: Number.isFinite(lastUpdated) ? iso(lastUpdated) : null,
+        playtime_minutes: p ? p[0] : null,
+        last_played_at: playedAt || (Number.isFinite(lastUpdated) ? iso(lastUpdated) : null),
         updated_at: new Date().toISOString(),
       }
       const igdbId = igdbById.get(id)

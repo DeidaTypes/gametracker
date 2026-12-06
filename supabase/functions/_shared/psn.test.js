@@ -4,22 +4,28 @@ import {
   aboutMeHasCode,
   accountIdFromSearch,
   changedTitles,
+  durationToMinutes,
   gradeFromType,
   igdbSearchTerm,
   isLinkCode,
   isPrivacyError,
+  matchPlaytime,
   newLinkCode,
   normalizeTitle,
   pickAvatar,
   pickIgdbByName,
+  playedGamesRequest,
   profileRequest,
   rateToPercent,
   serviceNameFor,
+  summaryToStats,
   titleTrophiesRequest,
+  trophySummaryRequest,
   trophyTotals,
   universalSearchRequest,
   userTitlesRequest,
   userTrophiesEarnedRequest,
+  USER_GAMES_BASE_URL,
   validOnlineId,
 } from './psn.js'
 
@@ -319,5 +325,182 @@ describe('pickAvatar', () => {
     ]), 'https://a/l.png')
     assert.equal(pickAvatar([{ size: 'xl', avatarUrl: 'http://a/xl.png' }]), null)
     assert.equal(pickAvatar(undefined), null)
+  })
+})
+
+describe('trophySummaryRequest', () => {
+  it('is the trophySummary URL for the account', () => {
+    assert.deepEqual(trophySummaryRequest('1234567890'), {
+      method: 'GET',
+      url: 'https://m.np.playstation.com/api/trophy/v1/users/1234567890/trophySummary',
+    })
+  })
+
+  it('is null for an invalid account ID', () => {
+    for (const bad of ['', 'me', '12a', '1/2', null, undefined, 123]) assert.equal(trophySummaryRequest(bad), null)
+  })
+})
+
+describe('playedGamesRequest', () => {
+  it('is the gamelist titles URL with categories, limit, offset in that order', () => {
+    assert.equal(USER_GAMES_BASE_URL, 'https://m.np.playstation.com/api/gamelist/v2/users')
+    assert.deepEqual(playedGamesRequest('1234567890', { limit: 200, offset: 200 }), {
+      method: 'GET',
+      url: 'https://m.np.playstation.com/api/gamelist/v2/users/1234567890/titles?categories=ps4_game%2Cps5_native_game&limit=200&offset=200',
+    })
+  })
+
+  it('leaves out limit and offset when not given', () => {
+    assert.equal(
+      playedGamesRequest('1234567890').url,
+      'https://m.np.playstation.com/api/gamelist/v2/users/1234567890/titles?categories=ps4_game%2Cps5_native_game',
+    )
+  })
+
+  it('is null for an invalid account ID', () => {
+    for (const bad of ['', 'me', '12a', null, undefined]) assert.equal(playedGamesRequest(bad, { limit: 1 }), null)
+  })
+})
+
+describe('durationToMinutes', () => {
+  it('rounds an ISO 8601 duration to whole minutes', () => {
+    assert.equal(durationToMinutes('PT228H56M33S'), 13737)
+    assert.equal(durationToMinutes('PT45M'), 45)
+    assert.equal(durationToMinutes('PT30S'), 1)
+    assert.equal(durationToMinutes('PT29S'), 0)
+    assert.equal(durationToMinutes('PT0S'), 0)
+    assert.equal(durationToMinutes('P1DT2H'), 1560)
+    assert.equal(durationToMinutes('PT1H30M'), 90)
+    assert.equal(durationToMinutes('PT1.5S'), 0)
+  })
+
+  it('is null for anything else', () => {
+    for (const bad of ['', 'P', 'PT', 'P1DT', '45', '45M', 'PT-5M', 'PT5X', 'pt5m', 'PT5M extra', null, undefined, 45, {}]) {
+      assert.equal(durationToMinutes(bad), null, String(bad))
+    }
+  })
+})
+
+describe('summaryToStats', () => {
+  const full = {
+    accountId: '1', trophyLevel: '312', progress: 47, tier: 4,
+    earnedTrophies: { bronze: 1200, silver: 400, gold: 150, platinum: 22 },
+  }
+
+  it('maps a full summary', () => {
+    assert.deepEqual(summaryToStats(full), {
+      trophy_level: 312, tier: 4, progress: 47,
+      earned: { bronze: 1200, silver: 400, gold: 150, platinum: 22 },
+    })
+  })
+
+  it('takes a level of 1 to 999 only', () => {
+    assert.equal(summaryToStats({ ...full, trophyLevel: '999' }).trophy_level, 999)
+    assert.equal(summaryToStats({ ...full, trophyLevel: 1 }).trophy_level, 1)
+    for (const bad of ['0', '1000', '-3', 'x', '', '3.5', null, undefined, NaN]) {
+      assert.equal(summaryToStats({ ...full, trophyLevel: bad }), null, String(bad))
+    }
+    assert.equal(summaryToStats(null), null)
+  })
+
+  it('leaves out an unusable tier, clamps progress', () => {
+    assert.equal('tier' in summaryToStats({ ...full, tier: 11 }), false)
+    assert.equal('tier' in summaryToStats({ ...full, tier: 0 }), false)
+    assert.equal('tier' in summaryToStats({ ...full, tier: 'x' }), false)
+    assert.equal(summaryToStats({ ...full, tier: 10 }).tier, 10)
+    assert.equal(summaryToStats({ ...full, progress: 140 }).progress, 100)
+    assert.equal(summaryToStats({ ...full, progress: -5 }).progress, 0)
+    assert.equal(summaryToStats({ ...full, progress: 12.6 }).progress, 13)
+  })
+
+  it('counts missing or bad grades as 0', () => {
+    assert.deepEqual(summaryToStats({ ...full, earnedTrophies: { gold: 3, bronze: -2, silver: 'x' } }).earned,
+      { bronze: 0, silver: 0, gold: 3, platinum: 0 })
+    assert.deepEqual(summaryToStats({ ...full, earnedTrophies: undefined }).earned,
+      { bronze: 0, silver: 0, gold: 0, platinum: 0 })
+  })
+})
+
+describe('matchPlaytime', () => {
+  const trophy = (id, name, platform) => ({ npCommunicationId: id, trophyTitleName: name, trophyTitlePlatform: platform })
+  const played = (name, category, playDuration, lastPlayedDateTime) =>
+    ({ titleId: 'X', name, localizedName: name, category, playDuration, lastPlayedDateTime })
+
+  it('matches a PS5 game by normalized name and platform', () => {
+    const out = matchPlaytime(
+      [played('Astro Bot™', 'ps5_native_game', 'PT10H30M', '2026-11-01T10:00:00.12Z')],
+      [trophy('NPWR1', 'ASTRO BOT', 'PS5')],
+    )
+    assert.deepEqual(out, [{ id: 'NPWR1', minutes: 630, last_played_at: '2026-11-01T10:00:00.120Z' }])
+  })
+
+  it('uses localizedName when name is missing', () => {
+    const p = { category: 'ps4_game', localizedName: 'Bloodborne', playDuration: 'PT1H', lastPlayedDateTime: '2020-01-01T00:00:00Z' }
+    assert.equal(matchPlaytime([p], [trophy('NPWR2', 'Bloodborne', 'PS4')]).length, 1)
+  })
+
+  it('skips other categories and null durations', () => {
+    const list = [trophy('NPWR1', 'Game', 'PS5,PS4')]
+    assert.deepEqual(matchPlaytime([played('Game', 'pspc_game', 'PT1H')], list), [])
+    assert.deepEqual(matchPlaytime([played('Game', 'unknown', 'PT1H')], list), [])
+    assert.deepEqual(matchPlaytime([played('Game', 'ps4_game', 'nope')], list), [])
+    assert.deepEqual(matchPlaytime([played('Game', 'ps4_game', undefined)], list), [])
+  })
+
+  it('skips when two trophy titles share the name on that platform', () => {
+    const out = matchPlaytime(
+      [played('Twin', 'ps5_native_game', 'PT1H')],
+      [trophy('NPWR1', 'Twin', 'PS5'), trophy('NPWR2', 'Twin', 'PS5')],
+    )
+    assert.deepEqual(out, [])
+  })
+
+  it('does not count a trophy title on another platform as a candidate', () => {
+    const out = matchPlaytime(
+      [played('Twin', 'ps5_native_game', 'PT1H')],
+      [trophy('NPWR1', 'Twin', 'PS5'), trophy('NPWR2', 'Twin', 'PS4')],
+    )
+    assert.deepEqual(out.map((r) => r.id), ['NPWR1'])
+  })
+
+  it('skips when no trophy title matches', () => {
+    assert.deepEqual(matchPlaytime([played('Nope', 'ps4_game', 'PT1H')], [trophy('NPWR1', 'Other', 'PS4')]), [])
+  })
+
+  it('does not match a ps4_game to a PS5-only list', () => {
+    assert.deepEqual(matchPlaytime([played('Game', 'ps4_game', 'PT1H')], [trophy('NPWR1', 'Game', 'PS5')]), [])
+  })
+
+  it('does not match a ps5_native_game to a PS4-only list', () => {
+    assert.deepEqual(matchPlaytime([played('Game', 'ps5_native_game', 'PT1H')], [trophy('NPWR1', 'Game', 'PS4')]), [])
+  })
+
+  it('sums a ps4_game and a ps5_native_game of one cross-gen list', () => {
+    const out = matchPlaytime(
+      [
+        played('Cross Gen', 'ps4_game', 'PT2H', '2026-01-01T00:00:00Z'),
+        played('Cross Gen', 'ps5_native_game', 'PT3H30M', '2026-03-01T00:00:00Z'),
+      ],
+      [trophy('NPWR9', 'Cross Gen', 'PS5,PS4')],
+    )
+    assert.deepEqual(out, [{ id: 'NPWR9', minutes: 330, last_played_at: '2026-03-01T00:00:00.000Z' }])
+  })
+
+  it('takes the latest valid date, or null when none is valid', () => {
+    const list = [trophy('NPWR9', 'Cross Gen', 'PS5,PS4')]
+    const out = matchPlaytime(
+      [played('Cross Gen', 'ps4_game', 'PT1H', 'garbage'), played('Cross Gen', 'ps5_native_game', 'PT1H', '2026-02-02T00:00:00Z')],
+      list,
+    )
+    assert.equal(out[0].last_played_at, '2026-02-02T00:00:00.000Z')
+    assert.equal(matchPlaytime([played('Cross Gen', 'ps4_game', 'PT1H', 'garbage')], list)[0].last_played_at, null)
+    assert.equal(matchPlaytime([played('Cross Gen', 'ps4_game', 'PT1H')], list)[0].last_played_at, null)
+  })
+
+  it('keeps a 0 minute match and tolerates bad input', () => {
+    assert.deepEqual(matchPlaytime([played('Game', 'ps4_game', 'PT0S')], [trophy('NPWR1', 'Game', 'PS4')]),
+      [{ id: 'NPWR1', minutes: 0, last_played_at: null }])
+    assert.deepEqual(matchPlaytime(null, null), [])
+    assert.deepEqual(matchPlaytime([null, {}], [null, {}]), [])
   })
 })

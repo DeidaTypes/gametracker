@@ -8,6 +8,7 @@ import {
   openIdLoginUrl,
   pickIgdbMatches,
   readOpenIdReturn,
+  steamLevelFrom,
 } from './steam.js'
 
 const NONCE = 'abcDEF123_-xyz'
@@ -223,5 +224,24 @@ describe('newNonce', () => {
     assert.match(a, /^[A-Za-z0-9_-]{43}$/)
     assert.notEqual(a, b)
     assert.equal(Buffer.from(a, 'base64url').length, 32)
+  })
+})
+
+describe('steamLevelFrom', () => {
+  it('reads player_level as an integer >= 0', () => {
+    assert.equal(steamLevelFrom({ response: { player_level: 37 } }), 37)
+    assert.equal(steamLevelFrom({ response: { player_level: '37' } }), 37)
+    assert.equal(steamLevelFrom({ response: { player_level: 0 } }), 0)
+  })
+
+  it('is null when missing or unusable', () => {
+    assert.equal(steamLevelFrom({ response: {} }), null)
+    assert.equal(steamLevelFrom({}), null)
+    assert.equal(steamLevelFrom(null), null)
+    assert.equal(steamLevelFrom({ response: { player_level: -1 } }), null)
+    assert.equal(steamLevelFrom({ response: { player_level: 'x' } }), null)
+    assert.equal(steamLevelFrom({ response: { player_level: '' } }), null)
+    assert.equal(steamLevelFrom({ response: { player_level: null } }), null)
+    assert.equal(steamLevelFrom({ response: { player_level: 3.5 } }), null)
   })
 })
