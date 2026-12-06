@@ -5,7 +5,7 @@
 //
 // Pulls linked platform accounts' games and achievements into
 // platform_game_map / platform_achievement_defs / platform_titles /
-// platform_unlocks. Steam only for now.
+// platform_unlocks. Steam and PlayStation ('psn').
 //
 // Auth: deployed with verify_jwt=false and requires the shared
 // `x-engine-secret` header matching ENGINE_SECRET (same gate as
@@ -13,22 +13,40 @@
 // after a link or refresh by platform-link.
 //
 // Request  : POST { trigger, userId?, provider? }
-//   userId  — run that user's queue row now, whatever its next_run_at.
-//   (none)  — run up to 10 due rows (next_run_at <= now), oldest first.
+//   userId  — run that user's queue row for `provider` (default 'steam') now,
+//             whatever its next_run_at.
+//   (none)  — run up to 10 due rows (next_run_at <= now), oldest first, of
+//             `provider` if given, else of every provider.
 // Response : 200 { ok, processed, results }
 //
 // Work is resumable: platform_sync_queue.state holds
-//   seen    — appid -> rtime_last_played as of the last achievements read
-//   pending — appids still to read, newest first
+//   seen    — Steam: appid -> rtime_last_played as of the last achievements read
+//             PSN:   npCommunicationId -> lastUpdatedDateTime as of the last read
+//   pending — appids / npCommunicationIds still to read, newest first
 // so a large library spreads across runs. No new row starts after 45 s.
 //
 // Never writes activity_events (Pulse 'achieved' is Sprint 2).
 //
-// Secrets: STEAM_WEB_API_KEY. Never log it or a Steam URL: Deno's fetch
-// errors embed the request URL, which carries the key.
+// Secrets: STEAM_WEB_API_KEY, PSN_NPSSO (via _shared/psnAuth.ts). Never log
+// the Steam key or a Steam URL: Deno's fetch errors embed the request URL,
+// which carries the key. Never log a PSN token or the NPSSO.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { changedApps, pickIgdbMatches } from '../_shared/steam.js'
+import {
+  changedTitles,
+  gradeFromType,
+  igdbSearchTerm,
+  isPrivacyError,
+  pickIgdbByName,
+  rateToPercent,
+  serviceNameFor,
+  titleTrophiesRequest,
+  trophyTotals,
+  userTitlesRequest,
+  userTrophiesEarnedRequest,
+} from '../_shared/psn.js'
+import { getPsnAuth, psnFetch } from '../_shared/psnAuth.ts'
 
 // ── Config ──────────────────────────────────────────────────────────────────
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
@@ -46,6 +64,7 @@ const DUE_BATCH = 10
 const DEFS_TTL_MS = 7 * 24 * 60 * 60 * 1000
 const IGDB_BATCH = 10
 const UPSERT_CHUNK = 500
+const SYNC_PROVIDERS = ['steam', 'psn']
 
 const MINUTE = 60 * 1000
 const HOUR = 60 * MINUTE
@@ -142,25 +161,25 @@ async function steam(method: string, params: Record<string, string | number>) {
 const httpsOrNull = (v: unknown) => (typeof v === 'string' && v.startsWith('https://') ? v : null)
 
 // ── Queue bookkeeping ───────────────────────────────────────────────────────
-async function setAccount(db: any, userId: string, fields: Record<string, unknown>) {
+async function setAccount(db: any, userId: string, fields: Record<string, unknown>, provider = 'steam') {
   const { error } = await db.from('platform_accounts').update(fields)
-    .eq('user_id', userId).eq('provider', 'steam')
+    .eq('user_id', userId).eq('provider', provider)
   if (error) console.error('[platform-sync] account update failed:', error.message)
 }
 
-async function setQueue(db: any, userId: string, fields: Record<string, unknown>) {
+async function setQueue(db: any, userId: string, fields: Record<string, unknown>, provider = 'steam') {
   const { error } = await db.from('platform_sync_queue').update(fields)
-    .eq('user_id', userId).eq('provider', 'steam')
+    .eq('user_id', userId).eq('provider', provider)
   if (error) console.error('[platform-sync] queue update failed:', error.message)
 }
 
-// The account can be disconnected (or relinked to another SteamID) while a
-// run is in flight; stop writing the moment that happens.
-async function stillLinked(db: any, userId: string, steamId: string) {
+// The account can be disconnected (or relinked to another SteamID / PSN
+// account) while a run is in flight; stop writing the moment that happens.
+async function stillLinked(db: any, userId: string, externalId: string, provider = 'steam') {
   const { data, error } = await db.from('platform_credentials').select('external_id')
-    .eq('user_id', userId).eq('provider', 'steam').maybeSingle()
+    .eq('user_id', userId).eq('provider', provider).maybeSingle()
   if (error) throw new Error(`credential check: ${error.message}`)
-  return data?.external_id === steamId
+  return data?.external_id === externalId
 }
 
 // ── Achievement definitions (shared) ────────────────────────────────────────
@@ -254,9 +273,9 @@ async function mapToIgdb(db: any, userId: string, appids: number[]) {
 }
 
 // ── One Steam user ──────────────────────────────────────────────────────────
-async function markPrivate(db: any, userId: string, state: any) {
-  await setAccount(db, userId, { sync_status: 'private' })
-  await setQueue(db, userId, { state, next_run_at: iso(Date.now() + PRIVATE_INTERVAL_MS), attempts: 0 })
+async function markPrivate(db: any, userId: string, state: any, provider = 'steam') {
+  await setAccount(db, userId, { sync_status: 'private' }, provider)
+  await setQueue(db, userId, { state, next_run_at: iso(Date.now() + PRIVATE_INTERVAL_MS), attempts: 0 }, provider)
   return 'private'
 }
 
@@ -415,6 +434,281 @@ async function syncSteamUser(db: any, row: any, deadline: number): Promise<strin
   }
 }
 
+// ── PlayStation ─────────────────────────────────────────────────────────────
+const PSN_UNAVAILABLE_RETRY_MS = 6 * HOUR
+const PSN_TITLES_PAGE = 800
+const PSN_MAX_PAGES = 20
+
+/** Every trophy title on the account, all pages; null when the list is private. */
+async function psnAllTitles(psn: any, accountId: string): Promise<any[] | null> {
+  const titles: any[] = []
+  let offset = 0
+  for (let page = 0; page < PSN_MAX_PAGES; page++) {
+    const res = await psnFetch(psn, userTitlesRequest(accountId, { limit: PSN_TITLES_PAGE, offset }))
+    if (isPrivacyError(res.status, res.data)) return null
+    const list = res.data?.trophyTitles
+    if (res.status !== 200 || !Array.isArray(list)) throw new Error(`trophy titles: status ${res.status}`)
+    titles.push(...list)
+    const next = Number(res.data?.nextOffset)
+    if (list.length === 0 || !Number.isInteger(next) || next <= offset) break
+    offset = next
+  }
+  return titles
+}
+
+/**
+ * Every trophy from a getTitleTrophies / getUserTrophiesEarnedForTitle style
+ * request, all pages. 'private' for a privacy error, 'missing' for 404 (the
+ * title is not on the account any more).
+ */
+async function psnTrophyList(psn: any, build: (offset?: number) => any) {
+  const trophies: any[] = []
+  let offset: number | undefined
+  for (let page = 0; page < PSN_MAX_PAGES; page++) {
+    const res = await psnFetch(psn, build(offset))
+    if (isPrivacyError(res.status, res.data)) return { status: 'private', trophies }
+    if (res.status === 404) return { status: 'missing', trophies }
+    const list = res.data?.trophies
+    if (res.status !== 200 || !Array.isArray(list)) throw new Error(`trophies: status ${res.status}`)
+    trophies.push(...list)
+    const next = Number(res.data?.nextOffset)
+    if (list.length === 0 || !Number.isInteger(next) || next <= (offset ?? 0)) break
+    offset = next
+  }
+  return { status: 'ok', trophies }
+}
+
+/**
+ * The title's trophy definitions as full rows (achievement_id -> row),
+ * re-read from PSN when missing, short of `total`, or older than 7 days.
+ */
+async function psnDefs(db: any, psn: any, gameId: string, npServiceName: string, total: number) {
+  const { data: existing, error } = await db.from('platform_achievement_defs')
+    .select('achievement_id, name, description, icon_url, grade, global_percent, updated_at')
+    .eq('provider', 'psn').eq('external_game_id', gameId)
+  if (error) throw new Error(`defs read: ${error.message}`)
+  const defs = new Map<string, any>()
+  for (const d of existing || []) defs.set(d.achievement_id, d)
+
+  const cutoff = Date.now() - DEFS_TTL_MS
+  const fresh = defs.size > 0 && defs.size >= total &&
+    [...defs.values()].every((d) => Date.parse(d.updated_at) >= cutoff)
+  if (fresh) return defs
+
+  const list = await psnTrophyList(psn, (offset) => titleTrophiesRequest(gameId, { npServiceName, offset }))
+  if (list.status !== 'ok' || list.trophies.length === 0) return defs
+
+  const now = new Date().toISOString()
+  const rows = list.trophies
+    .filter((t: any) => Number.isInteger(Number(t?.trophyId)) && typeof t?.trophyName === 'string' && t.trophyName.trim())
+    .map((t: any) => {
+      const achievementId = String(t.trophyId)
+      return {
+        provider: 'psn',
+        external_game_id: gameId,
+        achievement_id: achievementId,
+        name: t.trophyName.trim(),
+        description: typeof t.trophyDetail === 'string' && t.trophyDetail.trim() ? t.trophyDetail.trim() : null,
+        icon_url: httpsOrNull(t.trophyIconUrl),
+        grade: gradeFromType(t.trophyType),
+        global_percent: defs.get(achievementId)?.global_percent ?? null,
+        updated_at: now,
+      }
+    })
+  for (const part of chunk(rows, UPSERT_CHUNK)) {
+    const { error: upErr } = await db.from('platform_achievement_defs')
+      .upsert(part, { onConflict: 'provider,external_game_id,achievement_id' })
+    if (upErr) throw new Error(`defs upsert: ${upErr.message}`)
+  }
+  for (const r of rows) defs.set(r.achievement_id, r)
+  return defs
+}
+
+/** One IGDB search per title; only an unambiguous PlayStation match is kept. */
+async function mapPsnToIgdb(db: any, userId: string, ids: string[], nameById: Map<string, string>) {
+  for (const id of ids) {
+    const name = nameById.get(id) || ''
+    const term = igdbSearchTerm(name)
+    if (!term) continue
+    let games: any[] = []
+    try {
+      games = await igdb('games', `search "${term}"; fields id, name, alternative_names.name, platforms; limit 10;`)
+    } catch (err) {
+      console.error('[platform-sync] IGDB lookup failed:', String(err))
+      continue
+    }
+    const igdbId = pickIgdbByName(name, games)
+    if (igdbId == null) continue
+    const { error: mapErr } = await db.from('platform_game_map')
+      .update({ igdb_game_id: igdbId, updated_at: new Date().toISOString() })
+      .eq('provider', 'psn').eq('external_game_id', id)
+    if (mapErr) console.error('[platform-sync] map update failed:', mapErr.message)
+    const { error: titleErr } = await db.from('platform_titles')
+      .update({ igdb_game_id: igdbId })
+      .eq('user_id', userId).eq('provider', 'psn').eq('external_game_id', id)
+      .is('igdb_game_id', null)
+    if (titleErr) console.error('[platform-sync] title igdb update failed:', titleErr.message)
+  }
+}
+
+async function syncPsnUser(db: any, row: any, deadline: number): Promise<string> {
+  const userId = row.user_id
+  const state = row.state && typeof row.state === 'object' ? { ...row.state } : {}
+  const seen: Record<string, string> = state.seen && typeof state.seen === 'object' ? { ...state.seen } : {}
+  state.seen = seen
+
+  const { data: cred, error: credErr } = await db.from('platform_credentials').select('external_id')
+    .eq('user_id', userId).eq('provider', 'psn').maybeSingle()
+  if (credErr) throw new Error(`credential read: ${credErr.message}`)
+  if (!cred?.external_id) {
+    await db.from('platform_sync_queue').delete().eq('user_id', userId).eq('provider', 'psn')
+    return 'unlinked'
+  }
+  const accountId = cred.external_id
+
+  // Checkpoint's own PSN session is down (e.g. the NPSSO expired): not this
+  // user's fault, so leave sync_status alone and try again later.
+  const psn = await getPsnAuth(db)
+  if (!psn) {
+    await setQueue(db, userId, { next_run_at: iso(Date.now() + PSN_UNAVAILABLE_RETRY_MS) }, 'psn')
+    return 'psn_unavailable'
+  }
+
+  try {
+    const titles = await psnAllTitles(psn, accountId)
+    if (titles === null) return await markPrivate(db, userId, state, 'psn')
+    await setAccount(db, userId, { sync_status: 'syncing' }, 'psn')
+
+    const byId = new Map<string, any>()
+    for (const t of titles) if (typeof t?.npCommunicationId === 'string') byId.set(t.npCommunicationId, t)
+
+    // Titles already processed have seen[id] updated, so this is exactly
+    // what is left of the stored pending list plus anything updated since.
+    state.pending = changedTitles(titles, seen)
+
+    const igdbById = new Map<string, number>()
+    for (const part of chunk(state.pending, UPSERT_CHUNK)) {
+      const { data, error } = await db.from('platform_game_map').select('external_game_id, igdb_game_id')
+        .eq('provider', 'psn').in('external_game_id', part)
+      if (error) throw new Error(`map read: ${error.message}`)
+      for (const r of data || []) if (r.igdb_game_id != null) igdbById.set(r.external_game_id, Number(r.igdb_game_id))
+    }
+
+    const processed: string[] = []
+    const nameById = new Map<string, string>()
+    while (state.pending.length && Date.now() < deadline) {
+      const id = state.pending[0]
+      const title = byId.get(id)
+      if (!(await stillLinked(db, userId, accountId, 'psn'))) return 'unlinked'
+
+      const npServiceName = serviceNameFor(title)
+      const { total, unlocked } = trophyTotals(title?.definedTrophies, title?.earnedTrophies)
+      const name = typeof title?.trophyTitleName === 'string' ? title.trophyTitleName.trim() : ''
+      if (name) {
+        nameById.set(id, name)
+        const { error: mapErr } = await db.from('platform_game_map').upsert(
+          { provider: 'psn', external_game_id: id, title: name, updated_at: new Date().toISOString() },
+          { onConflict: 'provider,external_game_id' },
+        )
+        if (mapErr) throw new Error(`map upsert: ${mapErr.message}`)
+      }
+
+      const defs = await psnDefs(db, psn, id, npServiceName, total)
+
+      const earned = await psnTrophyList(psn, (offset) => userTrophiesEarnedRequest(accountId, id, { npServiceName, offset }))
+      if (earned.status === 'private') return await markPrivate(db, userId, state, 'psn')
+
+      const rateChanged: any[] = []
+      for (const t of earned.trophies) {
+        const def = defs.get(String(t?.trophyId))
+        const percent = rateToPercent(t?.trophyEarnedRate)
+        if (!def || percent == null || Number(def.global_percent) === percent) continue
+        def.global_percent = percent
+        rateChanged.push({
+          provider: 'psn',
+          external_game_id: id,
+          achievement_id: def.achievement_id,
+          name: def.name,
+          description: def.description,
+          icon_url: def.icon_url,
+          grade: def.grade,
+          global_percent: percent,
+          updated_at: def.updated_at,
+        })
+      }
+      for (const part of chunk(rateChanged, UPSERT_CHUNK)) {
+        const { error } = await db.from('platform_achievement_defs')
+          .upsert(part, { onConflict: 'provider,external_game_id,achievement_id' })
+        if (error) throw new Error(`defs rate upsert: ${error.message}`)
+      }
+
+      const unlocks = earned.trophies
+        .filter((t: any) => t?.earned === true && Number.isInteger(Number(t?.trophyId)) && Number.isFinite(Date.parse(t?.earnedDateTime)))
+        .map((t: any) => ({
+          user_id: userId,
+          provider: 'psn',
+          external_game_id: id,
+          achievement_id: String(t.trophyId),
+          unlocked_at: iso(Date.parse(t.earnedDateTime)),
+        }))
+
+      const lastUpdated = Date.parse(title?.lastUpdatedDateTime)
+      const titleRow: Record<string, unknown> = {
+        user_id: userId,
+        provider: 'psn',
+        external_game_id: id,
+        unlocked,
+        total,
+        playtime_minutes: null,
+        last_played_at: Number.isFinite(lastUpdated) ? iso(lastUpdated) : null,
+        updated_at: new Date().toISOString(),
+      }
+      const igdbId = igdbById.get(id)
+      if (igdbId != null) titleRow.igdb_game_id = igdbId
+      const { error: titleErr } = await db.from('platform_titles')
+        .upsert(titleRow, { onConflict: 'user_id,provider,external_game_id' })
+      if (titleErr) throw new Error(`title upsert: ${titleErr.message}`)
+
+      for (const part of chunk(unlocks, UPSERT_CHUNK)) {
+        const { error } = await db.from('platform_unlocks')
+          .upsert(part, { onConflict: 'user_id,provider,external_game_id,achievement_id' })
+        if (error) throw new Error(`unlocks upsert: ${error.message}`)
+      }
+
+      seen[id] = typeof title?.lastUpdatedDateTime === 'string' ? title.lastUpdatedDateTime : ''
+      state.pending.shift()
+      processed.push(id)
+    }
+
+    if (processed.length && (await stillLinked(db, userId, accountId, 'psn'))) {
+      await mapPsnToIgdb(db, userId, processed.filter((id) => !igdbById.has(id)), nameById)
+    }
+
+    if (state.pending.length === 0) {
+      const now = Date.now()
+      await setAccount(db, userId, { sync_status: 'ok', last_synced_at: iso(now) }, 'psn')
+      await setQueue(db, userId, { state, next_run_at: iso(now + OK_INTERVAL_MS), attempts: 0 }, 'psn')
+      return 'ok'
+    }
+    await setQueue(db, userId, { state, next_run_at: iso(Date.now()), attempts: 0 }, 'psn')
+    return 'continuing'
+  } catch (err) {
+    const attempts = (Number(row.attempts) || 0) + 1
+    const message = err instanceof Error ? err.message : String(err)
+    console.error('[platform-sync] psn user sync failed:', message.replace(/https?:\/\/\S+/g, '[url]'))
+    const { data: account } = await db.from('platform_accounts').select('last_synced_at')
+      .eq('user_id', userId).eq('provider', 'psn').maybeSingle()
+    const status = attempts >= ERROR_AFTER_ATTEMPTS ? 'error' : (account?.last_synced_at ? 'ok' : 'pending')
+    await setAccount(db, userId, { sync_status: status }, 'psn')
+    await setQueue(db, userId, {
+      state,
+      attempts,
+      next_run_at: iso(Date.now() + Math.min(ERROR_BACKOFF_MS * attempts, ERROR_BACKOFF_MAX_MS)),
+    }, 'psn')
+    return 'error'
+  }
+}
+
 // ── HTTP entrypoint ─────────────────────────────────────────────────────────
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
@@ -440,18 +734,22 @@ Deno.serve(async (req: Request) => {
     const { error: statesErr } = await db.from('platform_link_states').delete().lt('expires_at', new Date().toISOString())
     if (statesErr) console.error('[platform-sync] link state cleanup failed:', statesErr.message)
 
-    const provider = body?.provider ?? 'steam'
-    if (provider !== 'steam') {
+    const forUser = typeof body?.userId === 'string' && body.userId ? body.userId : null
+    // A single-user run defaults to Steam, as before; a batch run without a
+    // provider takes due rows of every supported provider.
+    const provider = body?.provider ?? (forUser ? 'steam' : null)
+    if (provider !== null && !SYNC_PROVIDERS.includes(provider)) {
       return new Response(JSON.stringify({ ok: true, processed: 0, results: [] }), { status: 200, headers: jsonHeaders })
     }
-    if (!STEAM_KEY) {
+    if (provider === 'steam' && !STEAM_KEY) {
       console.error('[platform-sync] STEAM_WEB_API_KEY is not set')
       return new Response(JSON.stringify({ ok: false, error: 'Missing Steam configuration' }), { status: 500, headers: jsonHeaders })
     }
 
-    let query = db.from('platform_sync_queue').select('user_id, provider, state, next_run_at, attempts').eq('provider', 'steam')
-    query = typeof body?.userId === 'string' && body.userId
-      ? query.eq('user_id', body.userId).limit(1)
+    let query = db.from('platform_sync_queue').select('user_id, provider, state, next_run_at, attempts')
+    query = provider ? query.eq('provider', provider) : query.in('provider', SYNC_PROVIDERS)
+    query = forUser
+      ? query.eq('user_id', forUser).limit(1)
       : query.lte('next_run_at', new Date().toISOString()).order('next_run_at', { ascending: true }).limit(DUE_BATCH)
     const { data: rows, error } = await query
     if (error) throw new Error(`queue read: ${error.message}`)
@@ -459,7 +757,14 @@ Deno.serve(async (req: Request) => {
     const results: { result: string }[] = []
     for (const row of rows || []) {
       if (Date.now() >= deadline) break
-      results.push({ result: await syncSteamUser(db, row, deadline) })
+      if (row.provider === 'psn') {
+        results.push({ result: await syncPsnUser(db, row, deadline) })
+      } else if (!STEAM_KEY) {
+        console.error('[platform-sync] STEAM_WEB_API_KEY is not set')
+        results.push({ result: 'error' })
+      } else {
+        results.push({ result: await syncSteamUser(db, row, deadline) })
+      }
     }
     return new Response(JSON.stringify({ ok: true, processed: results.length, results }), { status: 200, headers: jsonHeaders })
   } catch (err) {

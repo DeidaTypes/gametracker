@@ -25,9 +25,26 @@
 //
 // Error codes from 'complete': invalid, expired, already_linked, error.
 //
+// PlayStation (provider 'psn') proves ownership of an online ID instead:
+//
+//   POST { action: 'psn_start', provider: 'psn', onlineId }
+//     Authorization: Bearer <user-jwt>, flag 'platforms'. Looks the online ID
+//     up with Checkpoint's PSN session, replaces this user's earlier psn
+//     state with a 30-minute one holding { onlineId, accountId, code } and
+//     returns { code, expiresAt }. The user puts the code in their About me.
+//
+//   POST { action: 'psn_complete', provider: 'psn' }
+//     Authorization: Bearer <user-jwt>, flag 'platforms'. Re-reads that PSN
+//     profile (at most once per 5 s) and links the account only if its
+//     About me holds the code. Returns { ok: true } or { error: code }.
+//
+// Error codes: bad_online_id, psn_unavailable, psn_not_found, already_linked,
+// expired, too_soon, code_not_found, not_enabled, error.
+//
 // Secrets: STEAM_WEB_API_KEY (Steam Web API), ENGINE_SECRET (to call
-// platform-sync). Never log the Steam key or a Steam URL: Deno's fetch errors
-// embed the request URL, which carries the key.
+// platform-sync), PSN_NPSSO (via _shared/psnAuth.ts). Never log the Steam key
+// or a Steam URL: Deno's fetch errors embed the request URL, which carries the
+// key. Never log a PSN token or the NPSSO.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import {
@@ -38,6 +55,18 @@ import {
   readOpenIdReturn,
   STEAM_OPENID_ENDPOINT,
 } from '../_shared/steam.js'
+import {
+  aboutMeHasCode,
+  accountIdFromSearch,
+  isLinkCode,
+  newLinkCode,
+  pickAvatar,
+  profileRequest,
+  universalSearchRequest,
+  validAccountId,
+  validOnlineId,
+} from '../_shared/psn.js'
+import { getPsnAuth, psnFetch } from '../_shared/psnAuth.ts'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -50,7 +79,9 @@ const STATE_TTL_MS = 10 * 60 * 1000
 const REFRESH_THROTTLE_MS = 10 * 60 * 1000
 const STEAM_TIMEOUT_MS = 8000
 const MAX_QUERY_LENGTH = 4096
-const SUPPORTED = new Set(['steam'])
+const SUPPORTED = new Set(['steam', 'psn'])
+const PSN_STATE_TTL_MS = 30 * 60 * 1000
+const PSN_CHECK_GAP_MS = 5 * 1000
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -258,6 +289,227 @@ async function complete(query: unknown) {
   return json(200, { ok: true })
 }
 
+// ── PlayStation ──────────────────────────────────────────────────────────────
+async function platformsEnabled(userClient: any) {
+  const { data: enabled, error } = await userClient.rpc('flag_enabled', { p_key: 'platforms' })
+  return !error && enabled === true
+}
+
+/**
+ * { onlineId, accountId, aboutMe, avatarUrl } for an online ID, or null when
+ * PSN has no such (visible) profile. Throws PsnError when PSN is unreachable.
+ */
+async function psnProfile(psn: any, onlineId: string) {
+  const res = await psnFetch(psn, profileRequest(onlineId))
+  const profile = res.status === 200 && !res.data?.error ? res.data?.profile : null
+  if (!profile || typeof profile !== 'object') return null
+  const canonical = validOnlineId(profile.onlineId) ? profile.onlineId : onlineId
+  let accountId = validAccountId(profile.accountId) ? profile.accountId : null
+  if (!accountId) {
+    const search = await psnFetch(psn, universalSearchRequest(canonical))
+    if (search.status === 200) accountId = accountIdFromSearch(search.data, canonical)
+  }
+  if (!accountId) return null
+  return {
+    onlineId: canonical,
+    accountId,
+    aboutMe: typeof profile.aboutMe === 'string' ? profile.aboutMe : '',
+    avatarUrl: pickAvatar(profile.avatarUrls),
+  }
+}
+
+async function psnStart(req: Request, onlineIdInput: unknown) {
+  const auth = await authedUser(req)
+  if (auth.response) return auth.response
+  const { user, userClient } = auth
+  if (!(await platformsEnabled(userClient))) return json(403, { error: 'not_enabled' })
+
+  const onlineId = typeof onlineIdInput === 'string' ? onlineIdInput.trim() : ''
+  if (!validOnlineId(onlineId)) return json(400, { error: 'bad_online_id' })
+
+  const admin = adminClient()
+  const psn = await getPsnAuth(admin)
+  if (!psn) return json(503, { error: 'psn_unavailable' })
+
+  let found
+  try {
+    found = await psnProfile(psn, onlineId)
+  } catch {
+    console.error('[platform-link] PSN profile lookup failed')
+    return json(503, { error: 'psn_unavailable' })
+  }
+  if (!found) return json(404, { error: 'psn_not_found' })
+
+  const { data: owner, error: ownerErr } = await admin
+    .from('platform_credentials')
+    .select('user_id')
+    .eq('provider', 'psn')
+    .eq('external_id', found.accountId)
+    .maybeSingle()
+  if (ownerErr) {
+    console.error('[platform-link] credential lookup failed:', ownerErr.message)
+    return json(500, { error: 'error' })
+  }
+  if (owner && owner.user_id !== user.id) return json(409, { error: 'already_linked' })
+
+  const { error: cleanErr } = await admin
+    .from('platform_link_states')
+    .delete()
+    .eq('user_id', user.id)
+    .eq('provider', 'psn')
+  if (cleanErr) {
+    console.error('[platform-link] state cleanup failed:', cleanErr.message)
+    return json(500, { error: 'error' })
+  }
+
+  const code = newLinkCode()
+  const expiresAt = new Date(Date.now() + PSN_STATE_TTL_MS).toISOString()
+  const { error: insertErr } = await admin.from('platform_link_states').insert({
+    nonce: newNonce(),
+    user_id: user.id,
+    provider: 'psn',
+    expires_at: expiresAt,
+    payload: { onlineId: found.onlineId, accountId: found.accountId, code },
+  })
+  if (insertErr) {
+    console.error('[platform-link] state insert failed:', insertErr.message)
+    return json(500, { error: 'error' })
+  }
+
+  return json(200, { code, expiresAt })
+}
+
+async function psnComplete(req: Request) {
+  const auth = await authedUser(req)
+  if (auth.response) return auth.response
+  const { user, userClient } = auth
+  if (!(await platformsEnabled(userClient))) return json(403, { error: 'not_enabled' })
+
+  const admin = adminClient()
+  const { data: state, error: stateErr } = await admin
+    .from('platform_link_states')
+    .select('nonce, expires_at, payload')
+    .eq('user_id', user.id)
+    .eq('provider', 'psn')
+    .order('expires_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (stateErr) {
+    console.error('[platform-link] state lookup failed:', stateErr.message)
+    return json(500, { error: 'error' })
+  }
+  if (!state || Date.parse(state.expires_at) <= Date.now()) return json(400, { error: 'expired' })
+  const payload = state.payload && typeof state.payload === 'object' ? state.payload : {}
+  const { onlineId, accountId, code } = payload
+  if (!validOnlineId(onlineId) || !validAccountId(accountId) || !isLinkCode(code)) {
+    return json(400, { error: 'expired' })
+  }
+
+  // One check per 5 s. The update only lands if lastCheckAt is still what we
+  // read, so two simultaneous taps cannot both pass.
+  const prevCheck = typeof payload.lastCheckAt === 'string' ? payload.lastCheckAt : null
+  if (prevCheck && Date.now() - Date.parse(prevCheck) < PSN_CHECK_GAP_MS) {
+    return json(429, { error: 'too_soon' })
+  }
+  let claim = admin
+    .from('platform_link_states')
+    .update({ payload: { ...payload, lastCheckAt: new Date().toISOString() } })
+    .eq('nonce', state.nonce)
+  claim = prevCheck ? claim.eq('payload->>lastCheckAt', prevCheck) : claim.is('payload->>lastCheckAt', null)
+  const { data: claimed, error: claimErr } = await claim.select('nonce')
+  if (claimErr) {
+    console.error('[platform-link] state update failed:', claimErr.message)
+    return json(500, { error: 'error' })
+  }
+  if (!claimed?.length) return json(429, { error: 'too_soon' })
+
+  const psn = await getPsnAuth(admin)
+  if (!psn) return json(503, { error: 'psn_unavailable' })
+
+  let profile
+  try {
+    profile = await psnProfile(psn, onlineId)
+  } catch {
+    console.error('[platform-link] PSN profile lookup failed')
+    return json(503, { error: 'psn_unavailable' })
+  }
+  // The online ID must still belong to the account the code was issued for.
+  if (!profile || profile.accountId !== accountId) return json(404, { error: 'psn_not_found' })
+  if (!aboutMeHasCode(profile.aboutMe, code)) return json(400, { error: 'code_not_found' })
+
+  // Delete-and-return makes the state single use.
+  const { data: used, error: useErr } = await admin
+    .from('platform_link_states')
+    .delete()
+    .eq('nonce', state.nonce)
+    .eq('user_id', user.id)
+    .select('nonce')
+    .maybeSingle()
+  if (useErr) {
+    console.error('[platform-link] state delete failed:', useErr.message)
+    return json(500, { error: 'error' })
+  }
+  if (!used) return json(400, { error: 'expired' })
+
+  const userId = user.id
+  const { data: prior, error: priorErr } = await admin
+    .from('platform_credentials')
+    .select('external_id')
+    .eq('user_id', userId)
+    .eq('provider', 'psn')
+    .maybeSingle()
+  if (priorErr) {
+    console.error('[platform-link] credential lookup failed:', priorErr.message)
+    return json(500, { error: 'error' })
+  }
+
+  const { error: credErr } = await admin.from('platform_credentials').upsert({
+    user_id: userId,
+    provider: 'psn',
+    external_id: accountId,
+    secret: null,
+    updated_at: new Date().toISOString(),
+  }, { onConflict: 'user_id,provider' })
+  if (credErr) {
+    if (credErr.code === '23505') return json(409, { error: 'already_linked' })
+    console.error('[platform-link] credential upsert failed:', credErr.message)
+    return json(500, { error: 'error' })
+  }
+
+  // Switching to a different PSN account: the old account's titles and
+  // trophies are not this one's.
+  if (prior && prior.external_id !== accountId) {
+    for (const table of ['platform_unlocks', 'platform_titles']) {
+      const { error } = await admin.from(table).delete().eq('user_id', userId).eq('provider', 'psn')
+      if (error) console.error(`[platform-link] ${table} reset failed:`, error.message)
+    }
+  }
+
+  const { error: accountErr } = await admin.from('platform_accounts').upsert({
+    user_id: userId,
+    provider: 'psn',
+    handle: profile.onlineId.slice(0, 64),
+    avatar_url: profile.avatarUrl,
+    sync_status: 'pending',
+  }, { onConflict: 'user_id,provider' })
+  if (accountErr) {
+    console.error('[platform-link] account upsert failed:', accountErr.message)
+    return json(500, { error: 'error' })
+  }
+
+  const { error: queueErr } = await admin.from('platform_sync_queue').upsert({
+    user_id: userId,
+    provider: 'psn',
+    state: {},
+    next_run_at: new Date().toISOString(),
+    attempts: 0,
+  }, { onConflict: 'user_id,provider' })
+  if (queueErr) console.error('[platform-link] queue upsert failed:', queueErr.message)
+
+  startSync(userId, 'psn', 'link')
+  return json(200, { ok: true })
+}
+
 // ── refresh ──────────────────────────────────────────────────────────────────
 async function refresh(req: Request, provider: string) {
   const auth = await authedUser(req)
@@ -310,6 +562,12 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
+    if (provider === 'psn') {
+      if (action === 'psn_start') return await psnStart(req, body?.onlineId)
+      if (action === 'psn_complete') return await psnComplete(req)
+      if (action === 'refresh') return await refresh(req, provider)
+      return json(400, { error: 'unknown_action' })
+    }
     if (action === 'start') return await start(req, provider)
     if (action === 'complete') return await complete(body?.query)
     if (action === 'refresh') return await refresh(req, provider)
