@@ -1,0 +1,718 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { LuChevronLeft } from 'react-icons/lu'
+import { Gamepad2 } from 'lucide-react'
+import { useProfileRouteUser } from '../hooks/useProfileRouteUser'
+import {
+  getCoversByIgdbIds,
+  getPlatformGames,
+  getPlatformSummary,
+  getPlatformUnlocks,
+} from '../services/platformService'
+import {
+  ACHIEVEMENT_PROVIDERS,
+  PLATFORM_NAMES,
+  RARITY_LABEL,
+  formatCount,
+  formatHours,
+  formatLastPlayed,
+  formatPercent,
+  formatSyncedAgo,
+  headline,
+  pageGrid,
+  rarityTier,
+  sortGames,
+} from '../utils/platformDisplay'
+import { PLATFORM_ICONS } from '../components/platformIcons'
+import MenuSheet from '../components/MenuSheet'
+import Skeleton from '../components/Skeleton'
+import InlineErrorBanner from '../components/InlineErrorBanner'
+import ContentSwap, { Arrive } from '../components/motion/ContentSwap'
+import { AchievementSplit } from '../components/ProfileAchievementsCard'
+import AchievementDetailModal, {
+  AchievementIcon,
+  rarityClass,
+} from '../components/AchievementDetailModal'
+import '../components/ProfileAchievementsCard.css'
+import './AchievementsPage.css'
+
+const UNLOCKS_PAGE = 50
+const GAMES_PAGE = 60
+const RARE_COUNT = 5
+const LOAD_ERROR = "Couldn't load. Tap to retry."
+
+const UNLOCK_SORTS = [
+  { id: 'rarest', label: 'Rarest first' },
+  { id: 'recent', label: 'Most recent' },
+  { id: 'game', label: 'By game' },
+]
+
+const GAME_SORTS = [
+  { id: 'recent', label: 'Recently played' },
+  { id: 'played', label: 'Most played' },
+  { id: 'completion', label: 'Completion' },
+]
+
+function unlockedOf(row) {
+  const n = Number(row?.unlocked)
+  return Number.isFinite(n) ? n : 0
+}
+
+function httpsOrNull(url) {
+  return typeof url === 'string' && url.startsWith('https://') ? url : null
+}
+
+/** Calls onNear whenever the node scrolls into (or near) view. */
+function useNearView(node, onNear) {
+  useEffect(() => {
+    if (!node || typeof IntersectionObserver === 'undefined') return undefined
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) onNear()
+      },
+      { rootMargin: '400px 0px' },
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [node, onNear])
+}
+
+// ── All tab ─────────────────────────────────────────────────────────────────
+
+function UnlockRowSkeletons({ count = 6 }) {
+  return (
+    <div className="ach-page__box" aria-hidden="true">
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className="ach-page__row ach-page__row--sk">
+          <Skeleton width={40} height={40} style={{ borderRadius: 10 }} />
+          <span className="ach-page__row-text">
+            <Skeleton width="55%" height={15} />
+            <Skeleton width="40%" height={13} />
+          </span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function UnlockRow({ item, onOpen }) {
+  const platform = PLATFORM_NAMES[item.provider] || item.provider
+  return (
+    <button type="button" className="ach-page__row" onClick={() => onOpen(item)}>
+      <AchievementIcon iconUrl={item.iconUrl} size={40} radius={10} trophySize={20} />
+      <span className="ach-page__row-text">
+        <span className="ach-page__row-name">{item.name}</span>
+        <span className="ach-page__row-sub">
+          {[item.gameTitle, platform].filter(Boolean).join(' · ')}
+        </span>
+      </span>
+      {item.percent !== null ? (
+        <span className="ach-page__row-pct">
+          <span className={`ach-page__row-pct-value ${rarityClass(item.percent)}`}>
+            {formatPercent(item.percent)}
+          </span>
+          <span className="ach-page__row-pct-label">of players</span>
+        </span>
+      ) : null}
+    </button>
+  )
+}
+
+function AllTab({ rows, userId, onSelectTab, onOpenItem }) {
+  const [sort, setSort] = useState('rarest')
+  const [sortOpen, setSortOpen] = useState(false)
+  const [retry, setRetry] = useState(0)
+  const [list, setList] = useState({ key: '', items: [], done: false, error: false })
+  const [sentinel, setSentinel] = useState(null)
+  const busy = useRef(false)
+
+  const key = `${userId}:${sort}:${retry}`
+  const total = rows.reduce((sum, row) => sum + unlockedOf(row), 0)
+
+  useEffect(() => {
+    let alive = true
+    busy.current = true
+    getPlatformUnlocks(userId, { sort, limit: UNLOCKS_PAGE, offset: 0 })
+      .then((items) => {
+        if (alive) setList({ key, items, done: items.length < UNLOCKS_PAGE, error: false })
+      })
+      .catch((err) => {
+        console.error('[achievements] list failed:', err)
+        if (alive) setList({ key, items: [], done: true, error: true })
+      })
+      .finally(() => {
+        if (alive) busy.current = false
+      })
+    return () => {
+      alive = false
+    }
+  }, [userId, sort, key])
+
+  const loadMore = useCallback(() => {
+    if (busy.current || list.key !== key || list.done || list.error) return
+    busy.current = true
+    getPlatformUnlocks(userId, { sort, limit: UNLOCKS_PAGE, offset: list.items.length })
+      .then((items) => {
+        setList((prev) =>
+          prev.key !== key
+            ? prev
+            : { ...prev, items: [...prev.items, ...items], done: items.length < UNLOCKS_PAGE },
+        )
+      })
+      .catch((err) => {
+        console.error('[achievements] next page failed:', err)
+        setList((prev) => (prev.key !== key ? prev : { ...prev, done: true }))
+      })
+      .finally(() => {
+        busy.current = false
+      })
+  }, [userId, sort, key, list])
+
+  useNearView(sentinel, loadMore)
+
+  const ready = list.key === key
+  const sortLabel = UNLOCK_SORTS.find((s) => s.id === sort)?.label
+
+  return (
+    <>
+      <div className="ach-page__summary">
+        <p className="ach-page__summary-total">
+          <b>{formatCount(total)}</b>
+          <span> across {rows.length} platforms</span>
+        </p>
+        <AchievementSplit rows={rows} onSelect={onSelectTab} />
+      </div>
+
+      <div className="ach-page__section">
+        <h2 className="ach-page__section-title">Every achievement</h2>
+        <button type="button" className="ach-page__sort" onClick={() => setSortOpen(true)}>
+          {sortLabel}
+        </button>
+      </div>
+
+      {ready && list.error ? (
+        <div className="ach-page__inline">
+          <InlineErrorBanner message={LOAD_ERROR} onRetry={() => setRetry((n) => n + 1)} />
+        </div>
+      ) : (
+        <Arrive ready={ready} placeholder={<UnlockRowSkeletons />}>
+          {list.items.length > 0 ? (
+            <div className="ach-page__box">
+              {list.items.map((item, i) => (
+                <UnlockRow
+                  key={`${item.provider}:${item.gameId}:${item.achievementId}:${i}`}
+                  item={item}
+                  onOpen={onOpenItem}
+                />
+              ))}
+              {!list.done ? <div ref={setSentinel} className="ach-page__sentinel" aria-hidden="true" /> : null}
+            </div>
+          ) : null}
+        </Arrive>
+      )}
+
+      <MenuSheet
+        isOpen={sortOpen}
+        onClose={() => setSortOpen(false)}
+        title="Sort"
+        items={UNLOCK_SORTS.map((s) => ({
+          label: s.label,
+          selected: s.id === sort,
+          onClick: () => setSort(s.id),
+        }))}
+      />
+    </>
+  )
+}
+
+// ── Platform tab ────────────────────────────────────────────────────────────
+
+function statusLine(row) {
+  const name = PLATFORM_NAMES[row.provider] || row.provider
+  switch (row.syncStatus) {
+    case 'ok':
+      return { dot: true, text: `${name} · ${formatSyncedAgo(row.lastSyncedAt)}` }
+    case 'private':
+      return {
+        dot: false,
+        text: row.provider === 'psn' ? 'Trophies are private' : 'Achievements are private',
+      }
+    case 'pending':
+    case 'syncing':
+      return { dot: false, text: 'Syncing...' }
+    case 'error':
+      return { dot: false, text: "Couldn't sync" }
+    default:
+      return { dot: false, text: name }
+  }
+}
+
+function Identity({ row }) {
+  const Icon = PLATFORM_ICONS[row.provider]
+  const avatar = httpsOrNull(row.avatarUrl)
+  const status = statusLine(row)
+  return (
+    <div className="ach-page__identity">
+      {avatar ? (
+        <img className="ach-page__avatar" src={avatar} alt="" loading="lazy" decoding="async" />
+      ) : (
+        <span className="ach-page__avatar ach-page__avatar--well" aria-hidden="true">
+          {Icon ? <Icon size={22} strokeWidth={1.75} /> : null}
+        </span>
+      )}
+      <span className="ach-page__identity-text">
+        <b className="ach-page__handle">{row.handle || PLATFORM_NAMES[row.provider]}</b>
+        <span className="ach-page__status">
+          {status.dot ? <span className="ach-page__status-dot" aria-hidden="true" /> : null}
+          {status.text}
+        </span>
+      </span>
+    </div>
+  )
+}
+
+function HeadlineBox({ row }) {
+  const head = headline(row)
+  const grid = pageGrid(row)
+  const progressNum = Number(head.progress)
+  const hasProgress = head.progress !== undefined && Number.isFinite(progressNum)
+  return (
+    <div className="ach-page__box ach-page__headline">
+      <p className="ach-page__headline-label">{head.label}</p>
+      <p className="ach-page__headline-value">
+        <b>{head.value}</b>
+        {head.sub ? <span>{head.sub}</span> : null}
+      </p>
+      {hasProgress ? (
+        <>
+          <span className="ach-page__progress" aria-hidden="true">
+            <span
+              className="ach-page__progress-fill"
+              style={{ width: `${Math.max(0, Math.min(100, progressNum))}%` }}
+            />
+          </span>
+          {head.progressText ? <p className="ach-page__progress-text">{head.progressText}</p> : null}
+        </>
+      ) : null}
+      <div className="ach-page__grid">
+        {grid.map(([value, label]) => (
+          <span key={label} className="ach-page__grid-cell">
+            <b>{value}</b>
+            <span>{label}</span>
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function RareSkeletons() {
+  return (
+    <div className="ach-page__rare" aria-hidden="true">
+      {Array.from({ length: RARE_COUNT }, (_, i) => (
+        <Skeleton key={i} className="ach-page__rcard-sk" />
+      ))}
+    </div>
+  )
+}
+
+function GameRowSkeletons() {
+  return (
+    <div className="ach-page__box" aria-hidden="true">
+      {Array.from({ length: 4 }, (_, i) => (
+        <div key={i} className="ach-page__game ach-page__game--sk">
+          <Skeleton className="ach-page__cover-sk" />
+          <span className="ach-page__game-text">
+            <Skeleton width="60%" height={15} />
+            <Skeleton width="45%" height={13} />
+          </span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function GameRow({ game, cover, onOpen }) {
+  const total = Number(game.total) || 0
+  const unlocked = Number(game.unlocked) || 0
+  const hasAchievements = total > 0
+  const complete = hasAchievements && unlocked === total
+  const pct = hasAchievements ? Math.min(100, Math.floor((unlocked / total) * 100)) : 0
+  const hours = formatHours(game.minutes)
+  const last = formatLastPlayed(game.lastPlayedAt)
+  const Tag = game.igdbGameId ? 'button' : 'div'
+
+  return (
+    <Tag
+      type={game.igdbGameId ? 'button' : undefined}
+      className={`ach-page__game${game.igdbGameId ? ' ach-page__game--tap' : ''}`}
+      onClick={game.igdbGameId ? () => onOpen(game.igdbGameId) : undefined}
+    >
+      {cover ? (
+        <img className="ach-page__cover" src={cover} alt="" loading="lazy" decoding="async" />
+      ) : (
+        <span className="ach-page__cover ach-page__cover--empty" aria-hidden="true">
+          <Gamepad2 size={18} />
+        </span>
+      )}
+      <span className="ach-page__game-text">
+        <span className="ach-page__game-title">{game.title}</span>
+        <span className="ach-page__game-sub">
+          {hasAchievements ? (
+            <>
+              {formatCount(unlocked)} of {formatCount(total)} · {pct}%
+              {complete ? <b className="ach-page__done"> · Completed</b> : null}
+            </>
+          ) : (
+            'No achievements'
+          )}
+        </span>
+        {hasAchievements ? (
+          <span className="ach-page__game-bar" aria-hidden="true">
+            <span
+              className={`ach-page__game-bar-fill${complete ? ' ach-page__game-bar-fill--done' : ''}`}
+              style={{ width: `${pct}%` }}
+            />
+          </span>
+        ) : null}
+      </span>
+      {hours || last ? (
+        <span className="ach-page__game-side">
+          {hours ? <b className="ach-page__game-hours">{hours}</b> : null}
+          {last ? <span className="ach-page__game-last">{last}</span> : null}
+        </span>
+      ) : null}
+    </Tag>
+  )
+}
+
+function PlatformTab({ row, userId, onOpenItem }) {
+  const navigate = useNavigate()
+  const provider = row.provider
+  const [rare, setRare] = useState({ key: '', items: [] })
+  const [games, setGames] = useState({ key: '', items: [], error: false })
+  const [retry, setRetry] = useState(0)
+  const [gamesSort, setGamesSort] = useState('recent')
+  const [sortOpen, setSortOpen] = useState(false)
+  const [count, setCount] = useState(GAMES_PAGE)
+  const [covers, setCovers] = useState(() => new Map())
+  const [sentinel, setSentinel] = useState(null)
+  const requested = useRef(new Set())
+  const mounted = useRef(true)
+
+  const key = `${userId}:${provider}:${retry}`
+
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    let alive = true
+    getPlatformUnlocks(userId, { provider, sort: 'rarest', limit: RARE_COUNT })
+      .then((items) => {
+        if (alive) setRare({ key, items })
+      })
+      .catch((err) => {
+        console.error('[achievements] rarest failed:', err)
+        if (alive) setRare({ key, items: [] })
+      })
+    getPlatformGames(userId, provider)
+      .then((items) => {
+        if (alive) setGames({ key, items, error: false })
+      })
+      .catch((err) => {
+        console.error('[achievements] games failed:', err)
+        if (alive) setGames({ key, items: [], error: true })
+      })
+    return () => {
+      alive = false
+    }
+  }, [userId, provider, key])
+
+  const sorted = useMemo(
+    () => (games.key === key ? sortGames(games.items, gamesSort) : []),
+    [games, key, gamesSort],
+  )
+  const visibleGames = useMemo(() => sorted.slice(0, count), [sorted, count])
+
+  // Covers only for the rows on screen, so a long library is not 20 IGDB calls.
+  useEffect(() => {
+    const ids = visibleGames
+      .map((g) => g.igdbGameId)
+      .filter((id) => id && !requested.current.has(id))
+    if (ids.length === 0) return
+    ids.forEach((id) => requested.current.add(id))
+    getCoversByIgdbIds(ids).then((found) => {
+      if (!mounted.current || found.size === 0) return
+      setCovers((prev) => new Map([...prev, ...found]))
+    })
+  }, [visibleGames])
+
+  const showMore = useCallback(() => {
+    setCount((n) => n + GAMES_PAGE)
+  }, [])
+  useNearView(sentinel, showMore)
+
+  const rareReady = rare.key === key
+  const gamesReady = games.key === key
+  const gameSortLabel = GAME_SORTS.find((s) => s.id === gamesSort)?.label
+
+  return (
+    <>
+      <Identity row={row} />
+      <HeadlineBox row={row} />
+
+      {!rareReady || rare.items.length > 0 ? (
+        <>
+          <div className="ach-page__section">
+            <h2 className="ach-page__section-title">Rarest</h2>
+          </div>
+          <Arrive ready={rareReady} placeholder={<RareSkeletons />}>
+            <div className="ach-page__rare">
+              {rare.items.map((item) => (
+                <button
+                  key={`${item.gameId}:${item.achievementId}`}
+                  type="button"
+                  className="ach-page__rcard"
+                  onClick={() => onOpenItem(item)}
+                >
+                  <AchievementIcon iconUrl={item.iconUrl} size={28} radius={8} trophySize={16} />
+                  <span className="ach-page__rcard-name">{item.name}</span>
+                  {item.gameTitle ? <span className="ach-page__rcard-game">{item.gameTitle}</span> : null}
+                  {item.percent !== null ? (
+                    <span className={`ach-page__rcard-pct ${rarityClass(item.percent)}`}>
+                      {RARITY_LABEL[rarityTier(item.percent)]} · {formatPercent(item.percent)}
+                    </span>
+                  ) : null}
+                </button>
+              ))}
+            </div>
+          </Arrive>
+        </>
+      ) : null}
+
+      {gamesReady && !games.error && sorted.length === 0 ? null : (
+        <>
+          <div className="ach-page__section">
+            <h2 className="ach-page__section-title">Games</h2>
+            {gamesReady && !games.error ? (
+              <button type="button" className="ach-page__sort" onClick={() => setSortOpen(true)}>
+                {gameSortLabel}
+              </button>
+            ) : null}
+          </div>
+          {gamesReady && games.error ? (
+            <div className="ach-page__inline">
+              <InlineErrorBanner message={LOAD_ERROR} onRetry={() => setRetry((n) => n + 1)} />
+            </div>
+          ) : (
+            <Arrive ready={gamesReady} placeholder={<GameRowSkeletons />}>
+              <div className="ach-page__box">
+                {visibleGames.map((game) => (
+                  <GameRow
+                    key={game.gameId}
+                    game={game}
+                    cover={game.igdbGameId ? covers.get(String(game.igdbGameId)) : null}
+                    onOpen={(id) => navigate(`/game/${id}`)}
+                  />
+                ))}
+                {count < sorted.length ? (
+                  <div ref={setSentinel} className="ach-page__sentinel" aria-hidden="true" />
+                ) : null}
+              </div>
+            </Arrive>
+          )}
+        </>
+      )}
+
+      <MenuSheet
+        isOpen={sortOpen}
+        onClose={() => setSortOpen(false)}
+        title="Sort"
+        items={GAME_SORTS.map((s) => ({
+          label: s.label,
+          selected: s.id === gamesSort,
+          onClick: () => {
+            setGamesSort(s.id)
+            setCount(GAMES_PAGE)
+          },
+        }))}
+      />
+    </>
+  )
+}
+
+// ── Page ────────────────────────────────────────────────────────────────────
+
+function PageSkeleton() {
+  return (
+    <div aria-busy="true">
+      <div className="ach-page__tabs">
+        <Skeleton width={40} height={16} className="ach-page__tab-sk" />
+        <Skeleton width={56} height={16} className="ach-page__tab-sk" />
+        <Skeleton width={72} height={16} className="ach-page__tab-sk" />
+      </div>
+      <Skeleton className="ach-page__box-sk" />
+      <UnlockRowSkeletons count={4} />
+    </div>
+  )
+}
+
+function AchievementsPage() {
+  const navigate = useNavigate()
+  const location = useLocation()
+  const { userId, user, isOwnProfile, resolving } = useProfileRouteUser()
+
+  const [fetched, setFetched] = useState({ userId: null, rows: [], error: false })
+  const [reload, setReload] = useState(0)
+  const [picked, setPicked] = useState(null)
+  const [selected, setSelected] = useState(null)
+
+  useEffect(() => {
+    if (!userId) return undefined
+    let alive = true
+    getPlatformSummary(userId)
+      .then((rows) => {
+        if (alive) setFetched({ userId, rows, error: false })
+      })
+      .catch((err) => {
+        console.error('[achievements] summary failed:', err)
+        if (alive) setFetched({ userId, rows: [], error: true })
+      })
+    return () => {
+      alive = false
+    }
+  }, [userId, reload])
+
+  const hasData = Boolean(userId) && fetched.userId === userId
+  const loading = resolving || (Boolean(userId) && !hasData)
+  const failed = hasData && fetched.error
+
+  const rows = useMemo(
+    () => (hasData ? fetched.rows : []).filter((row) => ACHIEVEMENT_PROVIDERS.includes(row.provider)),
+    [hasData, fetched.rows],
+  )
+  const visibleRows = useMemo(() => rows.filter((row) => row.achievementsVisible), [rows])
+
+  const hasAll = visibleRows.length >= 2
+  const isTab = (tab) =>
+    typeof tab === 'string' &&
+    ((tab === 'all' && hasAll) || visibleRows.some((row) => row.provider === tab))
+
+  let defaultTab = 'all'
+  const mainRow = visibleRows.find((row) => row.isMain)
+  if (isTab(location.state?.tab)) defaultTab = location.state.tab
+  else if (mainRow) defaultTab = mainRow.provider
+  else if (!hasAll && visibleRows[0]) defaultTab = visibleRows[0].provider
+  const tab = isTab(picked) ? picked : defaultTab
+
+  const total = visibleRows.reduce((sum, row) => sum + unlockedOf(row), 0)
+  let subtitle = null
+  if (visibleRows.length >= 2) subtitle = `${formatCount(total)} across ${visibleRows.length} platforms`
+  else if (visibleRows.length === 1) {
+    subtitle = `${formatCount(total)} ${visibleRows[0].provider === 'psn' ? 'trophies' : 'achievements'}`
+  }
+
+  const name = user?.display_name || user?.username || 'This player'
+  const activeRow = visibleRows.find((row) => row.provider === tab) || null
+
+  let content = null
+  if (failed) {
+    content = (
+      <div className="ach-page__inline">
+        <InlineErrorBanner
+          message={LOAD_ERROR}
+          onRetry={() => {
+            setFetched({ userId: null, rows: [], error: false })
+            setReload((n) => n + 1)
+          }}
+        />
+      </div>
+    )
+  } else if (visibleRows.length === 0) {
+    content = isOwnProfile ? null : (
+      <p className="ach-page__private">{name} keeps achievements private.</p>
+    )
+  } else {
+    content = (
+      <>
+        <div className="ach-page__tabs" role="tablist" aria-label="Platforms">
+          {hasAll ? (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'all'}
+              className={`ach-page__tab${tab === 'all' ? ' ach-page__tab--active' : ''}`}
+              onClick={() => setPicked('all')}
+            >
+              All
+            </button>
+          ) : null}
+          {visibleRows.map((row) => (
+            <button
+              key={row.provider}
+              type="button"
+              role="tab"
+              aria-selected={tab === row.provider}
+              className={`ach-page__tab${tab === row.provider ? ' ach-page__tab--active' : ''}`}
+              onClick={() => setPicked(row.provider)}
+            >
+              {PLATFORM_NAMES[row.provider]}
+            </button>
+          ))}
+        </div>
+        <ContentSwap swapKey={`${userId}:${tab}`} className="ach-page__pane">
+          {tab === 'all' ? (
+            <AllTab
+              rows={visibleRows}
+              userId={userId}
+              onSelectTab={setPicked}
+              onOpenItem={setSelected}
+            />
+          ) : activeRow ? (
+            <PlatformTab row={activeRow} userId={userId} onOpenItem={setSelected} />
+          ) : null}
+        </ContentSwap>
+      </>
+    )
+  }
+
+  return (
+    <div className="ach-page">
+      <header className="ach-page__header">
+        <button
+          type="button"
+          className="ach-page__back"
+          onClick={() => navigate(-1)}
+          aria-label="Go back"
+        >
+          <LuChevronLeft size={22} aria-hidden="true" />
+        </button>
+        <div className="ach-page__header-center">
+          <h1 className="ach-page__title text-title">Achievements</h1>
+          {!loading && !failed && subtitle ? (
+            <p className="ach-page__subtitle text-caption">{subtitle}</p>
+          ) : null}
+        </div>
+        <span className="ach-page__spacer" aria-hidden="true" />
+      </header>
+
+      <div className="ach-page__body">
+        <Arrive ready={!loading} placeholder={<PageSkeleton />}>
+          {content}
+        </Arrive>
+      </div>
+
+      <AchievementDetailModal
+        item={selected}
+        isOpen={!!selected}
+        onClose={() => setSelected(null)}
+      />
+    </div>
+  )
+}
+
+export default AchievementsPage

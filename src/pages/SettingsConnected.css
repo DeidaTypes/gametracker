@@ -283,3 +283,13 @@ body[data-reduce-motion='true'] .conn-row--tappable,
 body[data-reduce-motion='true'] .conn-code {
   transition: none !important;
 }
+
+/* "On your profile": the check at the right of the selected row. */
+.conn-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  color: var(--accent);
+}

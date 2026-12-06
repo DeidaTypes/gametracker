@@ -80,6 +80,7 @@ import {
   SmartListDetail,
   Stats,
   ThemedDropDetail,
+  UserAchievementsPage,
   UserActivity,
   UserBadgesPage,
   UserFollowers,
@@ -1651,6 +1652,16 @@ function AppContent() {
                 tap on the BadgesRow work for both own + future other-user
                 profiles. */}
             <Route
+              path="/user/:username/achievements"
+              element={
+                <RequireAuth>
+                  <ErrorBoundary>
+                    <PageTransition swipeBack><LazyScreen><UserAchievementsPage /></LazyScreen></PageTransition>
+                  </ErrorBoundary>
+                </RequireAuth>
+              }
+            />
+            <Route
               path="/user/:username/badges"
               element={
                 <RequireAuth>
@@ -1724,6 +1735,16 @@ function AppContent() {
                 <RequireAuth>
                   <ErrorBoundary>
                     <PageTransition swipeBack><LazyScreen><QaBestAnswers /></LazyScreen></PageTransition>
+                  </ErrorBoundary>
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/user/id/:userId/achievements"
+              element={
+                <RequireAuth>
+                  <ErrorBoundary>
+                    <PageTransition swipeBack><LazyScreen><UserAchievementsPage /></LazyScreen></PageTransition>
                   </ErrorBoundary>
                 </RequireAuth>
               }

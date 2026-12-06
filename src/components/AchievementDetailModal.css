@@ -1,0 +1,137 @@
+/* ============================================================
+   Rarity colors. One class each, used by the card, the page and the
+   popup (all three import this file through AchievementDetailModal).
+   ============================================================ */
+
+.ach-rarity--ultra {
+  color: var(--star);
+}
+
+.ach-rarity--very {
+  color: var(--accent-journal);
+}
+
+.ach-rarity--rare {
+  color: var(--accent);
+}
+
+.ach-rarity--common {
+  color: var(--text-secondary);
+}
+
+/* ============================================================
+   Achievement icon: the image, or a trophy in a well.
+   ============================================================ */
+
+.ach-icon {
+  display: block;
+  flex-shrink: 0;
+}
+
+.ach-icon--img {
+  object-fit: cover;
+  background: var(--bg-surface-2);
+}
+
+.ach-icon--well {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-surface-2);
+  color: var(--text-tertiary);
+}
+
+/* ============================================================
+   Achievement popup
+   ============================================================ */
+
+.ach-detail {
+  padding: var(--space-20) var(--space-16) var(--space-8);
+}
+
+.ach-detail__hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.ach-detail__name {
+  margin: var(--space-12) 0 0;
+  font-family: var(--font-body);
+  font-size: 18px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1.25;
+  color: var(--text-primary);
+}
+
+.ach-detail__desc {
+  margin: var(--space-4) 0 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.ach-detail__rarity {
+  width: 100%;
+  margin-top: var(--space-16);
+}
+
+.ach-detail__rarity-line {
+  margin: 0;
+  font-size: 14px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.3;
+}
+
+.ach-detail__bar {
+  display: block;
+  height: 6px;
+  margin-top: var(--space-8);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  overflow: hidden;
+}
+
+.ach-detail__bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: currentColor;
+}
+
+.ach-detail__rows {
+  margin-top: var(--space-16);
+}
+
+.ach-detail__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-16);
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  border-top: 1px solid var(--border-subtle);
+  background: none;
+  font-family: var(--font-body);
+  font-size: 13px;
+  text-align: left;
+}
+
+.ach-detail__row--tap {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ach-detail__label {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.ach-detail__value {
+  min-width: 0;
+  text-align: right;
+  color: var(--text-primary);
+}

@@ -58,6 +58,7 @@ export const SettingsPrivacy = lazyRoute(() => import('../pages/SettingsPrivacy'
 export const SmartListDetail = lazyRoute(() => import('../pages/SmartListDetail'))
 export const Stats = lazyRoute(() => import('../pages/Stats'))
 export const ThemedDropDetail = lazyRoute(() => import('../pages/ThemedDropDetail'))
+export const UserAchievementsPage = lazyRoute(() => import('../pages/AchievementsPage'))
 export const UserActivity = lazyRoute(() => import('../pages/UserActivity'))
 export const UserBadgesPage = lazyRoute(() => import('../pages/UserBadgesPage'))
 export const UserFollowers = lazyRoute(() => import('../pages/UserFollowers'))

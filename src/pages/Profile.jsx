@@ -120,6 +120,10 @@ import ProfileRatingsChart, { MIN_RATINGS_FOR_CHART, meanRating } from '../compo
 import ProfileTasteDNA from '../components/ProfileTasteDNA'
 import ContentSwap from '../components/motion/ContentSwap'
 import BadgesRow from '../components/BadgesRow'
+import ProfilePlatformsLink from '../components/ProfilePlatformsLink'
+import ProfileAchievementsCard from '../components/ProfileAchievementsCard'
+import { useFlagEnabled } from '../hooks/useFlagEnabled'
+import { getPlatformSummary } from '../services/platformService'
 import { getJournalEntriesForUser, getMoodMeta } from '../services/journalService'
 import OnThisDaySection from '../components/OnThisDaySection'
 import Skeleton from '../components/Skeleton'
@@ -566,6 +570,8 @@ function profileBlobFromPublicRow(row) {
     plusActive: row.plus_active === true,
   }
 }
+
+const NO_PLATFORM_ROWS = []
 
 function Profile() {
   const navigate = useNavigate()
@@ -1146,6 +1152,42 @@ function Profile() {
   useEffect(() => {
     setReviewsFilter('reviews')
   }, [targetUserId])
+
+  // Linked platforms (Steam / PlayStation / Xbox / Nintendo) for the profile's
+  // Platforms link and Achievements card. The database decides what a visitor
+  // may see; flag off renders nothing. Rows are tagged with the user they were
+  // read for, so another profile's rows never show under this one.
+  const platformsFlag = useFlagEnabled('platforms')
+  const [platformData, setPlatformData] = useState({ userId: null, rows: NO_PLATFORM_ROWS })
+  useEffect(() => {
+    if (!platformsFlag || !targetUserId) {
+      setPlatformData((prev) =>
+        prev.rows.length === 0 && prev.userId === null
+          ? prev
+          : { userId: null, rows: NO_PLATFORM_ROWS },
+      )
+      return undefined
+    }
+    let alive = true
+    const load = () => {
+      getPlatformSummary(targetUserId)
+        .then((rows) => {
+          if (alive) setPlatformData({ userId: targetUserId, rows })
+        })
+        .catch((err) => {
+          console.error('[profile] platform summary failed:', err)
+          if (alive) setPlatformData({ userId: targetUserId, rows: NO_PLATFORM_ROWS })
+        })
+    }
+    load()
+    window.addEventListener('platforms:changed', load)
+    return () => {
+      alive = false
+      window.removeEventListener('platforms:changed', load)
+    }
+  }, [platformsFlag, targetUserId])
+  const platformSummary =
+    platformsFlag && platformData.userId === targetUserId ? platformData.rows : NO_PLATFORM_ROWS
 
   /* ── Data loading ──────────────────────────────────────────────── */
 
@@ -2045,8 +2087,22 @@ function Profile() {
     (p) => (profile[p.profileField] || '').trim().length > 0
   )
 
-  // PR-4 renders <ProfilePlatformsLink> here
-  const platformsLink = null
+  // Platform tab to open on the Achievements page: a provider, or 'all'.
+  // A route push (it is a page), carrying the tab in location state.
+  const openAchievements = (tab) =>
+    navigate(`/user/${profilePathSegment}/achievements`, { state: { tab } })
+
+  const platformsLink = platformSummary.length ? (
+    <ProfilePlatformsLink rows={platformSummary} onOpenPlatform={openAchievements} />
+  ) : null
+
+  const achievementsCard = (
+    <ProfileAchievementsCard
+      userId={targetUserId}
+      rows={platformSummary}
+      onOpen={openAchievements}
+    />
+  )
 
   const profileCardActions = isOwnProfile ? (
     <button
@@ -2393,6 +2449,7 @@ function Profile() {
                   levelXpTotal={levelXpTotal}
                   onOpenLevelPopup={openLevelPopup}
                   ratingsAnchorRef={ratingsAnchorRef}
+                  achievementsCard={achievementsCard}
                 />
               )}
 
@@ -2830,6 +2887,7 @@ function HomeTab({
   levelXpTotal,
   onOpenLevelPopup,
   ratingsAnchorRef,
+  achievementsCard = null,
 }) {
   const [tasteVisible, setTasteVisible] = useState(false)
   const [tasteLoading, setTasteLoading] = useState(true)
@@ -2888,6 +2946,8 @@ function HomeTab({
           onOpenLevelPopup={onOpenLevelPopup}
         />
       )}
+
+      {achievementsCard}
 
       <section
         className={`profile-home__section profile-home__section--card profile-home__taste-rate${

@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronRight, Gamepad2, GamepadDirectional, Monitor } from 'lucide-react'
-import { LuExternalLink, LuEye, LuEyeOff, LuPencil, LuRefreshCw, LuTrash2, LuUnlink } from 'react-icons/lu'
+import { LuCheck, LuExternalLink, LuEye, LuEyeOff, LuPencil, LuRefreshCw, LuTrash2, LuUnlink } from 'react-icons/lu'
 import { useAuth } from '../contexts/AuthContext'
 import SettingsHeader from '../components/SettingsHeader'
-import { SettingsGroup, SettingsSwitchRow } from '../components/SettingsRows'
+import { SettingsGroup, SettingsRow, SettingsSwitchRow } from '../components/SettingsRows'
 import InlineErrorBanner from '../components/InlineErrorBanner'
 import MenuSheet from '../components/MenuSheet'
 import CenteredModal from '../components/CenteredModal'
@@ -22,6 +22,7 @@ import {
   setMyPlatformSettings,
   setNintendoFriendCode,
   setPlatformDisplay,
+  setProfilePlatform,
 } from '../services/platformService'
 import './Settings.css'
 import './qa/qaComposerModal.css'
@@ -29,6 +30,13 @@ import '../components/forms/forms.css'
 import './SettingsConnected.css'
 
 const PLATFORMS_CHANGED_EVENT = 'platforms:changed'
+
+// "On your profile" lists the achievement platforms, in this order.
+const PROFILE_CHOICES = [
+  { provider: 'steam', label: 'Steam' },
+  { provider: 'psn', label: 'PlayStation' },
+  { provider: 'xbox', label: 'Xbox' },
+]
 const PLATFORM_LINK_EVENT = 'app:platform-link'
 const STEAM_PRIVACY_URL = 'https://steamcommunity.com/my/edit/settings'
 
@@ -214,6 +222,15 @@ function FriendCodeModal({ isOpen, onClose, initialDigits }) {
   )
 }
 
+/** The check at the right of an "On your profile" row. Always 18px wide, so no chevron appears. */
+function ProfileCheck({ selected }) {
+  return (
+    <span className="conn-check">
+      {selected && <LuCheck size={18} role="img" aria-label="Selected" />}
+    </span>
+  )
+}
+
 function SettingsConnected() {
   const { user } = useAuth()
   const userId = user?.id || null
@@ -232,6 +249,7 @@ function SettingsConnected() {
   const aliveRef = useRef(true)
   const loadedRef = useRef(false)
   const pendingWrites = useRef(0)
+  const mainWrites = useRef(0)
   const writeChain = useRef(Promise.resolve())
   const pollCount = useRef(0)
 
@@ -248,7 +266,16 @@ function SettingsConnected() {
       const [rows, mine] = await Promise.all([getPlatformAccounts(userId), getMyPlatformSettings()])
       if (!aliveRef.current) return
       loadedRef.current = true
-      setAccounts(rows)
+      // A profile-platform write in flight owns profile_main until it lands or rolls back.
+      setAccounts((prev) =>
+        mainWrites.current === 0
+          ? rows
+          : rows.map((row) => ({
+              ...row,
+              profile_main:
+                prev.find((a) => a.provider === row.provider)?.profile_main ?? row.profile_main,
+            })),
+      )
       // A switch write in flight owns the value until it lands or rolls back.
       if (pendingWrites.current === 0) setSettings(mine)
       setLoadError(false)
@@ -394,6 +421,27 @@ function SettingsConnected() {
       console.error('[settings/connected] display change failed:', err)
       setAccounts(previous)
       showToast("Couldn't update", 'error', null, null, null, { sub: 'Try again' })
+    }
+  }
+
+  // Which platform leads the profile card. provider null = All platforms.
+  const handleSelectMain = async (provider) => {
+    hapticImpact('Light')
+    const previous = accounts
+    const current = accounts.find((a) => a.profile_main)?.provider ?? null
+    if (current === provider) return
+    setAccounts((rows) =>
+      rows.map((a) => ({ ...a, profile_main: provider !== null && a.provider === provider })),
+    )
+    mainWrites.current += 1
+    try {
+      await setProfilePlatform(provider)
+    } catch (err) {
+      console.error('[settings/connected] profile platform change failed:', err)
+      setAccounts(previous)
+      showToast("Couldn't save", 'error')
+    } finally {
+      mainWrites.current -= 1
     }
   }
 
@@ -640,6 +688,10 @@ function SettingsConnected() {
       ]
     : []
 
+  const choices = PROFILE_CHOICES.filter((c) => accounts.some((a) => a.provider === c.provider))
+  const mainProvider =
+    choices.find((c) => accounts.find((a) => a.provider === c.provider)?.profile_main)?.provider ?? null
+
   const initialDigits = String(nintendo?.handle || '').replace(/\D/g, '').slice(0, 12)
 
   return (
@@ -666,6 +718,24 @@ function SettingsConnected() {
               </SettingsGroup>
               {psn?.sync_status === 'private' && !psnStep && (
                 <p className="conn-note text-caption">{PSN_PRIVACY_NOTE}</p>
+              )}
+
+              {choices.length > 0 && (
+                <SettingsGroup title="On your profile">
+                  <SettingsRow
+                    label="All platforms"
+                    onClick={() => handleSelectMain(null)}
+                    trailing={<ProfileCheck selected={mainProvider === null} />}
+                  />
+                  {choices.map((c) => (
+                    <SettingsRow
+                      key={c.provider}
+                      label={c.label}
+                      onClick={() => handleSelectMain(c.provider)}
+                      trailing={<ProfileCheck selected={mainProvider === c.provider} />}
+                    />
+                  ))}
+                </SettingsGroup>
               )}
 
               <SettingsGroup title="Privacy">
