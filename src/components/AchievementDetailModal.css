@@ -135,3 +135,25 @@
   text-align: right;
   color: var(--text-primary);
 }
+
+/* A tappable row: the value hugs the chevron, which sits after it. */
+.ach-detail__row--tap .ach-detail__value {
+  flex: 1;
+}
+
+.ach-detail__chevron {
+  flex: none;
+  margin-left: calc(var(--space-8) * -1);
+  color: var(--text-tertiary);
+}
+
+/* Top bar slots: equal widths keep the title centered. */
+.ach-detail__slot {
+  display: flex;
+  align-items: center;
+  min-width: var(--space-64);
+}
+
+.ach-detail__slot--end {
+  justify-content: flex-end;
+}

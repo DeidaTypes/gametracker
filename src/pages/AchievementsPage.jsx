@@ -17,6 +17,7 @@ import {
   formatHours,
   formatLastPlayed,
   formatPercent,
+  filterGames,
   formatSyncedAgo,
   headline,
   pageGrid,
@@ -25,6 +26,7 @@ import {
 } from '../utils/platformDisplay'
 import { PLATFORM_ICONS } from '../components/platformIcons'
 import MenuSheet from '../components/MenuSheet'
+import AchievementViewModal, { GAME_SORTS } from '../components/AchievementViewModal'
 import { AchIconButton, AchTextAction } from '../components/AchUi'
 import useAchievementsViewState from '../hooks/useAchievementsViewState'
 import Skeleton from '../components/Skeleton'
@@ -50,11 +52,16 @@ const UNLOCK_SORTS = [
   { id: 'game', label: 'By game' },
 ]
 
-const GAME_SORTS = [
-  { id: 'recent', label: 'Recently played' },
-  { id: 'played', label: 'Most played' },
-  { id: 'completion', label: 'Completion' },
-]
+const NO_FLAGS = { inProgress: false, complete: false, thisYear: false }
+
+/** Saved filter flags as a full { inProgress, complete, thisYear } object. */
+function validFlags(saved) {
+  const out = { ...NO_FLAGS }
+  Object.keys(NO_FLAGS).forEach((id) => {
+    out[id] = saved?.[id] === true
+  })
+  return out
+}
 
 function unlockedOf(row) {
   const n = Number(row?.unlocked)
@@ -373,7 +380,15 @@ function GameRow({ game, cover, onOpen }) {
   )
 }
 
-function PlatformTab({ row, userId, onOpenItem, initialSort, initialCount, onViewChange }) {
+function PlatformTab({
+  row,
+  userId,
+  onOpenItem,
+  initialSort,
+  initialFlags,
+  initialCount,
+  onViewChange,
+}) {
   const navigate = useNavigate()
   const location = useLocation()
   const provider = row.provider
@@ -381,7 +396,8 @@ function PlatformTab({ row, userId, onOpenItem, initialSort, initialCount, onVie
   const [games, setGames] = useState({ key: '', items: [], error: false })
   const [retry, setRetry] = useState(0)
   const [gamesSort, setGamesSort] = useState(() => validSort(GAME_SORTS, initialSort, 'recent'))
-  const [sortOpen, setSortOpen] = useState(false)
+  const [gameFlags, setGameFlags] = useState(() => validFlags(initialFlags))
+  const [viewOpen, setViewOpen] = useState(false)
   const [count, setCount] = useState(() =>
     Number.isFinite(initialCount) && initialCount > GAMES_PAGE ? Math.floor(initialCount) : GAMES_PAGE,
   )
@@ -423,8 +439,8 @@ function PlatformTab({ row, userId, onOpenItem, initialSort, initialCount, onVie
   }, [userId, provider, key])
 
   const sorted = useMemo(
-    () => (games.key === key ? sortGames(games.items, gamesSort) : []),
-    [games, key, gamesSort],
+    () => (games.key === key ? sortGames(filterGames(games.items, gameFlags), gamesSort) : []),
+    [games, key, gamesSort, gameFlags],
   )
   const visibleGames = useMemo(() => sorted.slice(0, count), [sorted, count])
 
@@ -442,8 +458,8 @@ function PlatformTab({ row, userId, onOpenItem, initialSort, initialCount, onVie
   }, [visibleGames])
 
   useEffect(() => {
-    onViewChange({ gamesSort, count })
-  }, [gamesSort, count, onViewChange])
+    onViewChange({ gamesSort, gameFlags, count })
+  }, [gamesSort, gameFlags, count, onViewChange])
 
   const showMore = useCallback(() => {
     setCount((n) => n + GAMES_PAGE)
@@ -452,7 +468,11 @@ function PlatformTab({ row, userId, onOpenItem, initialSort, initialCount, onVie
 
   const rareReady = rare.key === key
   const gamesReady = games.key === key
-  const gameSortLabel = GAME_SORTS.find((s) => s.id === gamesSort)?.label
+  const hasGames = gamesReady && !games.error && games.items.length > 0
+  const filterCount = Object.values(gameFlags).filter(Boolean).length
+  const gameViewLabel = `${GAME_SORTS.find((s) => s.id === gamesSort)?.label}${
+    filterCount > 0 ? ` · ${filterCount} ${filterCount === 1 ? 'filter' : 'filters'}` : ''
+  }`
 
   return (
     <>
@@ -488,12 +508,12 @@ function PlatformTab({ row, userId, onOpenItem, initialSort, initialCount, onVie
         </>
       ) : null}
 
-      {gamesReady && !games.error && sorted.length === 0 ? null : (
+      {gamesReady && !games.error && games.items.length === 0 ? null : (
         <>
           <div className="ach-page__section">
             <h2 className="ach-page__section-title">Games</h2>
             {gamesReady && !games.error ? (
-              <AchTextAction onClick={() => setSortOpen(true)}>{gameSortLabel}</AchTextAction>
+              <AchTextAction onClick={() => setViewOpen(true)}>{gameViewLabel}</AchTextAction>
             ) : null}
           </div>
           {gamesReady && games.error ? (
@@ -503,6 +523,19 @@ function PlatformTab({ row, userId, onOpenItem, initialSort, initialCount, onVie
           ) : (
             <Arrive ready={gamesReady} placeholder={<GameRowSkeletons />}>
               <div className="ach-page__box">
+                {hasGames && sorted.length === 0 ? (
+                  <div className="ach-page__nomatch">
+                    <p className="ach-page__nomatch-text">No games match this view</p>
+                    <AchTextAction
+                      onClick={() => {
+                        setGameFlags(NO_FLAGS)
+                        setCount(GAMES_PAGE)
+                      }}
+                    >
+                      Clear
+                    </AchTextAction>
+                  </div>
+                ) : null}
                 {visibleGames.map((game) => (
                   <GameRow
                     key={game.gameId}
@@ -527,18 +560,16 @@ function PlatformTab({ row, userId, onOpenItem, initialSort, initialCount, onVie
         </>
       )}
 
-      <MenuSheet
-        isOpen={sortOpen}
-        onClose={() => setSortOpen(false)}
-        title="Sort"
-        items={GAME_SORTS.map((s) => ({
-          label: s.label,
-          selected: s.id === gamesSort,
-          onClick: () => {
-            setGamesSort(s.id)
-            setCount(GAMES_PAGE)
-          },
-        }))}
+      <AchievementViewModal
+        isOpen={viewOpen}
+        onClose={() => setViewOpen(false)}
+        games={games.key === key ? games.items : []}
+        value={{ sort: gamesSort, flags: gameFlags }}
+        onApply={({ sort, flags }) => {
+          setGamesSort(sort)
+          setGameFlags(validFlags(flags))
+          setCount(GAMES_PAGE)
+        }}
       />
     </>
   )
@@ -634,7 +665,13 @@ function AchievementsPage() {
     if (next === tab) return
     restoreRef.current = null
     setPicked(next)
-    save({ tab: next, allSort: 'rarest', gamesSort: 'recent', count: GAMES_PAGE })
+    save({
+      tab: next,
+      allSort: 'rarest',
+      gamesSort: 'recent',
+      gameFlags: NO_FLAGS,
+      count: GAMES_PAGE,
+    })
   }
 
   const settled = !loading && !failed && visibleRows.length > 0
@@ -713,6 +750,7 @@ function AchievementsPage() {
               userId={userId}
               onOpenItem={setSelected}
               initialSort={restored?.gamesSort}
+              initialFlags={restored?.gameFlags}
               initialCount={restored?.count}
               onViewChange={save}
             />
@@ -749,6 +787,11 @@ function AchievementsPage() {
         item={selected}
         isOpen={!!selected}
         onClose={() => setSelected(null)}
+        gamePath={
+          selected?.provider && selected.gameId
+            ? `${location.pathname.replace(/\/+$/, '')}/${selected.provider}/${encodeURIComponent(selected.gameId)}`
+            : undefined
+        }
       />
     </div>
   )

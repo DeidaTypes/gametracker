@@ -218,11 +218,27 @@ function completionOrNull(game) {
   return game.unlocked / game.total
 }
 
+function titleOrNull(game) {
+  const title = typeof game?.title === 'string' ? game.title.trim() : ''
+  return title || null
+}
+
 /**
  * 'recent' (last played), 'played' (minutes) or 'completion' (unlocked /
- * total), highest first. Nulls last, then title A-Z. Returns a new array.
+ * total), highest first. Nulls last, then title A-Z. 'title' is A to Z by
+ * title, case-insensitive, untitled last. Returns a new array.
  */
 export function sortGames(games, mode) {
+  if (mode === 'title') {
+    return [...(games || [])].sort((a, b) => {
+      const ta = titleOrNull(a)
+      const tb = titleOrNull(b)
+      if (ta === null && tb !== null) return 1
+      if (tb === null && ta !== null) return -1
+      if (ta === null && tb === null) return 0
+      return ta.localeCompare(tb, 'en-US', { sensitivity: 'base' })
+    })
+  }
   const key = {
     recent: (g) => timeOrNull(g.lastPlayedAt),
     played: (g) => (isNum(g.minutes) ? g.minutes : null),
@@ -236,6 +252,31 @@ export function sortGames(games, mode) {
     if (kb === null && ka !== null) return -1
     if (ka !== null && kb !== null && ka !== kb) return kb - ka
     return String(a.title ?? '').localeCompare(String(b.title ?? ''), 'en-US')
+  })
+}
+
+/**
+ * Keep the games that pass the flags. No flag on = every game. With several
+ * on, a game passing ANY of them stays.
+ *   inProgress  0 < unlocked < total
+ *   complete    total > 0 and unlocked === total
+ *   thisYear    lastPlayedAt falls in `now`'s year
+ * Returns a new array; the input is not changed.
+ */
+export function filterGames(games, { inProgress, complete, thisYear } = {}, now = new Date()) {
+  const list = [...(games || [])]
+  if (!inProgress && !complete && !thisYear) return list
+  const year = now.getFullYear()
+  return list.filter((game) => {
+    const total = isNum(game?.total) ? game.total : 0
+    const unlocked = isNum(game?.unlocked) ? game.unlocked : 0
+    if (inProgress && unlocked > 0 && unlocked < total) return true
+    if (complete && total > 0 && unlocked === total) return true
+    if (thisYear) {
+      const t = timeOrNull(game?.lastPlayedAt)
+      if (t !== null && new Date(t).getFullYear() === year) return true
+    }
+    return false
   })
 }
 

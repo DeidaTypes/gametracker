@@ -15,6 +15,7 @@ import {
   cardLine,
   pageGrid,
   sortGames,
+  filterGames,
   nextUp,
   filterAchievements,
   gameProgress,
@@ -226,6 +227,79 @@ test('sortGames', () => {
   assert.deepEqual(ids('completion'), ['2', '1', '5', '4', '3'])
   assert.deepEqual(games, snapshot, 'input is not mutated')
   assert.notEqual(sortGames(games, 'recent'), games)
+})
+
+test('sortGames title', () => {
+  const games = [
+    { gameId: '1', title: 'beta' },
+    { gameId: '2', title: 'Alpha' },
+    { gameId: '3', title: null },
+    { gameId: '4', title: 'Charlie' },
+    { gameId: '5', title: '   ' },
+    { gameId: '6' },
+    { gameId: '7', title: 'alpha 2' },
+  ]
+  const snapshot = JSON.parse(JSON.stringify(games))
+  const ids = sortGames(games, 'title').map((g) => g.gameId)
+  assert.deepEqual(ids.slice(0, 4), ['2', '7', '1', '4'])
+  assert.deepEqual(ids.slice(4).sort(), ['3', '5', '6'], 'untitled last')
+  assert.deepEqual(games, snapshot, 'input is not mutated')
+  assert.deepEqual(sortGames([], 'title'), [])
+  assert.deepEqual(sortGames(null, 'title'), [])
+})
+
+test('filterGames', () => {
+  const g = (gameId, unlocked, total, lastPlayedAt = null) => ({
+    gameId,
+    unlocked,
+    total,
+    lastPlayedAt,
+  })
+  const games = [
+    g('half', 5, 10, '2026-03-01T12:00:00'),
+    g('done', 10, 10, '2025-06-01T12:00:00'),
+    g('fresh', 0, 10, '2026-11-01T12:00:00'),
+    g('none', 0, 0, '2026-02-01T12:00:00'),
+    g('old', 3, 10, '2024-01-01T12:00:00'),
+    g('never', 2, 10, null),
+  ]
+  const snapshot = JSON.parse(JSON.stringify(games))
+  const ids = (flags) => filterGames(games, flags, NOW).map((x) => x.gameId)
+
+  assert.deepEqual(ids({}), ['half', 'done', 'fresh', 'none', 'old', 'never'], 'no flags = all')
+  assert.deepEqual(ids(), ['half', 'done', 'fresh', 'none', 'old', 'never'])
+  assert.deepEqual(
+    ids({ inProgress: false, complete: false, thisYear: false }),
+    ['half', 'done', 'fresh', 'none', 'old', 'never'],
+  )
+  assert.deepEqual(ids({ inProgress: true }), ['half', 'old', 'never'])
+  assert.deepEqual(ids({ complete: true }), ['done'])
+  assert.deepEqual(ids({ thisYear: true }), ['half', 'fresh', 'none'])
+  assert.deepEqual(ids({ inProgress: true, complete: true }), ['half', 'done', 'old', 'never'])
+  assert.deepEqual(ids({ complete: true, thisYear: true }), ['half', 'done', 'fresh', 'none'])
+  assert.deepEqual(
+    ids({ inProgress: true, complete: true, thisYear: true }),
+    ['half', 'done', 'fresh', 'none', 'old', 'never'],
+  )
+
+  // total 0 is neither in progress nor complete
+  assert.deepEqual(filterGames([g('z', 0, 0)], { inProgress: true }, NOW), [])
+  assert.deepEqual(filterGames([g('z', 0, 0)], { complete: true }, NOW), [])
+  assert.deepEqual(filterGames([g('z', null, null)], { complete: true, inProgress: true }, NOW), [])
+
+  // the year comes from `now`
+  assert.deepEqual(
+    filterGames(games, { thisYear: true }, new Date(2025, 5, 15)).map((x) => x.gameId),
+    ['done'],
+  )
+
+  // empty input
+  assert.deepEqual(filterGames([], { inProgress: true }, NOW), [])
+  assert.deepEqual(filterGames(null, { complete: true }, NOW), [])
+  assert.deepEqual(filterGames(undefined, {}, NOW), [])
+
+  assert.notEqual(filterGames(games, {}, NOW), games, 'a new array')
+  assert.deepEqual(games, snapshot, 'input is not mutated')
 })
 
 const ach = (id, unlocked, percent, unlockedAt = null) => ({

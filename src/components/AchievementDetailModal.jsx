@@ -1,7 +1,8 @@
 import React, { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { LuTrophy } from 'react-icons/lu'
+import { LuChevronRight, LuTrophy } from 'react-icons/lu'
 import CenteredModal from './CenteredModal'
+import { AchTextAction } from './AchUi'
 import { PLATFORM_NAMES, RARITY_LABEL, formatPercent, rarityTier } from '../utils/platformDisplay'
 import '../pages/qa/qaComposerModal.css'
 import './AchievementDetailModal.css'
@@ -52,15 +53,23 @@ function formatUnlocked(iso) {
 }
 
 /**
- * One achievement, in a popup. `item` is a row from getPlatformUnlocks.
- * Done closes it; a matched game opens its game page.
+ * One achievement, in a popup. `item` is a row from getPlatformUnlocks or one
+ * game's list. The title is "Trophy" for PlayStation, else "Achievement". A
+ * locked item (item.unlocked === false) has no Unlocked row. Done closes it.
+ * `gamePath` (optional): when set, the Game row closes the popup and goes
+ * there (that game's achievements); without it the Game row is plain text.
  */
-function AchievementDetailModal({ item, isOpen, onClose }) {
+function AchievementDetailModal({ item, isOpen, onClose, gamePath }) {
   const navigate = useNavigate()
   // Keep the last item so the popup keeps its content while it fades out.
   const lastItem = useRef(null)
-  if (item) lastItem.current = item
+  const lastPath = useRef(undefined)
+  if (item) {
+    lastItem.current = item
+    lastPath.current = gamePath
+  }
   const shown = item || lastItem.current
+  const path = item ? gamePath : lastPath.current
 
   const percent = shown?.percent ?? null
   const tier = rarityTier(percent)
@@ -71,19 +80,22 @@ function AchievementDetailModal({ item, isOpen, onClose }) {
       ? `${platformName} · ${capitalize(shown.grade)}`
       : platformName
 
+  const title = shown?.provider === 'psn' ? 'Trophy' : 'Achievement'
+  const locked = shown?.unlocked === false
+
   const openGame = () => {
     onClose()
-    navigate(`/game/${shown.igdbGameId}`)
+    navigate(path)
   }
 
   return (
-    <CenteredModal isOpen={isOpen} onClose={onClose} ariaLabel="Achievement" maxWidth={360} grab={false}>
+    <CenteredModal isOpen={isOpen} onClose={onClose} ariaLabel={title} maxWidth={360} grab={false}>
       <div className="qa-cmp-topbar">
-        <span aria-hidden="true" />
-        <span className="qa-cmp-topbar-title">Achievement</span>
-        <button className="qa-cmp-topbar-post" onClick={onClose} type="button">
-          Done
-        </button>
+        <span className="ach-detail__slot" aria-hidden="true" />
+        <span className="qa-cmp-topbar-title">{title}</span>
+        <span className="ach-detail__slot ach-detail__slot--end">
+          <AchTextAction onClick={onClose}>Done</AchTextAction>
+        </span>
       </div>
 
       {shown && (
@@ -109,10 +121,11 @@ function AchievementDetailModal({ item, isOpen, onClose }) {
 
           <div className="ach-detail__rows">
             {shown.gameTitle ? (
-              shown.igdbGameId ? (
+              path ? (
                 <button type="button" className="ach-detail__row ach-detail__row--tap" onClick={openGame}>
                   <span className="ach-detail__label">Game</span>
                   <span className="ach-detail__value">{shown.gameTitle}</span>
+                  <LuChevronRight className="ach-detail__chevron" size={16} aria-hidden="true" />
                 </button>
               ) : (
                 <div className="ach-detail__row">
@@ -125,7 +138,7 @@ function AchievementDetailModal({ item, isOpen, onClose }) {
               <span className="ach-detail__label">Platform</span>
               <span className="ach-detail__value">{platformValue}</span>
             </div>
-            {unlocked ? (
+            {unlocked && !locked ? (
               <div className="ach-detail__row">
                 <span className="ach-detail__label">Unlocked</span>
                 <span className="ach-detail__value">{unlocked}</span>

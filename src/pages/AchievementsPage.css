@@ -594,3 +594,20 @@
     transition: none;
   }
 }
+
+/* ---- Games: a filter that leaves nothing ---- */
+
+.ach-page__nomatch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-16);
+  padding: var(--space-4) var(--space-16);
+}
+
+.ach-page__nomatch-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--text-secondary);
+}

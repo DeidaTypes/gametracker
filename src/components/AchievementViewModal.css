@@ -1,0 +1,50 @@
+/* ============================================================
+   Achievements View popup (sort + filter for the Games list).
+   Every control is an AchUi kit component; this file only lays
+   them out. The top bar comes from qaComposerModal.css.
+   ============================================================ */
+
+.ach-view {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: var(--space-16);
+  text-align: left;
+}
+
+.ach-view__label {
+  margin: 0 0 var(--space-4);
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1.3;
+  color: var(--text-secondary);
+}
+
+/* The chips draw 34 high inside a 44 tap area, so the row of them already
+   carries its own breathing room. */
+.ach-view__chips {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-8);
+  margin-bottom: var(--space-8);
+}
+
+.ach-view__chips + .ach-view__label {
+  margin-top: var(--space-8);
+}
+
+.ach-view__chips:last-of-type {
+  margin-bottom: var(--space-16);
+}
+
+/* Top bar slots: equal widths keep the title centered. */
+.ach-view__slot {
+  display: flex;
+  align-items: center;
+  min-width: var(--space-64);
+}
+
+.ach-view__slot--end {
+  justify-content: flex-end;
+}
