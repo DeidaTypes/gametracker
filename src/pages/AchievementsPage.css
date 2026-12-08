@@ -241,6 +241,32 @@
   text-overflow: ellipsis;
 }
 
+/* "Your note" line in place of the description (the owner's own lists). */
+.ach-page__row-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--accent-journal);
+}
+
+.ach-page__row-note > svg {
+  flex: none;
+}
+
+/* The count on the right of a section title ("2 tracked"). */
+.ach-page__section-note {
+  font-size: 13px;
+  line-height: 1.2;
+  color: var(--text-secondary);
+}
+
+/* "See all" under a box: an AchTextAction (44 tap area), centered. */
+.ach-page__more {
+  display: flex;
+  justify-content: center;
+  margin: 0 var(--page-padding);
+}
+
 .ach-page__row-pct {
   display: flex;
   flex-direction: column;

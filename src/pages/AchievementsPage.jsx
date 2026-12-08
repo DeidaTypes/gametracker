@@ -38,6 +38,7 @@ import {
   groupGames,
   headline,
   insightBars,
+  itemKey,
   normalizeSections,
   pageGrid,
   rarityParts,
@@ -60,6 +61,7 @@ import AchievementRow from '../components/AchievementRow'
 import AchievementDetailModal, {
   AchievementIcon,
   rarityClass,
+  useAchievementMarks,
 } from '../components/AchievementDetailModal'
 import '../components/ProfileAchievementsCard.css'
 import './AchievementsPage.css'
@@ -68,6 +70,7 @@ const UNLOCKS_PAGE = 50
 const GAMES_PAGE = 60
 const RARE_COUNT = 5
 const SHOWCASE_COUNT = 3
+const HUNTING_COUNT = 5
 const INSIGHT_YEARS = 3
 const YEAR_BARS = 12
 const MONTH_NAMES = [
@@ -247,7 +250,7 @@ function cachedUnlocks(userId, sort, target) {
   return { items, done }
 }
 
-function AllTab({ rows, userId, onSelectTab, onOpenItem, initialSort, initialCount, onViewChange }) {
+function AllTab({ rows, userId, notes, onSelectTab, onOpenItem, initialSort, initialCount, onViewChange }) {
   const [sort, setSort] = useState(() => validSort(UNLOCK_SORTS, initialSort, 'rarest'))
   const [sortOpen, setSortOpen] = useState(false)
   const [retry, setRetry] = useState(0)
@@ -370,6 +373,7 @@ function AllTab({ rows, userId, onSelectTab, onOpenItem, initialSort, initialCou
                   key={`${item.provider}:${item.gameId}:${item.achievementId}:${i}`}
                   item={item}
                   onOpen={onOpenItem}
+                  hasNote={Boolean(notes?.has(itemKey(item)))}
                 />
               ))}
               {!list.done ? <div ref={setSentinel} className="ach-page__sentinel" aria-hidden="true" /> : null}
@@ -749,6 +753,46 @@ function InsightsSection({ userId, provider, initialYear, onViewChange }) {
   )
 }
 
+/**
+ * The Hunting section (owner only): the locked achievements the player tracks
+ * on this platform, newest first, five at a time. "See all" lists the rest in
+ * place. Hidden when nothing is tracked here (and until the read has landed).
+ */
+function HuntingSection({ tracked, provider, onOpenItem }) {
+  const [expanded, setExpanded] = useState(false)
+  const items = useMemo(
+    () => (tracked || []).filter((entry) => entry.provider === provider),
+    [tracked, provider],
+  )
+  if (items.length === 0) return null
+
+  const shownItems = expanded ? items : items.slice(0, HUNTING_COUNT)
+  return (
+    <>
+      <div className="ach-page__section">
+        <h2 className="ach-page__section-title">Hunting</h2>
+        <span className="ach-page__section-note">{items.length} tracked</span>
+      </div>
+      <div className="ach-page__box">
+        {shownItems.map((item) => (
+          <AchievementRow
+            key={itemKey(item)}
+            item={item}
+            onOpen={onOpenItem}
+            sub={item.gameTitle ?? ''}
+            locked
+          />
+        ))}
+      </div>
+      {!expanded && items.length > HUNTING_COUNT ? (
+        <div className="ach-page__more">
+          <AchTextAction onClick={() => setExpanded(true)}>See all</AchTextAction>
+        </div>
+      ) : null}
+    </>
+  )
+}
+
 function GameRowSkeletons() {
   return (
     <div className="ach-page__box" aria-hidden="true">
@@ -831,6 +875,7 @@ function PlatformTab({
   layout,
   showcase,
   isOwnProfile,
+  tracked,
   canEditShowcase,
   onEditShowcase,
   onRetryShowcase,
@@ -1155,9 +1200,15 @@ function PlatformTab({
         </>
       )
 
+  // Hunting is the owner's own list: a visitor never sees it.
+  const huntingBlock = isOwnProfile ? (
+    <HuntingSection tracked={tracked} provider={provider} onOpenItem={onOpenItem} />
+  ) : null
+
   const blocks = {
     showcase: showcaseBlock,
     insights: insightsBlock,
+    hunting: huntingBlock,
     rarest: rarestBlock,
     games: gamesBlock,
   }
@@ -1236,6 +1287,9 @@ function AchievementsPage() {
   const [selected, setSelected] = useState(null)
   const [customizeOpen, setCustomizeOpen] = useState(false)
   const [showcaseOpen, setShowcaseOpen] = useState(false)
+  // The owner's notes and tracked achievements (peek-seeded; nothing is read
+  // for a visitor).
+  const marks = useAchievementMarks(userId, isOwnProfile)
 
   // The owner's saved page layout: read once per page (not per tab) and seeded
   // from its peek, so a back navigation paints the saved order at once.
@@ -1343,6 +1397,19 @@ function AchievementsPage() {
       }
     },
     [userId],
+  )
+
+  // What the popup's Pin tile needs, and how it opens the Showcase popup.
+  const showcaseCtx = useMemo(
+    () => ({
+      ready: prefsLoaded && showcaseLoaded,
+      picks: showcase.userId === userId ? showcase.items : [],
+      sections: layout.sections,
+      showcaseMode: layout.showcaseMode,
+      onSaved: handleSaved,
+      onEdit: () => setShowcaseOpen(true),
+    }),
+    [prefsLoaded, showcaseLoaded, showcase, userId, layout, handleSaved],
   )
 
   // Scroll offset: App.jsx already puts .main-content back on a back navigation
@@ -1502,6 +1569,7 @@ function AchievementsPage() {
             <AllTab
               rows={visibleRows}
               userId={userId}
+              notes={marks.notes}
               onSelectTab={pick}
               onOpenItem={setSelected}
               initialSort={restored?.allSort}
@@ -1515,6 +1583,7 @@ function AchievementsPage() {
               layout={layout}
               showcase={showcase}
               isOwnProfile={isOwnProfile}
+              tracked={marks.tracked}
               canEditShowcase={prefsLoaded && showcaseLoaded}
               onEditShowcase={() => setShowcaseOpen(true)}
               onRetryShowcase={() => setShowcaseRetry((n) => n + 1)}
@@ -1594,6 +1663,9 @@ function AchievementsPage() {
             ? `${location.pathname.replace(/\/+$/, '')}/${selected.provider}/${encodeURIComponent(selected.gameId)}`
             : undefined
         }
+        canAct={isOwnProfile}
+        marks={marks}
+        showcase={showcaseCtx}
       />
     </div>
   )

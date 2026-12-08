@@ -25,13 +25,18 @@ import {
   formatLastPlayed,
   gameProgress,
   goalLine,
+  itemKey,
   nextUp,
 } from '../utils/platformDisplay'
 import { hapticImpact, hapticSuccess } from '../utils/haptics'
 import { AchButton, AchChip, AchIconButton, AchSegment, AchTextAction } from '../components/AchUi'
 import AchievementRow from '../components/AchievementRow'
-import AchievementDetailModal from '../components/AchievementDetailModal'
+import AchievementDetailModal, {
+  useAchievementMarks,
+  useShowcaseState,
+} from '../components/AchievementDetailModal'
 import AchievementGoalModal from '../components/AchievementGoalModal'
+import AchievementShowcaseModal from '../components/AchievementShowcaseModal'
 import MenuSheet from '../components/MenuSheet'
 import { useConfirmSheet } from '../components/ConfirmSheet'
 import LogSheet from '../components/home/LogSheet'
@@ -47,7 +52,7 @@ const PAGE_SIZE = 30
 const LOAD_ERROR = "Couldn't load. Tap to retry."
 
 const TAB_OPTIONS = ['unlocked', 'locked']
-const CHIP_OPTIONS = ['all', 'rare']
+const CHIP_OPTIONS = ['all', 'rare', 'notes']
 
 const SAVE_ERROR = "Couldn't save. Try again."
 const NO_PREF = { goal: false, goalDate: null, pinned: false, hidden: false }
@@ -194,6 +199,18 @@ function AchievementGamePage() {
   }, [location.state, gameId])
   const stateGameRef = useRef(stateGame)
   stateGameRef.current = stateGame
+
+  // The owner's notes, tracked achievements and Showcase picks (peek-seeded;
+  // nothing is read for a visitor). They drive the popup's action tiles and
+  // the "Your note" marks and chip.
+  const marks = useAchievementMarks(userId, isOwnProfile)
+  const showcaseState = useShowcaseState(userId, isOwnProfile)
+  const [showcaseOpen, setShowcaseOpen] = useState(false)
+  const showcaseCtx = useMemo(
+    () => ({ ...showcaseState, onEdit: () => setShowcaseOpen(true) }),
+    [showcaseState],
+  )
+  const noteKeys = useMemo(() => new Set(marks.notes ? marks.notes.keys() : []), [marks.notes])
 
   // Back from the Game page returns to the same tab, chip and loaded rows, so
   // the page is as tall as it was when App.jsx puts the scroll offset back.
@@ -430,7 +447,12 @@ function AchievementGamePage() {
   const lockedCount = items.length - unlockedCount
   const upNext = useMemo(() => nextUp(items), [items])
   const tab = picked || (unlockedCount === 0 && lockedCount > 0 ? 'locked' : 'unlocked')
-  const list = useMemo(() => filterAchievements(items, { tab, chip }), [items, tab, chip])
+  // "With notes" is the owner's chip: a visitor's saved choice falls back to All.
+  const activeChip = chip === 'notes' && !isOwnProfile ? 'all' : chip
+  const list = useMemo(
+    () => filterAchievements(items, { tab, chip: activeChip, noteKeys }),
+    [items, tab, activeChip, noteKeys],
+  )
   const visible = useMemo(() => list.slice(0, count), [list, count])
 
   const showMore = useCallback(() => setCount((n) => n + PAGE_SIZE), [])
@@ -572,6 +594,7 @@ function AchievementGamePage() {
                   onOpen={setSelected}
                   sub={rowSub(item)}
                   locked
+                  hasNote={noteKeys.has(itemKey(item))}
                 />
               ))}
             </div>
@@ -589,12 +612,17 @@ function AchievementGamePage() {
         />
 
         <div className="ach-game__chips">
-          <AchChip selected={chip === 'all'} onClick={() => pickChip('all')}>
+          <AchChip selected={activeChip === 'all'} onClick={() => pickChip('all')}>
             All
           </AchChip>
-          <AchChip selected={chip === 'rare'} onClick={() => pickChip('rare')}>
+          <AchChip selected={activeChip === 'rare'} onClick={() => pickChip('rare')}>
             Rare and up
           </AchChip>
+          {isOwnProfile ? (
+            <AchChip selected={activeChip === 'notes'} onClick={() => pickChip('notes')}>
+              With notes
+            </AchChip>
+          ) : null}
         </div>
 
         <div className="ach-page__box">
@@ -607,6 +635,7 @@ function AchievementGamePage() {
                   onOpen={setSelected}
                   sub={rowSub(item)}
                   locked={!item.unlocked}
+                  hasNote={noteKeys.has(itemKey(item))}
                 />
               ))}
               {count < list.length ? (
@@ -659,7 +688,22 @@ function AchievementGamePage() {
         item={selected}
         isOpen={!!selected}
         onClose={() => setSelected(null)}
+        canAct={isOwnProfile}
+        marks={marks}
+        showcase={showcaseCtx}
       />
+
+      {isOwnProfile ? (
+        <AchievementShowcaseModal
+          isOpen={showcaseOpen}
+          onClose={() => setShowcaseOpen(false)}
+          userId={userId}
+          picks={showcaseState.picks}
+          sections={showcaseState.sections}
+          showcaseMode={showcaseState.showcaseMode}
+          onSaved={showcaseState.onSaved}
+        />
+      ) : null}
 
       {canManage ? (
         <>

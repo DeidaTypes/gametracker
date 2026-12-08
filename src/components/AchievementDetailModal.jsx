@@ -1,9 +1,36 @@
-import React, { useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { LuChevronRight, LuTrophy } from 'react-icons/lu'
+import { Pencil, Pin, Target } from 'lucide-react'
 import CenteredModal from './CenteredModal'
-import { AchTextAction } from './AchUi'
-import { PLATFORM_NAMES, RARITY_LABEL, formatPercent, rarityTier } from '../utils/platformDisplay'
+import AchievementNoteModal from './AchievementNoteModal'
+import { AchTextAction, AchTile } from './AchUi'
+import { showToast } from './Toast'
+import { runAfterSlide } from '../motion/xMotion'
+import {
+  getAchievementPagePrefsCached,
+  getPlatformNotesCached,
+  getPlatformShowcaseCached,
+  getPlatformTrackedCached,
+  peekAchievementPagePrefs,
+  peekPlatformNotes,
+  peekPlatformShowcase,
+  peekPlatformTracked,
+  saveAchievementPagePrefs,
+  savePlatformNote,
+  setPlatformShowcase,
+  trackAchievement,
+  untrackAchievement,
+} from '../services/platformService'
+import { hapticImpact } from '../utils/haptics'
+import {
+  PLATFORM_NAMES,
+  RARITY_LABEL,
+  formatPercent,
+  itemKey,
+  normalizeSections,
+  rarityTier,
+} from '../utils/platformDisplay'
 import '../pages/qa/qaComposerModal.css'
 import './AchievementDetailModal.css'
 
@@ -52,14 +79,253 @@ function formatUnlocked(iso) {
   return when.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
+// ── The owner's marks: notes, tracking and Showcase picks ───────────────────
+// The popup's action tiles and the lists that mark a note read these. Every
+// read starts from its peek (a remount paints at once) and is then refreshed
+// by the cached reader; every write is optimistic and rolled back on failure.
+
+const SAVE_ERROR = "Couldn't save. Try again."
+const SHOWCASE_MAX = 3
+const EMPTY_MARKS = { userId: null, notes: undefined, tracked: undefined }
+const EMPTY_SHOWCASE = { userId: null, picks: undefined, prefs: undefined }
+const noop = () => {}
+
+/** The three fields that name one achievement, as the services take them. */
+function itemRef({ provider, gameId, achievementId }) {
+  return { provider, gameId, achievementId }
+}
+
+/** True when two read results hold the same data (a Map compares by entries). */
+function sameValue(a, b) {
+  if (a === b) return true
+  const plain = (v) => (v instanceof Map ? [...v] : v)
+  try {
+    return JSON.stringify(plain(a)) === JSON.stringify(plain(b))
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The signed-in player's notes (Map of itemKey -> text) and tracked locked
+ * achievements (newest first), plus the writers the popup uses. `enabled` is
+ * true only on the player's own screens; otherwise nothing is read and
+ * `notes` and `tracked` stay undefined.
+ *
+ * @returns {{ notes: Map<string,string>|undefined, tracked: Array|undefined,
+ *   saveNote: (item, text: string) => Promise<string>,
+ *   setTracked: (item, on: boolean) => Promise<boolean> }}
+ */
+export function useAchievementMarks(userId, enabled) {
+  const on = Boolean(userId) && enabled
+  const [data, setData] = useState(() =>
+    on
+      ? { userId, notes: peekPlatformNotes(userId), tracked: peekPlatformTracked(userId) }
+      : EMPTY_MARKS,
+  )
+  // Saves in flight per field: a read that lands during one is not applied.
+  const writes = useRef({ notes: 0, tracked: 0 })
+  const busy = useRef(new Set())
+  const current = on && data.userId === userId ? data : EMPTY_MARKS
+  const trackedRef = useRef(current.tracked)
+  trackedRef.current = current.tracked
+
+  const patch = useCallback(
+    (fields) => {
+      setData((prev) => {
+        const base = prev.userId === userId ? prev : { ...EMPTY_MARKS, userId }
+        if (base === prev && Object.keys(fields).every((k) => sameValue(prev[k], fields[k]))) return prev
+        return { ...base, ...fields }
+      })
+    },
+    [userId],
+  )
+
+  useEffect(() => {
+    if (!on) return undefined
+    let alive = true
+    const read = (cached, field, painted) =>
+      cached(userId)
+        .then((value) => {
+          if (!alive || writes.current[field] > 0) return
+          runAfterSlide(
+            () => {
+              if (!alive || writes.current[field] > 0) return
+              patch({ [field]: value })
+            },
+            { placeholder: !painted },
+          )
+        })
+        .catch((err) => console.error(`[achievements] ${field} failed:`, err))
+    read(getPlatformNotesCached, 'notes', peekPlatformNotes(userId) !== undefined)
+    read(getPlatformTrackedCached, 'tracked', peekPlatformTracked(userId) !== undefined)
+    return () => {
+      alive = false
+    }
+  }, [on, userId, patch])
+
+  // After a save the cached read is refreshed so a later Back paints it.
+  const refresh = useCallback(
+    (cached, field) => {
+      cached(userId, { force: true })
+        .then((value) => {
+          if (writes.current[field] === 0) patch({ [field]: value })
+        })
+        .catch(noop)
+    },
+    [userId, patch],
+  )
+
+  const saveNote = useCallback(
+    async (item, text) => {
+      const key = itemKey(item)
+      writes.current.notes += 1
+      try {
+        const saved = await savePlatformNote(itemRef(item), text)
+        setData((prev) => {
+          const base = prev.userId === userId ? prev : { ...EMPTY_MARKS, userId }
+          const notes = new Map(base.notes || [])
+          if (saved) notes.set(key, saved)
+          else notes.delete(key)
+          return { ...base, notes }
+        })
+        return saved
+      } finally {
+        writes.current.notes -= 1
+        refresh(getPlatformNotesCached, 'notes')
+      }
+    },
+    [userId, refresh],
+  )
+
+  const setTracked = useCallback(
+    async (item, next) => {
+      const key = itemKey(item)
+      if (busy.current.has(key)) return false
+      busy.current.add(key)
+      const list = trackedRef.current || []
+      const at = list.findIndex((entry) => itemKey(entry) === key)
+      const existing = at >= 0 ? list[at] : null
+      const entry = {
+        ...item,
+        unlocked: false,
+        unlockedAt: null,
+        createdAt: new Date().toISOString(),
+      }
+      const without = (arr) => (arr || []).filter((e) => itemKey(e) !== key)
+      patch({ tracked: next ? [entry, ...without(list)] : without(list) })
+      writes.current.tracked += 1
+      let ok = true
+      try {
+        if (next) await trackAchievement(itemRef(item))
+        else await untrackAchievement(itemRef(item))
+      } catch (err) {
+        ok = false
+        console.error('[achievements] track failed:', err)
+        // Only this item goes back to what it was.
+        const now = trackedRef.current || []
+        if (next) patch({ tracked: without(now) })
+        else if (existing) {
+          const rest = without(now)
+          rest.splice(Math.min(at, rest.length), 0, existing)
+          patch({ tracked: rest })
+        }
+        showToast(err?.message === 'tracked_full' ? 'You can track 50 at a time' : SAVE_ERROR, 'error')
+      } finally {
+        writes.current.tracked -= 1
+        busy.current.delete(key)
+        refresh(getPlatformTrackedCached, 'tracked')
+      }
+      return ok
+    },
+    [patch, refresh],
+  )
+
+  return useMemo(
+    () => ({ notes: current.notes, tracked: current.tracked, saveNote, setTracked }),
+    [current.notes, current.tracked, saveNote, setTracked],
+  )
+}
+
+/**
+ * The owner's Showcase picks and page layout, for a screen that has no
+ * Showcase state of its own (the game screen). Same shape the popup's
+ * `showcase` prop takes, without onEdit. `onSaved({ picks?, prefs? })` has the
+ * signature of the Achievements page's handleSaved.
+ */
+export function useShowcaseState(userId, enabled) {
+  const on = Boolean(userId) && enabled
+  const [data, setData] = useState(() =>
+    on
+      ? { userId, picks: peekPlatformShowcase(userId), prefs: peekAchievementPagePrefs(userId) }
+      : EMPTY_SHOWCASE,
+  )
+  const current = on && data.userId === userId ? data : EMPTY_SHOWCASE
+
+  useEffect(() => {
+    if (!on) return undefined
+    let alive = true
+    const read = (cached, field, painted) =>
+      cached(userId)
+        .then((value) => {
+          if (!alive) return
+          runAfterSlide(
+            () => {
+              if (!alive) return
+              setData((prev) => {
+                const base = prev.userId === userId ? prev : { ...EMPTY_SHOWCASE, userId }
+                return base === prev && sameValue(base[field], value) ? prev : { ...base, [field]: value }
+              })
+            },
+            { placeholder: !painted },
+          )
+        })
+        .catch((err) => console.error(`[achievements] ${field} failed:`, err))
+    read(getPlatformShowcaseCached, 'picks', peekPlatformShowcase(userId) !== undefined)
+    read(getAchievementPagePrefsCached, 'prefs', peekAchievementPagePrefs(userId) !== undefined)
+    return () => {
+      alive = false
+    }
+  }, [on, userId])
+
+  const onSaved = useCallback(
+    ({ picks, prefs }) => {
+      setData((prev) => {
+        const base = prev.userId === userId ? prev : { ...EMPTY_SHOWCASE, userId }
+        return { ...base, ...(picks ? { picks } : null), ...(prefs ? { prefs } : null) }
+      })
+      if (picks) getPlatformShowcaseCached(userId, { force: true }).catch(noop)
+      if (prefs) getAchievementPagePrefsCached(userId, { force: true }).catch(noop)
+    },
+    [userId],
+  )
+
+  return useMemo(
+    () => ({
+      ready: current.picks !== undefined && current.prefs !== undefined,
+      picks: current.picks || [],
+      sections: normalizeSections(current.prefs?.sections),
+      showcaseMode: current.prefs?.showcaseMode === 'picks' ? 'picks' : 'rarest',
+      onSaved,
+    }),
+    [current.picks, current.prefs, onSaved],
+  )
+}
+
 /**
  * One achievement, in a popup. `item` is a row from getPlatformUnlocks or one
  * game's list. The title is "Trophy" for PlayStation, else "Achievement". A
  * locked item (item.unlocked === false) has no Unlocked row. Done closes it.
  * `gamePath` (optional): when set, the Game row closes the popup and goes
  * there (that game's achievements); without it the Game row is plain text.
+ *
+ * `canAct` is true only when the viewer is looking at their own achievements.
+ * Then `marks` (useAchievementMarks) and `showcase` drive the action tiles and
+ * the note block:
+ *   showcase  { ready, picks, sections, showcaseMode, onSaved({ picks?, prefs? }),
+ *               onEdit() }  - the Showcase state, and how to open its popup.
  */
-function AchievementDetailModal({ item, isOpen, onClose, gamePath }) {
+function AchievementDetailModal({ item, isOpen, onClose, gamePath, canAct = false, marks, showcase }) {
   const navigate = useNavigate()
   // Keep the last item so the popup keeps its content while it fades out.
   const lastItem = useRef(null)
@@ -70,6 +336,17 @@ function AchievementDetailModal({ item, isOpen, onClose, gamePath }) {
   }
   const shown = item || lastItem.current
   const path = item ? gamePath : lastPath.current
+
+  const [noteOpen, setNoteOpen] = useState(false)
+  // The Note popup sits over this one: Escape closes only the top one.
+  const noteOpenRef = useRef(false)
+  noteOpenRef.current = noteOpen
+  const closeDetail = useCallback(() => {
+    if (!noteOpenRef.current) onClose()
+  }, [onClose])
+  // A pin or unpin in flight: the tile shows the result at once.
+  const [pending, setPending] = useState(null)
+  const pinBusy = useRef(false)
 
   const percent = shown?.percent ?? null
   const tier = rarityTier(percent)
@@ -88,66 +365,172 @@ function AchievementDetailModal({ item, isOpen, onClose, gamePath }) {
     navigate(path)
   }
 
+  // ── Owner only: the action tiles and the note ──
+  const acts = canAct && Boolean(shown) && Boolean(marks)
+  const key = shown ? itemKey(shown) : ''
+  const note = acts ? marks.notes?.get(key) || '' : ''
+  const tracking = acts && Boolean(marks.tracked?.some((entry) => itemKey(entry) === key))
+  const picks = pending ? pending.picks : showcase?.picks || []
+  const pinned = acts && picks.some((pick) => itemKey(pick) === key)
+
+  const toggleTrack = () => {
+    hapticImpact('Light')
+    marks.setTracked(shown, !tracking)
+  }
+
+  // Adds the achievement to the Showcase picks (and turns the Showcase to
+  // "My picks"), or takes it off. The tile changes at once; a failed save puts
+  // the picks back and says so.
+  const togglePin = async () => {
+    if (!showcase?.ready || pinBusy.current) return
+    if (!pinned && picks.length >= SHOWCASE_MAX) {
+      showToast('Your Showcase is full', 'info', null, {
+        label: 'Edit',
+        onClick: () => {
+          onClose()
+          showcase.onEdit?.()
+        },
+      })
+      return
+    }
+    hapticImpact('Light')
+    pinBusy.current = true
+    const before = showcase.picks
+    const nextPicks = pinned
+      ? before.filter((pick) => itemKey(pick) !== key)
+      : [...before, shown]
+    const needsMode = !pinned && showcase.showcaseMode !== 'picks'
+    setPending({ picks: nextPicks })
+    try {
+      await setPlatformShowcase(nextPicks.map(itemRef))
+      let prefs = null
+      if (needsMode) {
+        prefs = {
+          sections: showcase.sections.map(({ id, on }) => ({ id, on })),
+          showcaseMode: 'picks',
+        }
+        try {
+          await saveAchievementPagePrefs(prefs)
+        } catch (err) {
+          // The picks were saved but the mode was not: put the picks back too.
+          await setPlatformShowcase(before.map(itemRef)).catch(noop)
+          throw err
+        }
+      }
+      showcase.onSaved({ picks: nextPicks, ...(prefs ? { prefs } : null) })
+    } catch (err) {
+      console.error('[achievements] pin failed:', err)
+      showToast(SAVE_ERROR, 'error')
+    } finally {
+      pinBusy.current = false
+      setPending(null)
+    }
+  }
+
   return (
-    <CenteredModal isOpen={isOpen} onClose={onClose} ariaLabel={title} maxWidth={360} grab={false}>
-      <div className="qa-cmp-topbar">
-        <span className="ach-detail__slot" aria-hidden="true" />
-        <span className="qa-cmp-topbar-title">{title}</span>
-        <span className="ach-detail__slot ach-detail__slot--end">
-          <AchTextAction onClick={onClose}>Done</AchTextAction>
-        </span>
-      </div>
-
-      {shown && (
-        <div className="cm-scroll ach-detail">
-          <div className="ach-detail__hero">
-            <AchievementIcon iconUrl={shown.iconUrl} size={64} radius={14} trophySize={28} />
-            <h2 className="ach-detail__name">{shown.name}</h2>
-            {shown.description ? <p className="ach-detail__desc">{shown.description}</p> : null}
-            {tier ? (
-              <div className={`ach-detail__rarity ${rarityClass(percent)}`}>
-                <p className="ach-detail__rarity-line">
-                  {RARITY_LABEL[tier]} · {formatPercent(percent)} of players
-                </p>
-                <span className="ach-detail__bar" aria-hidden="true">
-                  <span
-                    className="ach-detail__bar-fill"
-                    style={{ width: `${Math.max(2, Math.min(100, Number(percent)))}%` }}
-                  />
-                </span>
-              </div>
-            ) : null}
-          </div>
-
-          <div className="ach-detail__rows">
-            {shown.gameTitle ? (
-              path ? (
-                <button type="button" className="ach-detail__row ach-detail__row--tap" onClick={openGame}>
-                  <span className="ach-detail__label">Game</span>
-                  <span className="ach-detail__value">{shown.gameTitle}</span>
-                  <LuChevronRight className="ach-detail__chevron" size={16} aria-hidden="true" />
-                </button>
-              ) : (
-                <div className="ach-detail__row">
-                  <span className="ach-detail__label">Game</span>
-                  <span className="ach-detail__value">{shown.gameTitle}</span>
-                </div>
-              )
-            ) : null}
-            <div className="ach-detail__row">
-              <span className="ach-detail__label">Platform</span>
-              <span className="ach-detail__value">{platformValue}</span>
-            </div>
-            {unlocked && !locked ? (
-              <div className="ach-detail__row">
-                <span className="ach-detail__label">Unlocked</span>
-                <span className="ach-detail__value">{unlocked}</span>
-              </div>
-            ) : null}
-          </div>
+    <>
+      <CenteredModal isOpen={isOpen} onClose={closeDetail} ariaLabel={title} maxWidth={360} grab={false}>
+        <div className="qa-cmp-topbar">
+          <span className="ach-detail__slot" aria-hidden="true" />
+          <span className="qa-cmp-topbar-title">{title}</span>
+          <span className="ach-detail__slot ach-detail__slot--end">
+            <AchTextAction onClick={onClose}>Done</AchTextAction>
+          </span>
         </div>
-      )}
-    </CenteredModal>
+
+        {shown && (
+          <div className="cm-scroll ach-detail">
+            <div className="ach-detail__hero">
+              <AchievementIcon iconUrl={shown.iconUrl} size={64} radius={14} trophySize={28} />
+              <h2 className="ach-detail__name">{shown.name}</h2>
+              {shown.description ? <p className="ach-detail__desc">{shown.description}</p> : null}
+              {tier ? (
+                <div className={`ach-detail__rarity ${rarityClass(percent)}`}>
+                  <p className="ach-detail__rarity-line">
+                    {RARITY_LABEL[tier]} · {formatPercent(percent)} of players
+                  </p>
+                  <span className="ach-detail__bar" aria-hidden="true">
+                    <span
+                      className="ach-detail__bar-fill"
+                      style={{ width: `${Math.max(2, Math.min(100, Number(percent)))}%` }}
+                    />
+                  </span>
+                </div>
+              ) : null}
+            </div>
+
+            {note ? (
+              <div className="ach-detail__note">
+                <span className="ach-detail__note-label">Your note</span>
+                <p className="ach-detail__note-text">{note}</p>
+              </div>
+            ) : null}
+
+            <div className="ach-detail__rows">
+              {shown.gameTitle ? (
+                path ? (
+                  <button type="button" className="ach-detail__row ach-detail__row--tap" onClick={openGame}>
+                    <span className="ach-detail__label">Game</span>
+                    <span className="ach-detail__value">{shown.gameTitle}</span>
+                    <LuChevronRight className="ach-detail__chevron" size={16} aria-hidden="true" />
+                  </button>
+                ) : (
+                  <div className="ach-detail__row">
+                    <span className="ach-detail__label">Game</span>
+                    <span className="ach-detail__value">{shown.gameTitle}</span>
+                  </div>
+                )
+              ) : null}
+              <div className="ach-detail__row">
+                <span className="ach-detail__label">Platform</span>
+                <span className="ach-detail__value">{platformValue}</span>
+              </div>
+              {unlocked && !locked ? (
+                <div className="ach-detail__row">
+                  <span className="ach-detail__label">Unlocked</span>
+                  <span className="ach-detail__value">{unlocked}</span>
+                </div>
+              ) : null}
+            </div>
+
+            {acts ? (
+              <div className="ach-detail__tiles">
+                {locked ? (
+                  <AchTile
+                    icon={<Target />}
+                    label={tracking ? 'Tracking' : 'Track'}
+                    active={tracking}
+                    onClick={toggleTrack}
+                  />
+                ) : (
+                  <AchTile
+                    icon={<Pin />}
+                    label={pinned ? 'Pinned' : 'Pin'}
+                    active={pinned}
+                    disabled={!showcase?.ready}
+                    onClick={togglePin}
+                  />
+                )}
+                <AchTile
+                  icon={<Pencil />}
+                  label="Note"
+                  active={Boolean(note)}
+                  onClick={() => setNoteOpen(true)}
+                />
+              </div>
+            ) : null}
+          </div>
+        )}
+      </CenteredModal>
+      {acts ? (
+        <AchievementNoteModal
+          isOpen={noteOpen}
+          onClose={() => setNoteOpen(false)}
+          note={note}
+          onSave={(text) => marks.saveNote(shown, text)}
+        />
+      ) : null}
+    </>
   )
 }
 

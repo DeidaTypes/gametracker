@@ -13,6 +13,7 @@ import './AchievementCustomizeModal.css'
 const SECTION_NAMES = {
   showcase: 'Showcase',
   insights: 'Insights',
+  hunting: 'Hunting',
   rarest: 'Rarest',
   games: 'Games',
 }
