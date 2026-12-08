@@ -3,6 +3,7 @@ import { WebAuth } from 'capacitor-web-auth'
 import { supabase } from './supabase'
 import { igdbRequest, coverUrlFromImageId } from './igdb'
 import { parseLinkCallback, normalizeFriendCode } from '../utils/platformLink'
+import { getSWR, invalidateSWRPrefix, isSWRFresh, peekSWR, peekSWRInFlight } from './swrCache'
 
 /**
  * Linked gaming platforms (Steam first).
@@ -29,7 +30,12 @@ const ACCOUNT_COLUMNS =
 const SETTINGS_COLUMNS = 'show_achievements, post_rare_unlocks'
 const SETTINGS_DEFAULTS = { show_achievements: true, post_rare_unlocks: true }
 
+// Cached achievement reads (see "Cached reads" below). Everything account-
+// shaped is marked stale on any change; covers are IGDB data and are kept.
+const STALE_ON_CHANGE_PREFIXES = ['plat:summary:', 'plat:unlocks:', 'plat:games:', 'plat:game-ach:']
+
 function emitChanged(provider = null) {
+  STALE_ON_CHANGE_PREFIXES.forEach((prefix) => invalidateSWRPrefix(prefix))
   if (typeof window === 'undefined') return
   window.dispatchEvent(new CustomEvent(CHANGED_EVENT, { detail: { provider } }))
 }
@@ -213,8 +219,19 @@ export async function setProfilePlatform(provider) {
  * @returns {Promise<Map<string, string>>} String(id) -> url
  */
 export async function getCoversByIgdbIds(ids) {
+  const { covers } = await fetchCovers(ids)
+  return covers
+}
+
+function uniqueIgdbIds(ids) {
+  return [...new Set((ids || []).map(Number).filter((n) => Number.isInteger(n) && n > 0))]
+}
+
+/** Like getCoversByIgdbIds, but also says which ids sat in a batch that failed. */
+async function fetchCovers(ids) {
   const covers = new Map()
-  const unique = [...new Set((ids || []).map(Number).filter((n) => Number.isInteger(n) && n > 0))]
+  const failed = new Set()
+  const unique = uniqueIgdbIds(ids)
   for (let i = 0; i < unique.length; i += COVER_BATCH_SIZE) {
     const batch = unique.slice(i, i + COVER_BATCH_SIZE)
     try {
@@ -228,9 +245,149 @@ export async function getCoversByIgdbIds(ids) {
       }
     } catch {
       console.error('[platformService] cover batch failed')
+      batch.forEach((id) => failed.add(id))
     }
   }
+  return { covers, failed }
+}
+
+// ── Cached reads ─────────────────────────────────────────────────────────────
+// The same reads, through the shared SWR cache, so a screen that remounts on a
+// back navigation can paint the last result on its first render (peek*) and
+// then revalidate. Keys carry the viewed user's id, so a visitor's data is
+// cached per profile; the whole cache is cleared on sign-out and account
+// switch (clearAllLocalUserData -> clearSWRCache).
+//
+// A cached reader resolves with the freshest data it can get: when a stale
+// entry is served, it waits for the background revalidation and resolves with
+// that instead, falling back to the cached value if the revalidation fails.
+// `force: true` always refetches (retry taps) and rejects on failure.
+
+const PLAT_TTL_MS = 5 * 60 * 1000
+const COVER_TTL_MS = 24 * 60 * 60 * 1000
+
+const summaryKey = (userId) => `plat:summary:${userId}`
+const unlocksKey = (userId, { provider = null, sort = 'rarest', limit = 50, offset = 0 } = {}) =>
+  `plat:unlocks:${userId}:${provider || 'all'}:${sort}:${limit}:${offset}`
+const gamesKey = (userId, provider) => `plat:games:${userId}:${provider}`
+const gameAchKey = (userId, provider, gameId) => `plat:game-ach:${userId}:${provider}:${gameId}`
+const coverKey = (igdbId) => `plat:cover:${igdbId}`
+
+async function readThrough(key, fetcher, { force = false } = {}) {
+  const first = await getSWR(key, fetcher, { ttlMs: PLAT_TTL_MS, force })
+  const revalidating = force ? null : peekSWRInFlight(key)
+  if (!revalidating) return first
+  try {
+    return await revalidating
+  } catch {
+    return first
+  }
+}
+
+function peekIf(ready, key) {
+  return ready ? peekSWR(key) : undefined
+}
+
+/** @returns {Promise<Awaited<ReturnType<typeof getPlatformSummary>>>} */
+export function getPlatformSummaryCached(userId, { force = false } = {}) {
+  if (!userId) return Promise.resolve([])
+  return readThrough(summaryKey(userId), () => getPlatformSummary(userId), { force })
+}
+
+/** Last summary for this user, or undefined when none has loaded this session. */
+export function peekPlatformSummary(userId) {
+  return peekIf(userId, summaryKey(userId))
+}
+
+export function getPlatformUnlocksCached(userId, options = {}, { force = false } = {}) {
+  if (!userId) return Promise.resolve([])
+  return readThrough(unlocksKey(userId, options), () => getPlatformUnlocks(userId, options), { force })
+}
+
+export function peekPlatformUnlocks(userId, options = {}) {
+  return peekIf(userId, unlocksKey(userId, options))
+}
+
+export function getPlatformGamesCached(userId, provider, { force = false } = {}) {
+  if (!userId || !provider) return Promise.resolve([])
+  return readThrough(gamesKey(userId, provider), () => getPlatformGames(userId, provider), { force })
+}
+
+export function peekPlatformGames(userId, provider) {
+  return peekIf(userId && provider, gamesKey(userId, provider))
+}
+
+export function getPlatformGameAchievementsCached(userId, provider, gameId, { force = false } = {}) {
+  if (!userId || !provider || !gameId) return Promise.resolve([])
+  return readThrough(
+    gameAchKey(userId, provider, gameId),
+    () => getPlatformGameAchievements(userId, provider, gameId),
+    { force },
+  )
+}
+
+export function peekPlatformGameAchievements(userId, provider, gameId) {
+  return peekIf(userId && provider && gameId, gameAchKey(userId, provider, gameId))
+}
+
+/**
+ * One cached value per IGDB id: the cover URL, or null when IGDB has no cover
+ * for it. A failed batch is never cached, so those ids are asked for again.
+ */
+function loadCovers(ids, { force = false } = {}) {
+  // Ids already being fetched by an earlier call share that fetch.
+  const owned = force ? ids : ids.filter((id) => !peekSWRInFlight(coverKey(id)))
+  const batch = owned.length > 0 ? fetchCovers(owned) : null
+  return Promise.allSettled(
+    ids.map((id) =>
+      getSWR(
+        coverKey(id),
+        async () => {
+          if (!batch) throw new Error('cover_batch_missing')
+          const { covers, failed } = await batch
+          if (failed.has(id)) throw new Error('cover_batch_failed')
+          return covers.get(String(id)) ?? null
+        },
+        { ttlMs: COVER_TTL_MS, force },
+      ),
+    ),
+  )
+}
+
+/**
+ * Cover URLs for IGDB ids, String(id) -> url, from the cache where possible.
+ * Only ids never seen this session wait on IGDB (one batched call); ids past
+ * their 24 hours are refreshed in one background batch.
+ *
+ * @param {Array<number|string>} ids
+ * @returns {Promise<Map<string, string>>}
+ */
+export async function getCoversByIgdbIdsCached(ids) {
+  const unique = uniqueIgdbIds(ids)
+  const cold = unique.filter((id) => peekSWR(coverKey(id)) === undefined)
+  const stale = unique.filter((id) => peekSWR(coverKey(id)) !== undefined && !isSWRFresh(coverKey(id)))
+  if (stale.length > 0) loadCovers(stale, { force: true })
+  if (cold.length > 0) await loadCovers(cold)
+  return peekPlatformCovers(unique)
+}
+
+/** Cached cover URLs for these ids (String(id) -> url). Ids with no cover are left out. */
+export function peekPlatformCovers(ids) {
+  const covers = new Map()
+  for (const id of uniqueIgdbIds(ids)) {
+    const url = peekSWR(coverKey(id))
+    if (typeof url === 'string') covers.set(String(id), url)
+  }
   return covers
+}
+
+/**
+ * One cover: the URL, null (IGDB has none), or undefined (never loaded this
+ * session).
+ */
+export function peekPlatformCover(igdbId) {
+  const [id] = uniqueIgdbIds([igdbId])
+  return id ? peekSWR(coverKey(id)) : undefined
 }
 
 /**

@@ -2,11 +2,15 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { LuChevronLeft, LuChevronRight } from 'react-icons/lu'
 import { Gamepad2 } from 'lucide-react'
-import { useProfileRouteUser } from '../hooks/useProfileRouteUser'
+import { runAfterSlide } from '../motion/xMotion'
+import useAchievementsViewState from '../hooks/useAchievementsViewState'
 import {
-  getCoversByIgdbIds,
-  getPlatformGameAchievements,
-  getPlatformGames,
+  getCoversByIgdbIdsCached,
+  getPlatformGameAchievementsCached,
+  getPlatformGamesCached,
+  peekPlatformCover,
+  peekPlatformGameAchievements,
+  peekPlatformGames,
 } from '../services/platformService'
 import {
   ACHIEVEMENT_PROVIDERS,
@@ -24,7 +28,7 @@ import AchievementDetailModal from '../components/AchievementDetailModal'
 import InlineErrorBanner from '../components/InlineErrorBanner'
 import Skeleton from '../components/Skeleton'
 import { Arrive } from '../components/motion/ContentSwap'
-import { useNearView } from './AchievementsPage'
+import { sameData, useNearView, useRouteUserWithCache } from './AchievementsPage'
 import './AchievementsPage.css'
 import './AchievementGamePage.css'
 
@@ -32,6 +36,7 @@ const PAGE_SIZE = 30
 const LOAD_ERROR = "Couldn't load. Tap to retry."
 
 const TAB_OPTIONS = ['unlocked', 'locked']
+const CHIP_OPTIONS = ['all', 'rare']
 
 function decode(value) {
   try {
@@ -151,11 +156,17 @@ function AchievementGamePage() {
   const navigate = useNavigate()
   const location = useLocation()
   const params = useParams()
-  const { userId, resolving } = useProfileRouteUser()
 
   const provider = params.provider
   const gameId = decode(params.gameId)
   const validProvider = ACHIEVEMENT_PROVIDERS.includes(provider)
+  const { userId, resolving } = useRouteUserWithCache(
+    (id) =>
+      validProvider &&
+      Boolean(gameId) &&
+      peekPlatformGames(id, provider) !== undefined &&
+      peekPlatformGameAchievements(id, provider, gameId) !== undefined,
+  )
 
   // The game row that was tapped: gives the header and numbers at once.
   const stateGame = useMemo(() => {
@@ -165,47 +176,83 @@ function AchievementGamePage() {
   const stateGameRef = useRef(stateGame)
   stateGameRef.current = stateGame
 
+  // Back from the Game page returns to the same tab, chip and loaded rows, so
+  // the page is as tall as it was when App.jsx puts the scroll offset back.
+  // Kept per history entry; a fresh visit finds none.
+  const { saved, save } = useAchievementsViewState(location.key)
   const [retry, setRetry] = useState(0)
-  const [data, setData] = useState({ key: '', game: null, items: [], error: false })
-  const [cover, setCover] = useState({ id: null, url: null })
-  const [picked, setPicked] = useState(null)
-  const [chip, setChip] = useState('all')
-  const [count, setCount] = useState(PAGE_SIZE)
+  const key = `${userId}:${provider}:${gameId}:${retry}`
+
+  // Anything the cache already holds is on the first render (no skeleton).
+  const [data, setData] = useState(() => {
+    const games = userId && validProvider ? peekPlatformGames(userId, provider) : undefined
+    const items = userId && validProvider ? peekPlatformGameAchievements(userId, provider, gameId) : undefined
+    if (!games || !items) return { key: '', game: null, items: [], error: false }
+    const game = games.find((g) => String(g.gameId) === gameId) || null
+    return { key, game, items, error: false }
+  })
+  const [cover, setCover] = useState(() => {
+    const id = Number(data.game?.igdbGameId)
+    const url = id ? peekPlatformCover(id) : undefined
+    return url === undefined ? { id: null, url: null } : { id, url }
+  })
+  const [picked, setPicked] = useState(() => (TAB_OPTIONS.includes(saved?.tab) ? saved.tab : null))
+  const [chip, setChip] = useState(() => (CHIP_OPTIONS.includes(saved?.chip) ? saved.chip : 'all'))
+  const [count, setCount] = useState(() =>
+    Number.isFinite(saved?.count) && saved.count > PAGE_SIZE ? Math.floor(saved.count) : PAGE_SIZE,
+  )
   const [selected, setSelected] = useState(null)
   const [sentinel, setSentinel] = useState(null)
-
-  const key = `${userId}:${provider}:${gameId}:${retry}`
+  const shown = useRef(data)
+  shown.current = data
 
   useEffect(() => {
     if (!validProvider || !userId || !gameId) return undefined
     let alive = true
+    const force = retry > 0
     const early = stateGameRef.current?.igdbGameId
-      ? getCoversByIgdbIds([stateGameRef.current.igdbGameId])
+      ? getCoversByIgdbIdsCached([stateGameRef.current.igdbGameId])
       : null
     Promise.all([
-      getPlatformGames(userId, provider),
-      getPlatformGameAchievements(userId, provider, gameId),
+      getPlatformGamesCached(userId, provider, { force }),
+      getPlatformGameAchievementsCached(userId, provider, gameId, { force }),
     ])
       .then(([games, items]) => {
         if (!alive) return
         const game = games.find((g) => String(g.gameId) === gameId) || null
-        setData({ key, game, items, error: false })
+        runAfterSlide(
+          () => {
+            if (!alive) return
+            // Same data as on screen: nothing changes, nothing re-renders.
+            setData((prev) =>
+              prev.key === key && !prev.error && sameData(prev.game, game) && sameData(prev.items, items)
+                ? prev
+                : { key, game, items, error: false },
+            )
+          },
+          { placeholder: shown.current.key !== key },
+        )
         const id = game?.igdbGameId
         if (!id) return
         const pending =
-          early && Number(stateGameRef.current?.igdbGameId) === id ? early : getCoversByIgdbIds([id])
+          early && Number(stateGameRef.current?.igdbGameId) === id ? early : getCoversByIgdbIdsCached([id])
         pending.then((found) => {
-          if (alive) setCover({ id, url: found.get(String(id)) || null })
+          if (!alive) return
+          const url = found.get(String(id)) || null
+          setCover((prev) => (prev.id === id && prev.url === url ? prev : { id, url }))
         })
       })
       .catch((err) => {
         console.error('[achievements] game failed:', err)
-        if (alive) setData({ key, game: null, items: [], error: true })
+        // What is already on screen stays; the error banner is only for an empty page.
+        if (alive) {
+          setData((prev) => (prev.key === key && !prev.error ? prev : { key, game: null, items: [], error: true }))
+        }
       })
     return () => {
       alive = false
     }
-  }, [userId, provider, gameId, validProvider, key])
+  }, [userId, provider, gameId, validProvider, key, retry])
 
   const unavailable = !validProvider || (!resolving && !userId)
   const loaded = data.key === key
@@ -233,17 +280,22 @@ function AchievementGamePage() {
   const visible = useMemo(() => list.slice(0, count), [list, count])
 
   const showMore = useCallback(() => setCount((n) => n + PAGE_SIZE), [])
+  useEffect(() => {
+    if (count > PAGE_SIZE) save({ count })
+  }, [count, save])
   useNearView(sentinel, showMore)
 
   const pickTab = (next) => {
     if (!TAB_OPTIONS.includes(next) || next === tab) return
     setPicked(next)
     setCount(PAGE_SIZE)
+    save({ tab: next, count: PAGE_SIZE })
   }
   const pickChip = (next) => {
     if (next === chip) return
     setChip(next)
     setCount(PAGE_SIZE)
+    save({ chip: next, count: PAGE_SIZE })
   }
 
   const platformName = PLATFORM_NAMES[provider] || provider

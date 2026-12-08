@@ -1,13 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { LuChevronLeft } from 'react-icons/lu'
 import { Gamepad2 } from 'lucide-react'
+import { useAuth } from '../contexts/AuthContext'
 import { useProfileRouteUser } from '../hooks/useProfileRouteUser'
+import { getProfile } from '../services/profileService'
+import { peekSWR } from '../services/swrCache'
+import { runAfterSlide } from '../motion/xMotion'
 import {
-  getCoversByIgdbIds,
-  getPlatformGames,
-  getPlatformSummary,
-  getPlatformUnlocks,
+  getCoversByIgdbIdsCached,
+  getPlatformGamesCached,
+  getPlatformSummaryCached,
+  getPlatformUnlocksCached,
+  peekPlatformCovers,
+  peekPlatformGames,
+  peekPlatformSummary,
+  peekPlatformUnlocks,
 } from '../services/platformService'
 import {
   ACHIEVEMENT_PROVIDERS,
@@ -82,6 +90,63 @@ function validSort(list, id, fallback) {
   return list.some((s) => s.id === id) ? id : fallback
 }
 
+/** True when two fetched values hold the same data (so a revalidation changes nothing). */
+export function sameData(a, b) {
+  if (a === b) return true
+  try {
+    return JSON.stringify(a) === JSON.stringify(b)
+  } catch {
+    return false
+  }
+}
+
+function safeDecode(value) {
+  try {
+    return decodeURIComponent(value || '')
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * useProfileRouteUser, plus the user id on the very first render when this
+ * screen already has cached data for them.
+ *
+ * The route hook answers `userId: null, resolving: true` on a fresh mount for
+ * an id route and for the signed-in user's own username (it settles in an
+ * effect), which would put the skeleton back on screen on every back
+ * navigation even with a warm cache. The id is already in the route (id
+ * routes), the handle cache (other users' username routes) or the signed-in
+ * user (own routes), so it is read from there, and only when `hasCache(id)`
+ * says there is something to paint. Otherwise this is the plain hook.
+ *
+ * @param {(userId: string) => boolean} hasCache
+ */
+export function useRouteUserWithCache(hasCache) {
+  const route = useProfileRouteUser()
+  const { username, userId: paramUserId } = useParams()
+  const { user: authUser } = useAuth()
+  if (route.userId || route.notFound) return route
+
+  const routeId = safeDecode(paramUserId)
+  const routeName = safeDecode(username)
+  const ownId = authUser?.id || null
+  let seedId = null
+  if (routeId) {
+    seedId = routeId
+  } else if (!routeName) {
+    seedId = ownId
+  } else {
+    const local = getProfile()
+    const localName = local?.username || local?.displayName || ''
+    if (ownId && localName && routeName.toLowerCase() === localName.toLowerCase()) seedId = ownId
+    else seedId = peekSWR(`profile:handle:${routeName.trim().toLowerCase()}`)?.id || null
+  }
+
+  if (!seedId || !hasCache(seedId)) return route
+  return { ...route, userId: seedId, resolving: false, isOwnProfile: seedId === ownId }
+}
+
 /** Calls onNear whenever the node scrolls into (or near) view. */
 export function useNearView(node, onNear) {
   useEffect(() => {
@@ -115,15 +180,44 @@ function UnlockRowSkeletons({ count = 6 }) {
   )
 }
 
-function AllTab({ rows, userId, onSelectTab, onOpenItem, initialSort, onViewChange }) {
+/**
+ * The unlock pages already in the cache for this sort, rebuilt in order up to
+ * `target` rows (a back navigation shows the rows that were loaded, so the
+ * restored scroll offset fits). null when the first page has never loaded.
+ */
+function cachedUnlocks(userId, sort, target) {
+  const first = peekPlatformUnlocks(userId, { sort, limit: UNLOCKS_PAGE, offset: 0 })
+  if (!first) return null
+  let items = first
+  let done = first.length < UNLOCKS_PAGE
+  while (!done && items.length < target) {
+    const page = peekPlatformUnlocks(userId, { sort, limit: UNLOCKS_PAGE, offset: items.length })
+    if (!page) break
+    items = [...items, ...page]
+    done = page.length < UNLOCKS_PAGE
+  }
+  return { items, done }
+}
+
+function AllTab({ rows, userId, onSelectTab, onOpenItem, initialSort, initialCount, onViewChange }) {
   const [sort, setSort] = useState(() => validSort(UNLOCK_SORTS, initialSort, 'rarest'))
   const [sortOpen, setSortOpen] = useState(false)
   const [retry, setRetry] = useState(0)
-  const [list, setList] = useState({ key: '', items: [], done: false, error: false })
+  const key = `${userId}:${sort}:${retry}`
+  // A remount (back navigation) starts from the cached rows, not a skeleton.
+  const [list, setList] = useState(() => {
+    const target =
+      Number.isFinite(initialCount) && initialCount > UNLOCKS_PAGE ? Math.floor(initialCount) : UNLOCKS_PAGE
+    const warm = cachedUnlocks(userId, sort, target)
+    return warm
+      ? { key, ...warm, error: false }
+      : { key: '', items: [], done: false, error: false }
+  })
   const [sentinel, setSentinel] = useState(null)
   const busy = useRef(false)
+  const listRef = useRef(list)
+  listRef.current = list
 
-  const key = `${userId}:${sort}:${retry}`
   const total = rows.reduce((sum, row) => sum + unlockedOf(row), 0)
 
   useEffect(() => {
@@ -131,31 +225,57 @@ function AllTab({ rows, userId, onSelectTab, onOpenItem, initialSort, onViewChan
   }, [sort, onViewChange])
 
   useEffect(() => {
+    if (list.key === key && !list.error && list.items.length > 0) {
+      onViewChange({ allCount: list.items.length })
+    }
+  }, [list, key, onViewChange])
+
+  useEffect(() => {
     let alive = true
-    busy.current = true
-    getPlatformUnlocks(userId, { sort, limit: UNLOCKS_PAGE, offset: 0 })
+    const first = { sort, limit: UNLOCKS_PAGE, offset: 0 }
+    const warm = peekPlatformUnlocks(userId, first) !== undefined
+    // With rows already on screen the next page may load while this revalidates.
+    busy.current = !warm
+    getPlatformUnlocksCached(userId, first, { force: retry > 0 })
       .then((items) => {
-        if (alive) setList({ key, items, done: items.length < UNLOCKS_PAGE, error: false })
+        if (!alive) return
+        runAfterSlide(
+          () => {
+            if (!alive) return
+            setList((prev) =>
+              prev.key === key && !prev.error && sameData(prev.items.slice(0, UNLOCKS_PAGE), items)
+                ? prev
+                : { key, items, done: items.length < UNLOCKS_PAGE, error: false },
+            )
+          },
+          { placeholder: listRef.current.key !== key },
+        )
       })
       .catch((err) => {
         console.error('[achievements] list failed:', err)
-        if (alive) setList({ key, items: [], done: true, error: true })
+        // Rows already on screen stay; the error banner is only for an empty page.
+        if (alive) {
+          setList((prev) =>
+            prev.key === key && !prev.error ? prev : { key, items: [], done: true, error: true },
+          )
+        }
       })
       .finally(() => {
-        if (alive) busy.current = false
+        if (alive && !warm) busy.current = false
       })
     return () => {
       alive = false
     }
-  }, [userId, sort, key])
+  }, [userId, sort, key, retry])
 
   const loadMore = useCallback(() => {
     if (busy.current || list.key !== key || list.done || list.error) return
     busy.current = true
-    getPlatformUnlocks(userId, { sort, limit: UNLOCKS_PAGE, offset: list.items.length })
+    const offset = list.items.length
+    getPlatformUnlocksCached(userId, { sort, limit: UNLOCKS_PAGE, offset })
       .then((items) => {
         setList((prev) =>
-          prev.key !== key
+          prev.key !== key || prev.items.length !== offset
             ? prev
             : { ...prev, items: [...prev.items, ...items], done: items.length < UNLOCKS_PAGE },
         )
@@ -392,8 +512,6 @@ function PlatformTab({
   const navigate = useNavigate()
   const location = useLocation()
   const provider = row.provider
-  const [rare, setRare] = useState({ key: '', items: [] })
-  const [games, setGames] = useState({ key: '', items: [], error: false })
   const [retry, setRetry] = useState(0)
   const [gamesSort, setGamesSort] = useState(() => validSort(GAME_SORTS, initialSort, 'recent'))
   const [gameFlags, setGameFlags] = useState(() => validFlags(initialFlags))
@@ -401,12 +519,32 @@ function PlatformTab({
   const [count, setCount] = useState(() =>
     Number.isFinite(initialCount) && initialCount > GAMES_PAGE ? Math.floor(initialCount) : GAMES_PAGE,
   )
-  const [covers, setCovers] = useState(() => new Map())
+  const key = `${userId}:${provider}:${retry}`
+
+  // Everything the cache already holds is on the first render, so a remount
+  // (back navigation) paints the full list at its restored size, no skeleton.
+  const rareOptions = { provider, sort: 'rarest', limit: RARE_COUNT }
+  const [rare, setRare] = useState(() => {
+    const warm = peekPlatformUnlocks(userId, rareOptions)
+    return warm ? { key, items: warm } : { key: '', items: [] }
+  })
+  const [games, setGames] = useState(() => {
+    const warm = peekPlatformGames(userId, provider)
+    return warm ? { key, items: warm, error: false } : { key: '', items: [], error: false }
+  })
+  const [covers, setCovers] = useState(() => {
+    const warm = peekPlatformGames(userId, provider)
+    if (!warm) return new Map()
+    const ids = sortGames(filterGames(warm, gameFlags), gamesSort)
+      .slice(0, count)
+      .map((g) => g.igdbGameId)
+    return peekPlatformCovers(ids)
+  })
   const [sentinel, setSentinel] = useState(null)
   const requested = useRef(new Set())
   const mounted = useRef(true)
-
-  const key = `${userId}:${provider}:${retry}`
+  const shown = useRef({ rare, games })
+  shown.current = { rare, games }
 
   useEffect(() => {
     mounted.current = true
@@ -417,26 +555,49 @@ function PlatformTab({
 
   useEffect(() => {
     let alive = true
-    getPlatformUnlocks(userId, { provider, sort: 'rarest', limit: RARE_COUNT })
+    const force = retry > 0
+    getPlatformUnlocksCached(userId, rareOptions, { force })
       .then((items) => {
-        if (alive) setRare({ key, items })
+        if (!alive) return
+        runAfterSlide(
+          () => {
+            if (!alive) return
+            setRare((prev) => (prev.key === key && sameData(prev.items, items) ? prev : { key, items }))
+          },
+          { placeholder: shown.current.rare.key !== key },
+        )
       })
       .catch((err) => {
         console.error('[achievements] rarest failed:', err)
-        if (alive) setRare({ key, items: [] })
+        // A shelf already on screen stays as it is.
+        if (alive) setRare((prev) => (prev.key === key ? prev : { key, items: [] }))
       })
-    getPlatformGames(userId, provider)
+    getPlatformGamesCached(userId, provider, { force })
       .then((items) => {
-        if (alive) setGames({ key, items, error: false })
+        if (!alive) return
+        runAfterSlide(
+          () => {
+            if (!alive) return
+            setGames((prev) =>
+              prev.key === key && !prev.error && sameData(prev.items, items)
+                ? prev
+                : { key, items, error: false },
+            )
+          },
+          { placeholder: shown.current.games.key !== key },
+        )
       })
       .catch((err) => {
         console.error('[achievements] games failed:', err)
-        if (alive) setGames({ key, items: [], error: true })
+        // Games already on screen stay; the error banner is only for an empty list.
+        if (alive) {
+          setGames((prev) => (prev.key === key && !prev.error ? prev : { key, items: [], error: true }))
+        }
       })
     return () => {
       alive = false
     }
-  }, [userId, provider, key])
+  }, [userId, provider, key, retry])
 
   const sorted = useMemo(
     () => (games.key === key ? sortGames(filterGames(games.items, gameFlags), gamesSort) : []),
@@ -451,9 +612,14 @@ function PlatformTab({
       .filter((id) => id && !requested.current.has(id))
     if (ids.length === 0) return
     ids.forEach((id) => requested.current.add(id))
-    getCoversByIgdbIds(ids).then((found) => {
+    getCoversByIgdbIdsCached(ids).then((found) => {
       if (!mounted.current || found.size === 0) return
-      setCovers((prev) => new Map([...prev, ...found]))
+      setCovers((prev) => {
+        for (const [id, url] of found) {
+          if (prev.get(id) !== url) return new Map([...prev, ...found])
+        }
+        return prev
+      })
     })
   }, [visibleGames])
 
@@ -591,12 +757,24 @@ function PageSkeleton() {
   )
 }
 
+/** A cached summary with something to show (own and visitor views alike). */
+function hasVisibleAchievements(userId) {
+  const rows = peekPlatformSummary(userId)
+  return Array.isArray(rows)
+    && rows.some((row) => row.achievementsVisible && ACHIEVEMENT_PROVIDERS.includes(row.provider))
+}
+
 function AchievementsPage() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { userId, user, isOwnProfile, resolving } = useProfileRouteUser()
+  const { userId, user, isOwnProfile, resolving } = useRouteUserWithCache(hasVisibleAchievements)
 
-  const [fetched, setFetched] = useState({ userId: null, rows: [], error: false })
+  // Back navigation: the cached summary is on the first render, so the page is
+  // full-height before App.jsx restores the scroll offset.
+  const [fetched, setFetched] = useState(() => {
+    const cached = userId ? peekPlatformSummary(userId) : undefined
+    return cached ? { userId, rows: cached, error: false } : { userId: null, rows: [], error: false }
+  })
   const [reload, setReload] = useState(0)
   // Back from a game returns to the same tab, sorts and loaded rows. The value
   // is per history entry; a fresh visit finds none and starts as it always did.
@@ -622,13 +800,31 @@ function AchievementsPage() {
   useEffect(() => {
     if (!userId) return undefined
     let alive = true
-    getPlatformSummary(userId)
+    const painted = peekPlatformSummary(userId) !== undefined
+    // A retry tap (reload > 0) always refetches.
+    getPlatformSummaryCached(userId, { force: reload > 0 })
       .then((rows) => {
-        if (alive) setFetched({ userId, rows, error: false })
+        if (!alive) return
+        runAfterSlide(
+          () => {
+            if (!alive) return
+            setFetched((prev) =>
+              prev.userId === userId && !prev.error && sameData(prev.rows, rows)
+                ? prev
+                : { userId, rows, error: false },
+            )
+          },
+          { placeholder: !painted },
+        )
       })
       .catch((err) => {
         console.error('[achievements] summary failed:', err)
-        if (alive) setFetched({ userId, rows: [], error: true })
+        // Cached numbers already on screen stay; no error banner swap.
+        if (alive) {
+          setFetched((prev) =>
+            prev.userId === userId && !prev.error ? prev : { userId, rows: [], error: true },
+          )
+        }
       })
     return () => {
       alive = false
@@ -668,6 +864,7 @@ function AchievementsPage() {
     save({
       tab: next,
       allSort: 'rarest',
+      allCount: UNLOCKS_PAGE,
       gamesSort: 'recent',
       gameFlags: NO_FLAGS,
       count: GAMES_PAGE,
@@ -742,6 +939,7 @@ function AchievementsPage() {
               onSelectTab={pick}
               onOpenItem={setSelected}
               initialSort={restored?.allSort}
+              initialCount={restored?.allCount}
               onViewChange={save}
             />
           ) : activeRow ? (
