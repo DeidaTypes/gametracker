@@ -309,17 +309,25 @@ export function nextUp(items, n = 3) {
 
 const RARE_TIERS = new Set(['rare', 'very', 'ultra'])
 
+/** `${provider}:${gameId}:${achievementId}`, the key notes and tracking use. */
+export function itemKey(item) {
+  return `${item?.provider}:${item?.gameId}:${item?.achievementId}`
+}
+
 /**
- * One game's list for a tab ('unlocked' | 'locked') and chip ('all' | 'rare').
- * 'rare' keeps rare, very rare and ultra rare (an unknown percent is not rare).
- * Unlocked: newest first, no date last. Locked: highest percent first, no
- * percent last. Returns a new array.
+ * One game's list for a tab ('unlocked' | 'locked') and chip ('all' | 'rare' |
+ * 'notes'). 'rare' keeps rare, very rare and ultra rare (an unknown percent is
+ * not rare). 'notes' keeps items whose itemKey is in `noteKeys` (a Set; no Set
+ * keeps none). Unlocked: newest first, no date last. Locked: highest percent
+ * first, no percent last. Returns a new array.
  */
-export function filterAchievements(items, { tab, chip } = {}) {
+export function filterAchievements(items, { tab, chip, noteKeys } = {}) {
   const wantLocked = tab === 'locked'
   const kept = (items || []).filter((item) => {
     if (!item || Boolean(item.unlocked) === wantLocked) return false
-    return chip === 'rare' ? RARE_TIERS.has(rarityTier(item.percent)) : true
+    if (chip === 'rare') return RARE_TIERS.has(rarityTier(item.percent))
+    if (chip === 'notes') return noteKeys instanceof Set && noteKeys.has(itemKey(item))
+    return true
   })
   const key = wantLocked
     ? (item) => (isNum(item.percent) ? item.percent : null)
@@ -350,20 +358,28 @@ export function gameProgress(game) {
 
 // ── Page layout ──────────────────────────────────────────────────────────────
 
-export const SECTION_IDS = ['showcase', 'insights', 'rarest', 'games']
+export const SECTION_IDS = ['showcase', 'insights', 'hunting', 'collections', 'rarest', 'games']
 
 export const DEFAULT_SECTIONS = [
   { id: 'showcase', on: true },
   { id: 'insights', on: true },
+  { id: 'hunting', on: true },
+  { id: 'collections', on: true },
   { id: 'rarest', on: false },
   { id: 'games', on: true },
 ]
 
+// Sections added after layouts were first saved. A saved layout without them
+// gets them in front of 'rarest' (or 'games' when 'rarest' is absent).
+const ADDED_SECTION_IDS = new Set(['hunting', 'collections'])
+
 /**
  * A saved layout, made safe to render: known ids in saved order, unknown and
- * duplicate ids dropped, missing ids appended in default order with their
- * default on value, and games always on. Always returns a new array of new
- * { id, on } objects, whatever it is given.
+ * duplicate ids dropped, missing ids added with their default on value, and
+ * games always on. Hunting and collections go before 'rarest' (or before
+ * 'games' when 'rarest' is absent); any other missing id is appended in
+ * default order. Always returns a new array of new { id, on } objects,
+ * whatever it is given.
  */
 export function normalizeSections(saved) {
   const defaults = new Map(DEFAULT_SECTIONS.map((section) => [section.id, section.on]))
@@ -376,7 +392,15 @@ export function normalizeSections(saved) {
     out.push({ id, on: typeof item.on === 'boolean' ? item.on : defaults.get(id) })
   }
   for (const section of DEFAULT_SECTIONS) {
-    if (!seen.has(section.id)) out.push({ id: section.id, on: section.on })
+    if (seen.has(section.id)) continue
+    const entry = { id: section.id, on: section.on }
+    let at = -1
+    if (ADDED_SECTION_IDS.has(section.id)) {
+      at = out.findIndex((existing) => existing.id === 'rarest')
+      if (at < 0) at = out.findIndex((existing) => existing.id === 'games')
+    }
+    if (at < 0) out.push(entry)
+    else out.splice(at, 0, entry)
   }
   return out.map((section) => (section.id === 'games' ? { ...section, on: true } : section))
 }
@@ -533,4 +557,122 @@ export function validViewConfig(config) {
     if (rawFlags[flag] === true) flags[flag] = true
   }
   return { sort, group, flags }
+}
+
+// ── Timeline, compare and ask ────────────────────────────────────────────────
+
+const pad2 = (n) => String(n).padStart(2, '0')
+
+/**
+ * One game's timeline. Unlocked items with a valid unlockedAt are grouped by
+ * the viewer's local day, newest day first; items inside a day are newest
+ * first. Each day is { date: 'YYYY-MM-DD', label: 'Dec 2, 2026', sessions,
+ * items }, where sessions are the entries whose playedOn ('YYYY-MM-DD') is that
+ * day, in the order given. Days with only sessions are not included. Returns
+ * new arrays; the inputs are not changed.
+ */
+export function buildTimeline(items, sessions) {
+  const byDate = new Map()
+  for (const item of Array.isArray(items) ? items : []) {
+    if (!item || item.unlocked === false) continue
+    const time = timeOrNull(item.unlockedAt)
+    if (time === null) continue
+    const when = new Date(time)
+    const date = `${when.getFullYear()}-${pad2(when.getMonth() + 1)}-${pad2(when.getDate())}`
+    if (!byDate.has(date)) {
+      byDate.set(date, {
+        date,
+        label: `${MONTHS_SHORT[when.getMonth()]} ${when.getDate()}, ${when.getFullYear()}`,
+        sessions: [],
+        items: [],
+        times: [],
+      })
+    }
+    const day = byDate.get(date)
+    day.items.push(item)
+    day.times.push(time)
+  }
+  for (const session of Array.isArray(sessions) ? sessions : []) {
+    const day = typeof session?.playedOn === 'string' ? byDate.get(session.playedOn) : undefined
+    if (day) day.sessions.push(session)
+  }
+  return [...byDate.values()]
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
+    .map((day) => {
+      const order = day.items.map((_, index) => index).sort((a, b) => day.times[b] - day.times[a] || a - b)
+      return {
+        date: day.date,
+        label: day.label,
+        sessions: day.sessions,
+        items: order.map((index) => day.items[index]),
+      }
+    })
+}
+
+function percentAscending(a, b) {
+  const pa = isNum(a.percent) ? a.percent : null
+  const pb = isNum(b.percent) ? b.percent : null
+  if (pa === null && pb !== null) return 1
+  if (pb === null && pa !== null) return -1
+  if (pa === null && pb === null) return 0
+  return pa - pb
+}
+
+function indexByAchievement(list) {
+  const map = new Map()
+  for (const item of Array.isArray(list) ? list : []) {
+    const id = item?.achievementId
+    if (id === null || id === undefined || id === '') continue
+    const key = String(id)
+    if (!map.has(key)) map.set(key, item)
+  }
+  return map
+}
+
+/**
+ * Two players' lists for the same game, matched by achievementId. Every
+ * achievement in either list lands in exactly one group: onlyMe (only mine is
+ * unlocked), onlyThem, both, or neither. One missing from a list counts as
+ * locked there. Each entry is a copy of my item (or theirs when I do not have
+ * it), with a missing percent filled from the other list. Each group is
+ * sorted by percent ascending, no percent last.
+ */
+export function compareAchievements(mine, theirs) {
+  const mineById = indexByAchievement(mine)
+  const theirsById = indexByAchievement(theirs)
+  const out = { onlyMe: [], onlyThem: [], both: [], neither: [] }
+  for (const id of new Set([...mineById.keys(), ...theirsById.keys()])) {
+    const a = mineById.get(id)
+    const b = theirsById.get(id)
+    const iHave = Boolean(a?.unlocked)
+    const theyHave = Boolean(b?.unlocked)
+    const entry = { ...(a || b) }
+    if (!isNum(entry.percent) && a && isNum(b?.percent)) entry.percent = b.percent
+    const group = iHave && theyHave ? 'both' : iHave ? 'onlyMe' : theyHave ? 'onlyThem' : 'neither'
+    out[group].push(entry)
+  }
+  for (const group of Object.keys(out)) out[group].sort(percentAscending)
+  return out
+}
+
+// The Q&A title limit: QA_TITLE_MAX in src/pages/qa/qaComposer.js (120). Kept
+// here as a copy because that module pulls in the Supabase client and cannot
+// load in the node test run.
+const ASK_TITLE_MAX = 120
+
+/**
+ * The question a player asks about a locked achievement:
+ * How do I get "Name"? A name too long for the Q&A title limit is shortened
+ * with an ellipsis so the closing quote and question mark stay. '' when there
+ * is no name.
+ */
+export function askTitle(name) {
+  const clean = typeof name === 'string' ? name.replace(/\s+/g, ' ').trim() : ''
+  if (!clean) return ''
+  const open = 'How do I get "'
+  const close = '"?'
+  const room = ASK_TITLE_MAX - open.length - close.length
+  const chars = Array.from(clean)
+  if (chars.length <= room) return `${open}${clean}${close}`
+  return `${open}${chars.slice(0, room - 1).join('').trimEnd()}…${close}`
 }

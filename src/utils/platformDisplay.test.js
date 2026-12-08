@@ -28,6 +28,10 @@ import {
   rarityParts,
   goalLine,
   validViewConfig,
+  itemKey,
+  buildTimeline,
+  compareAchievements,
+  askTitle,
 } from './platformDisplay.js'
 
 const NOW = new Date(2026, 11, 6, 12, 0, 0) // Dec 6, 2026, local noon
@@ -450,10 +454,12 @@ test('filterGames goal and hidden flags', () => {
 })
 
 test('SECTION_IDS and DEFAULT_SECTIONS', () => {
-  assert.deepEqual(SECTION_IDS, ['showcase', 'insights', 'rarest', 'games'])
+  assert.deepEqual(SECTION_IDS, ['showcase', 'insights', 'hunting', 'collections', 'rarest', 'games'])
   assert.deepEqual(DEFAULT_SECTIONS, [
     { id: 'showcase', on: true },
     { id: 'insights', on: true },
+    { id: 'hunting', on: true },
+    { id: 'collections', on: true },
     { id: 'rarest', on: false },
     { id: 'games', on: true },
   ])
@@ -467,8 +473,60 @@ test('normalizeSections', () => {
   assert.deepEqual(normalizeSections({ id: 'games' }), DEFAULT_SECTIONS)
   assert.notEqual(normalizeSections([])[0], DEFAULT_SECTIONS[0], 'new objects')
 
-  // saved order kept, missing appended in default order with default on
+  // a layout saved before hunting and collections existed: both go before rarest
+  assert.deepEqual(
+    normalizeSections([
+      { id: 'games', on: true },
+      { id: 'rarest', on: true },
+      { id: 'insights', on: false },
+      { id: 'showcase', on: true },
+    ]),
+    [
+      { id: 'games', on: true },
+      { id: 'hunting', on: true },
+      { id: 'collections', on: true },
+      { id: 'rarest', on: true },
+      { id: 'insights', on: false },
+      { id: 'showcase', on: true },
+    ],
+  )
+  assert.deepEqual(
+    normalizeSections([
+      { id: 'showcase', on: true },
+      { id: 'insights', on: false },
+      { id: 'rarest', on: true },
+      { id: 'games', on: true },
+    ]),
+    [
+      { id: 'showcase', on: true },
+      { id: 'insights', on: false },
+      { id: 'hunting', on: true },
+      { id: 'collections', on: true },
+      { id: 'rarest', on: true },
+      { id: 'games', on: true },
+    ],
+  )
+  // no rarest saved: before games; rarest itself still lands after, as before
+  assert.deepEqual(
+    normalizeSections([
+      { id: 'showcase', on: true },
+      { id: 'insights', on: true },
+      { id: 'games', on: true },
+    ]).map((s) => s.id),
+    ['showcase', 'insights', 'hunting', 'collections', 'games', 'rarest'],
+  )
+  // a saved on value for a new id is kept where it sits
+  assert.deepEqual(
+    normalizeSections([{ id: 'collections', on: false }, { id: 'hunting', on: true }]).slice(0, 2),
+    [
+      { id: 'collections', on: false },
+      { id: 'hunting', on: true },
+    ],
+  )
+  // saved order kept, other missing appended in default order with default on
   assert.deepEqual(normalizeSections([{ id: 'rarest', on: true }, { id: 'showcase', on: false }]), [
+    { id: 'hunting', on: true },
+    { id: 'collections', on: true },
     { id: 'rarest', on: true },
     { id: 'showcase', on: false },
     { id: 'insights', on: true },
@@ -485,6 +543,8 @@ test('normalizeSections', () => {
     [
       { id: 'insights', on: false },
       { id: 'showcase', on: true },
+      { id: 'hunting', on: true },
+      { id: 'collections', on: true },
       { id: 'rarest', on: false },
       { id: 'games', on: true },
     ],
@@ -494,10 +554,12 @@ test('normalizeSections', () => {
     id: 'games',
     on: true,
   })
-  assert.equal(normalizeSections([{ id: 'games', on: false }])[0].id, 'games')
+  assert.equal(normalizeSections([{ id: 'games', on: false }])[0].id, 'hunting')
   // malformed items and a non-boolean on
   const messy = normalizeSections([null, 7, 'x', {}, { id: 5 }, { id: 'rarest', on: 'yes' }, { id: 'insights' }])
   assert.deepEqual(messy, [
+    { id: 'hunting', on: true },
+    { id: 'collections', on: true },
     { id: 'rarest', on: false },
     { id: 'insights', on: true },
     { id: 'showcase', on: true },
@@ -678,4 +740,164 @@ test('validViewConfig', () => {
   const input = { sort: 'title', flags: { goal: true, junk: true } }
   validViewConfig(input)
   assert.deepEqual(input, { sort: 'title', flags: { goal: true, junk: true } })
+})
+
+test('itemKey', () => {
+  assert.equal(itemKey({ provider: 'steam', gameId: '620', achievementId: 'ACH_1' }), 'steam:620:ACH_1')
+  assert.equal(itemKey({ provider: 'psn', gameId: 'NPWR1_00', achievementId: 3 }), 'psn:NPWR1_00:3')
+  // malformed input never throws
+  assert.equal(typeof itemKey(null), 'string')
+  assert.equal(typeof itemKey(undefined), 'string')
+  assert.equal(typeof itemKey({}), 'string')
+})
+
+test('filterAchievements notes chip', () => {
+  const mk = (achievementId, unlocked, extra = {}) => ({
+    provider: 'steam',
+    gameId: '10',
+    achievementId,
+    unlocked,
+    percent: 50,
+    unlockedAt: unlocked ? '2026-12-01T10:00:00.000Z' : null,
+    ...extra,
+  })
+  const items = [mk('a', true), mk('b', false), mk('c', true), mk('d', false, { percent: 5 })]
+  const noteKeys = new Set(['steam:10:a', 'steam:10:d', 'steam:99:c'])
+  const ids = (opts) => filterAchievements(items, opts).map((i) => i.achievementId)
+  assert.deepEqual(ids({ tab: 'unlocked', chip: 'notes', noteKeys }), ['a'])
+  assert.deepEqual(ids({ tab: 'locked', chip: 'notes', noteKeys }), ['d'])
+  assert.deepEqual(ids({ tab: 'unlocked', chip: 'notes', noteKeys: new Set() }), [])
+  // no Set, or something that is not a Set, keeps none
+  assert.deepEqual(ids({ tab: 'unlocked', chip: 'notes' }), [])
+  assert.deepEqual(ids({ tab: 'unlocked', chip: 'notes', noteKeys: ['steam:10:a'] }), [])
+  // other chips ignore the Set
+  assert.deepEqual(ids({ tab: 'unlocked', chip: 'all', noteKeys }), ['a', 'c'])
+  // empty and malformed input
+  assert.deepEqual(filterAchievements([], { tab: 'locked', chip: 'notes', noteKeys }), [])
+  assert.deepEqual(filterAchievements(null, { chip: 'notes', noteKeys }), [])
+  assert.deepEqual(filterAchievements([null, undefined, 5], { tab: 'locked', chip: 'notes', noteKeys }), [])
+})
+
+test('buildTimeline', () => {
+  // local-time dates, so the test does not depend on the machine's zone
+  const at = (y, m, d, h, min = 0) => new Date(y, m - 1, d, h, min).toISOString()
+  const items = [
+    { achievementId: 'a', unlocked: true, unlockedAt: at(2026, 12, 2, 9) },
+    { achievementId: 'b', unlocked: true, unlockedAt: at(2026, 12, 2, 21) },
+    { achievementId: 'c', unlocked: true, unlockedAt: at(2026, 11, 30, 23, 59) },
+    { achievementId: 'd', unlocked: true, unlockedAt: at(2026, 12, 5, 0, 1) },
+    { achievementId: 'locked', unlocked: false, unlockedAt: null },
+    { achievementId: 'locked-with-date', unlocked: false, unlockedAt: at(2026, 12, 3, 12) },
+    { achievementId: 'nodate', unlocked: true, unlockedAt: null },
+    { achievementId: 'bad', unlocked: true, unlockedAt: 'not a date' },
+    null,
+  ]
+  const sessions = [
+    { id: 's1', hours: 2, note: null, playedOn: '2026-12-02' },
+    { id: 's2', hours: 1, note: 'x', playedOn: '2026-12-02' },
+    { id: 's3', hours: 3, note: null, playedOn: '2026-12-04' }, // session-only day
+    { id: 's4', hours: 1, note: null, playedOn: '2026-11-30' },
+    { id: 's5', hours: 1, note: null, playedOn: null },
+    null,
+  ]
+  const days = buildTimeline(items, sessions)
+  assert.deepEqual(
+    days.map((d) => [d.date, d.label]),
+    [
+      ['2026-12-05', 'Dec 5, 2026'],
+      ['2026-12-02', 'Dec 2, 2026'],
+      ['2026-11-30', 'Nov 30, 2026'],
+    ],
+  )
+  assert.deepEqual(days[0].items.map((i) => i.achievementId), ['d'])
+  assert.deepEqual(days[0].sessions, [])
+  assert.deepEqual(days[1].items.map((i) => i.achievementId), ['b', 'a'], 'newest first inside a day')
+  assert.deepEqual(days[1].sessions.map((s) => s.id), ['s1', 's2'])
+  assert.deepEqual(days[2].sessions.map((s) => s.id), ['s4'])
+  assert.ok(!days.some((d) => d.date === '2026-12-04'), 'session-only day left out')
+
+  // a session-only input, empty and malformed input
+  assert.deepEqual(buildTimeline([], sessions), [])
+  assert.deepEqual(buildTimeline(null, null), [])
+  assert.deepEqual(buildTimeline(undefined, 'x'), [])
+  assert.deepEqual(buildTimeline('x', [{ playedOn: '2026-12-02' }]), [])
+  assert.deepEqual(
+    buildTimeline([{ achievementId: 'a', unlocked: true, unlockedAt: at(2026, 1, 9, 8) }], null).map((d) => d.label),
+    ['Jan 9, 2026'],
+  )
+  assert.deepEqual(buildTimeline([{ unlockedAt: at(2026, 1, 9, 8) }], [])[0].items.length, 1, 'no unlocked flag counts')
+
+  // inputs are not changed
+  const frozen = [{ achievementId: 'z', unlocked: true, unlockedAt: at(2026, 3, 3, 3) }]
+  Object.freeze(frozen[0])
+  Object.freeze(frozen)
+  assert.equal(buildTimeline(frozen, []).length, 1)
+})
+
+test('compareAchievements', () => {
+  const mk = (achievementId, unlocked, percent) => ({ achievementId, unlocked, percent, name: achievementId })
+  const mine = [mk('a', true, 10), mk('b', true, 2), mk('c', false, 40), mk('d', true, null), mk('e', false, 1), mk('f', true, 30)]
+  const theirs = [mk('a', true, 10), mk('b', false, 2), mk('c', true, 40), mk('d', true, null), mk('e', false, 1), mk('g', true, 5)]
+  const result = compareAchievements(mine, theirs)
+  const ids = (list) => list.map((i) => i.achievementId)
+  assert.deepEqual(Object.keys(result), ['onlyMe', 'onlyThem', 'both', 'neither'])
+  assert.deepEqual(ids(result.onlyMe), ['b', 'f'], 'f: they do not have it listed')
+  assert.deepEqual(ids(result.onlyThem), ['g', 'c'])
+  assert.deepEqual(ids(result.both), ['a', 'd'], 'no percent last')
+  assert.deepEqual(ids(result.neither), ['e'])
+  // every achievement lands in exactly one group
+  const all = [...result.onlyMe, ...result.onlyThem, ...result.both, ...result.neither]
+  assert.equal(all.length, 7)
+  assert.equal(new Set(ids(all)).size, 7)
+  // entries are copies
+  assert.notEqual(result.both[0], mine[0])
+  // an entry missing a percent borrows the other list's
+  const borrowed = compareAchievements([mk('x', true, null)], [mk('x', true, 12)])
+  assert.equal(borrowed.both[0].percent, 12)
+  // ids match as strings; the first duplicate wins; items without an id are dropped
+  const odd = compareAchievements(
+    [mk(1, true, 3), mk(1, false, 9), { unlocked: true }, null],
+    [mk('1', true, 3), mk('', true, 1)],
+  )
+  assert.deepEqual(ids(odd.both), [1])
+  assert.equal(odd.onlyMe.length + odd.onlyThem.length + odd.neither.length, 0)
+  // ties keep input order
+  const ties = compareAchievements([mk('p', true, 5), mk('q', true, 5), mk('r', true, 1)], [mk('p', true, 5), mk('q', true, 5), mk('r', true, 1)])
+  assert.deepEqual(ids(ties.both), ['r', 'p', 'q'])
+  // empty and malformed input
+  assert.deepEqual(compareAchievements([], []), { onlyMe: [], onlyThem: [], both: [], neither: [] })
+  assert.deepEqual(compareAchievements(null, undefined), { onlyMe: [], onlyThem: [], both: [], neither: [] })
+  assert.deepEqual(compareAchievements('x', 5), { onlyMe: [], onlyThem: [], both: [], neither: [] })
+  const onlyMine = compareAchievements([mk('a', true, 1), mk('b', false, 2)], null)
+  assert.deepEqual([ids(onlyMine.onlyMe), ids(onlyMine.neither)], [['a'], ['b']])
+  // inputs are not changed
+  assert.equal(mine[0].unlocked, true)
+  assert.equal(mine.length, 6)
+})
+
+test('askTitle', () => {
+  assert.equal(askTitle('Speed Demon'), 'How do I get "Speed Demon"?')
+  assert.equal(askTitle('  Two   words \n'), 'How do I get "Two words"?')
+  // exactly at the 120-character limit stays whole
+  const fits = 'x'.repeat(104)
+  assert.equal(askTitle(fits), `How do I get "${fits}"?`)
+  assert.equal(askTitle(fits).length, 120)
+  // one over is shortened to the limit, keeping the closing quote and ?
+  const long = 'y'.repeat(105)
+  const cut = askTitle(long)
+  assert.equal(cut.length, 120)
+  assert.ok(cut.startsWith('How do I get "yyy'))
+  assert.ok(cut.endsWith('…"?'))
+  assert.ok(askTitle('z'.repeat(500)).length <= 120)
+  // never splits a character made of two code units
+  const emoji = askTitle('\u{1F600}'.repeat(200))
+  assert.ok(Array.from(emoji).length <= 120)
+  assert.ok(!/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(emoji), 'no lone surrogate')
+  // no name is no title
+  assert.equal(askTitle(''), '')
+  assert.equal(askTitle('   '), '')
+  assert.equal(askTitle(null), '')
+  assert.equal(askTitle(undefined), '')
+  assert.equal(askTitle(42), '')
+  assert.equal(askTitle({}), '')
 })

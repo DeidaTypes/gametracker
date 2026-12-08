@@ -3,6 +3,8 @@ import { WebAuth } from 'capacitor-web-auth'
 import { supabase } from './supabase'
 import { igdbRequest, coverUrlFromImageId } from './igdb'
 import { parseLinkCallback, normalizeFriendCode } from '../utils/platformLink'
+import { itemKey } from '../utils/platformDisplay'
+import { applyBlockFilter } from './blockService'
 import { getSWR, invalidateSWRPrefix, isSWRFresh, peekSWR, peekSWRInFlight } from './swrCache'
 
 /**
@@ -42,6 +44,12 @@ const STALE_ON_CHANGE_PREFIXES = [
   'plat:insights:',
   'plat:game-prefs:',
   'plat:views:',
+  'plat:notes:',
+  'plat:tracked:',
+  'plat:collections:',
+  'plat:collection:',
+  'plat:circle:',
+  'plat:sessions:',
 ]
 
 function emitChanged(provider = null) {
@@ -911,6 +919,693 @@ export function listSavedViewsCached(userId, { force = false } = {}) {
 
 export function peekSavedViews(userId) {
   return peekIf(userId, viewsKey(userId))
+}
+
+// ── Notes, hunting, collections, circle and timeline ─────────────────────────
+// Notes, tracked achievements and collections are the caller's own rows (RLS);
+// a collection can also be read by others when it is public. Each read has a
+// cached version and a peek; every writer marks its keys stale and calls
+// emitChanged. Collection items come back from the server in order, in the
+// unlock shape plus unlocked and position.
+
+const NOTE_MAX = 500
+const TRACKED_MAX = 50
+const COLLECTIONS_MAX = 30
+const COLLECTION_ITEMS_MAX = 100
+const COLLECTION_TITLE_MAX = 60
+const COLLECTION_DESCRIPTION_MAX = 280
+const COLLECTION_PREVIEW_MAX = 3
+const CIRCLE_MAX = 20
+const CIRCLE_CHUNK = 100
+const SESSIONS_MAX = 200
+const COLLECTION_COLUMNS = 'id, title, description, is_public, created_at, updated_at'
+const ITEM_CONFLICT = 'collection_id,provider,external_game_id,achievement_id'
+
+const notesKey = (userId) => `plat:notes:${userId}`
+const trackedKey = (userId) => `plat:tracked:${userId}`
+const collectionsKey = (userId) => `plat:collections:${userId}`
+const collectionKey = (id) => `plat:collection:${id}`
+const circleKey = (userId, provider, gameId) => `plat:circle:${userId}:${provider}:${gameId}`
+const sessionsKey = (userId, igdbGameId) => `plat:sessions:${userId}:${igdbGameId}`
+
+// Postgres counts characters, not UTF-16 units, so the limits do too.
+function charLength(text) {
+  return Array.from(text).length
+}
+
+/** { provider, gameId, achievementId } as strings, or Error('bad_item'). */
+function cleanItemRef(item) {
+  const idOk = (v) => (typeof v === 'string' && v !== '') || Number.isFinite(v)
+  if (
+    !item ||
+    typeof item.provider !== 'string' ||
+    !item.provider ||
+    !idOk(item.gameId) ||
+    !idOk(item.achievementId)
+  ) {
+    throw new Error('bad_item')
+  }
+  return {
+    provider: item.provider,
+    gameId: String(item.gameId),
+    achievementId: String(item.achievementId),
+  }
+}
+
+// ── Notes ────────────────────────────────────────────────────────────────────
+
+/**
+ * The caller's notes: Map of `${provider}:${gameId}:${achievementId}` -> body.
+ * Empty when signed out.
+ *
+ * @returns {Promise<Map<string, string>>}
+ */
+export async function getPlatformNotes() {
+  const notes = new Map()
+  const userId = await currentUserId()
+  if (!userId) return notes
+  return fetchNotes(userId)
+}
+
+async function fetchNotes(userId) {
+  const notes = new Map()
+  const { data, error } = await supabase
+    .from('platform_notes')
+    .select('provider, external_game_id, achievement_id, body')
+    .eq('user_id', userId)
+  if (error) throw error
+  for (const row of data || []) {
+    notes.set(
+      itemKey({
+        provider: row.provider,
+        gameId: row.external_game_id,
+        achievementId: row.achievement_id,
+      }),
+      row.body,
+    )
+  }
+  return notes
+}
+
+/**
+ * Save the caller's note on one achievement (trimmed). An empty note deletes
+ * the row. Throws Error('note_too_long') over 500 characters, Error('bad_item')
+ * for a malformed item.
+ *
+ * @param {{ provider: string, gameId: string, achievementId: string }} item
+ * @param {string} body
+ * @returns {Promise<string>} the saved note ('' when it was removed)
+ */
+export async function savePlatformNote(item, body) {
+  const ref = cleanItemRef(item)
+  const text = typeof body === 'string' ? body.trim() : ''
+  if (charLength(text) > NOTE_MAX) throw new Error('note_too_long')
+  const userId = await requireUserId()
+
+  if (text === '') {
+    const { error } = await supabase
+      .from('platform_notes')
+      .delete()
+      .eq('user_id', userId)
+      .eq('provider', ref.provider)
+      .eq('external_game_id', ref.gameId)
+      .eq('achievement_id', ref.achievementId)
+    if (error) throw error
+  } else {
+    const { error } = await supabase.from('platform_notes').upsert(
+      {
+        user_id: userId,
+        provider: ref.provider,
+        external_game_id: ref.gameId,
+        achievement_id: ref.achievementId,
+        body: text,
+      },
+      { onConflict: 'user_id,provider,external_game_id,achievement_id' },
+    )
+    if (error) throw error
+  }
+  invalidateSWRPrefix(notesKey(userId))
+  emitChanged(ref.provider)
+  return text
+}
+
+// ── Hunting (tracked locked achievements) ────────────────────────────────────
+
+/**
+ * The caller's tracked achievements that are still locked, newest tracked
+ * first. Unlock shape with unlocked: false and createdAt.
+ */
+export async function getPlatformTracked() {
+  const userId = await currentUserId()
+  if (!userId) return []
+  return fetchTracked()
+}
+
+async function fetchTracked() {
+  const { data, error } = await supabase.rpc('get_platform_tracked')
+  if (error) throw error
+  return (data || []).map((row) => ({
+    ...mapUnlockRow(row),
+    unlockedAt: null,
+    unlocked: false,
+    createdAt: row.created_at ?? null,
+  }))
+}
+
+/**
+ * Track a locked achievement. Tracking one already tracked changes nothing.
+ * Throws Error('tracked_full') when 50 are tracked, Error('bad_item') for a
+ * malformed item. The cap counts every tracked row, including ones that have
+ * since unlocked and so no longer show in the list.
+ *
+ * @param {{ provider: string, gameId: string, achievementId: string }} item
+ */
+export async function trackAchievement(item) {
+  const ref = cleanItemRef(item)
+  const userId = await requireUserId()
+
+  const { data: existing, error: existingError } = await supabase
+    .from('platform_tracked')
+    .select('achievement_id')
+    .eq('user_id', userId)
+    .eq('provider', ref.provider)
+    .eq('external_game_id', ref.gameId)
+    .eq('achievement_id', ref.achievementId)
+    .maybeSingle()
+  if (existingError) throw existingError
+  if (existing) return
+
+  const { count, error: countError } = await supabase
+    .from('platform_tracked')
+    .select('achievement_id', { count: 'exact', head: true })
+    .eq('user_id', userId)
+  if (countError) throw countError
+  if ((count || 0) >= TRACKED_MAX) throw new Error('tracked_full')
+
+  const { error } = await supabase.from('platform_tracked').insert({
+    user_id: userId,
+    provider: ref.provider,
+    external_game_id: ref.gameId,
+    achievement_id: ref.achievementId,
+  })
+  // Two quick taps: the second insert hits the key, which is the same no-op.
+  if (error && error.code !== '23505') throw error
+  invalidateSWRPrefix(trackedKey(userId))
+  emitChanged(ref.provider)
+}
+
+/** Stop tracking an achievement. Nothing tracked is not an error. */
+export async function untrackAchievement(item) {
+  const ref = cleanItemRef(item)
+  const userId = await requireUserId()
+  const { error } = await supabase
+    .from('platform_tracked')
+    .delete()
+    .eq('user_id', userId)
+    .eq('provider', ref.provider)
+    .eq('external_game_id', ref.gameId)
+    .eq('achievement_id', ref.achievementId)
+  if (error) throw error
+  invalidateSWRPrefix(trackedKey(userId))
+  emitChanged(ref.provider)
+}
+
+// ── Collections ──────────────────────────────────────────────────────────────
+
+function mapCollectionRow(row) {
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description ?? '',
+    isPublic: row.is_public === true,
+    updatedAt: row.updated_at ?? null,
+    itemCount: Number(row.item_count) || 0,
+    preview: (Array.isArray(row.preview) ? row.preview : [])
+      .filter((entry) => entry && typeof entry === 'object')
+      .slice(0, COLLECTION_PREVIEW_MAX)
+      .map((entry) => ({ iconUrl: httpsOrNull(entry.iconUrl), percent: numberOrNull(entry.percent) })),
+  }
+}
+
+/**
+ * A player's collections, newest change first as the server returns them.
+ * Others only get the public ones, and only when they may see that player's
+ * achievements.
+ *
+ * @param {string} userId
+ * @returns {Promise<Array<{ id: string, title: string, description: string, isPublic: boolean,
+ *   updatedAt: string|null, itemCount: number, preview: Array<{ iconUrl: string|null, percent: number|null }> }>>}
+ */
+export async function getPlatformCollections(userId) {
+  if (!userId) return []
+  const { data, error } = await supabase.rpc('get_platform_collections', { p_user: userId })
+  if (error) throw error
+  return (data || []).map(mapCollectionRow)
+}
+
+/**
+ * One collection's achievements in order. Unlock shape plus unlocked and
+ * position.
+ *
+ * @param {string} collectionId
+ */
+export async function getPlatformCollectionItems(collectionId) {
+  if (!collectionId) return []
+  const { data, error } = await supabase.rpc('get_platform_collection_items', { p_id: collectionId })
+  if (error) throw error
+  return (data || []).map((row) => ({
+    ...mapUnlockRow(row),
+    unlockedAt: row.unlocked_at ?? null,
+    unlocked: row.is_unlocked === true,
+    position: Number(row.position) || 0,
+  }))
+}
+
+/** Trimmed title (1-60), or Error('bad_title'). */
+function cleanTitle(title) {
+  const text = typeof title === 'string' ? title.trim() : ''
+  if (charLength(text) < 1 || charLength(text) > COLLECTION_TITLE_MAX) throw new Error('bad_title')
+  return text
+}
+
+/** Trimmed description (up to 280, '' for none), or Error('bad_description'). */
+function cleanDescription(description) {
+  if (description === null || description === undefined) return ''
+  if (typeof description !== 'string') throw new Error('bad_description')
+  const text = description.trim()
+  if (charLength(text) > COLLECTION_DESCRIPTION_MAX) throw new Error('bad_description')
+  return text
+}
+
+function invalidateCollections(userId, collectionId) {
+  invalidateSWRPrefix(collectionsKey(userId))
+  if (collectionId) invalidateSWRPrefix(collectionKey(collectionId))
+}
+
+/** Bump a collection's updated_at after a write to it or its items. */
+async function touchCollection(userId, collectionId) {
+  const { error } = await supabase
+    .from('platform_collections')
+    .update({ updated_at: new Date().toISOString() })
+    .eq('id', collectionId)
+    .eq('user_id', userId)
+  if (error) throw error
+}
+
+/**
+ * Make a collection. Throws Error('bad_title') (1-60 characters),
+ * Error('bad_description') (up to 280) or Error('collections_full') at 30.
+ *
+ * @param {{ title: string, description?: string, isPublic?: boolean }} input
+ * @returns {Promise<{ id: string, title: string, description: string, isPublic: boolean,
+ *   updatedAt: string|null, itemCount: number, preview: [] }>}
+ */
+export async function createCollection({ title, description = '', isPublic = false } = {}) {
+  const cleanedTitle = cleanTitle(title)
+  const cleanedDescription = cleanDescription(description)
+  const userId = await requireUserId()
+
+  const { count, error: countError } = await supabase
+    .from('platform_collections')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', userId)
+  if (countError) throw countError
+  if ((count || 0) >= COLLECTIONS_MAX) throw new Error('collections_full')
+
+  const { data, error } = await supabase
+    .from('platform_collections')
+    .insert({
+      user_id: userId,
+      title: cleanedTitle,
+      description: cleanedDescription,
+      is_public: isPublic === true,
+    })
+    .select(COLLECTION_COLUMNS)
+    .single()
+  if (error) throw error
+  invalidateCollections(userId, data.id)
+  emitChanged(null)
+  return mapCollectionRow(data)
+}
+
+/**
+ * Change a collection's title, description or visibility (any of them). Same
+ * errors as createCollection, plus Error('bad_patch') when nothing is given.
+ *
+ * @param {string} id
+ * @param {{ title?: string, description?: string, isPublic?: boolean }} patch
+ */
+export async function updateCollection(id, patch = {}) {
+  if (!id) throw new Error('bad_collection')
+  const change = {}
+  if (patch && 'title' in patch) change.title = cleanTitle(patch.title)
+  if (patch && 'description' in patch) change.description = cleanDescription(patch.description)
+  if (patch && typeof patch.isPublic === 'boolean') change.is_public = patch.isPublic
+  if (Object.keys(change).length === 0) throw new Error('bad_patch')
+  const userId = await requireUserId()
+
+  const { error } = await supabase
+    .from('platform_collections')
+    .update({ ...change, updated_at: new Date().toISOString() })
+    .eq('id', id)
+    .eq('user_id', userId)
+  if (error) throw error
+  invalidateCollections(userId, id)
+  emitChanged(null)
+}
+
+/** Delete one of the caller's collections (its items go with it). */
+export async function deleteCollection(id) {
+  if (!id) throw new Error('bad_collection')
+  const userId = await requireUserId()
+  const { error } = await supabase
+    .from('platform_collections')
+    .delete()
+    .eq('id', id)
+    .eq('user_id', userId)
+  if (error) throw error
+  invalidateCollections(userId, id)
+  emitChanged(null)
+}
+
+/**
+ * Add an achievement to the end of a collection (position = current highest
+ * + 1). Adding one already in it changes nothing and resolves false.
+ * Throws Error('collection_full') at 100, Error('bad_item') for a malformed
+ * item.
+ *
+ * @param {string} id
+ * @param {{ provider: string, gameId: string, achievementId: string }} item
+ * @returns {Promise<boolean>} true when added
+ */
+export async function addToCollection(id, item) {
+  if (!id) throw new Error('bad_collection')
+  const ref = cleanItemRef(item)
+  const userId = await requireUserId()
+
+  const { data: rows, error: readError } = await supabase
+    .from('platform_collection_items')
+    .select('provider, external_game_id, achievement_id, position')
+    .eq('collection_id', id)
+  if (readError) throw readError
+  const current = rows || []
+  const wanted = itemKey(ref)
+  const duplicate = current.some(
+    (row) =>
+      itemKey({
+        provider: row.provider,
+        gameId: row.external_game_id,
+        achievementId: row.achievement_id,
+      }) === wanted,
+  )
+  if (duplicate) return false
+  if (current.length >= COLLECTION_ITEMS_MAX) throw new Error('collection_full')
+  const position = current.reduce((max, row) => Math.max(max, Number(row.position) || 0), -1) + 1
+
+  const { error } = await supabase.from('platform_collection_items').insert({
+    collection_id: id,
+    provider: ref.provider,
+    external_game_id: ref.gameId,
+    achievement_id: ref.achievementId,
+    position,
+  })
+  if (error) {
+    if (error.code === '23505') return false
+    throw error
+  }
+  await touchCollection(userId, id)
+  invalidateCollections(userId, id)
+  emitChanged(ref.provider)
+  return true
+}
+
+/** Take an achievement out of a collection. Not being in it is not an error. */
+export async function removeFromCollection(id, item) {
+  if (!id) throw new Error('bad_collection')
+  const ref = cleanItemRef(item)
+  const userId = await requireUserId()
+
+  const { error } = await supabase
+    .from('platform_collection_items')
+    .delete()
+    .eq('collection_id', id)
+    .eq('provider', ref.provider)
+    .eq('external_game_id', ref.gameId)
+    .eq('achievement_id', ref.achievementId)
+  if (error) throw error
+  await touchCollection(userId, id)
+  invalidateCollections(userId, id)
+  emitChanged(ref.provider)
+}
+
+/**
+ * Save a collection's order: positions 0..n-1 in the order given. Items that
+ * are no longer in the collection are skipped; items in the collection but
+ * missing from the list follow in their old order, so positions never clash.
+ * Throws Error('bad_items') when the list is not an array of items.
+ *
+ * @param {string} id
+ * @param {Array<{ provider: string, gameId: string, achievementId: string }>} itemsInOrder
+ */
+export async function reorderCollection(id, itemsInOrder) {
+  if (!id) throw new Error('bad_collection')
+  if (!Array.isArray(itemsInOrder)) throw new Error('bad_items')
+  let wantedRefs
+  try {
+    wantedRefs = itemsInOrder.map(cleanItemRef)
+  } catch {
+    throw new Error('bad_items')
+  }
+  const userId = await requireUserId()
+
+  const { data: rows, error: readError } = await supabase
+    .from('platform_collection_items')
+    .select('provider, external_game_id, achievement_id, position')
+    .eq('collection_id', id)
+  if (readError) throw readError
+  const existing = new Map()
+  for (const row of [...(rows || [])].sort((a, b) => (Number(a.position) || 0) - (Number(b.position) || 0))) {
+    const ref = { provider: row.provider, gameId: row.external_game_id, achievementId: row.achievement_id }
+    existing.set(itemKey(ref), ref)
+  }
+
+  const ordered = []
+  const placed = new Set()
+  for (const ref of wantedRefs) {
+    const key = itemKey(ref)
+    if (!existing.has(key) || placed.has(key)) continue
+    placed.add(key)
+    ordered.push(existing.get(key))
+  }
+  for (const [key, ref] of existing) {
+    if (!placed.has(key)) ordered.push(ref)
+  }
+
+  if (ordered.length > 0) {
+    const { error } = await supabase.from('platform_collection_items').upsert(
+      ordered.map((ref, index) => ({
+        collection_id: id,
+        provider: ref.provider,
+        external_game_id: ref.gameId,
+        achievement_id: ref.achievementId,
+        position: index,
+      })),
+      { onConflict: ITEM_CONFLICT },
+    )
+    if (error) throw error
+  }
+  await touchCollection(userId, id)
+  invalidateCollections(userId, id)
+  emitChanged(null)
+}
+
+// ── Circle ───────────────────────────────────────────────────────────────────
+
+/**
+ * People the caller follows who have this game, most unlocked first, at most
+ * 20. Only rows the caller may see come back (RLS on platform_titles), and
+ * blocked people are left out like the followers list does.
+ *
+ * @param {string} provider
+ * @param {string} gameId the platform's own game id
+ * @returns {Promise<Array<{ userId: string, unlocked: number, total: number,
+ *   profile: { id: string, username: string|null, displayName: string, avatarUrl: string|null } }>>}
+ */
+export async function getGameCircle(provider, gameId) {
+  if (!provider || gameId === null || gameId === undefined || gameId === '') return []
+  const userId = await currentUserId()
+  if (!userId) return []
+  return fetchCircle(userId, provider, String(gameId))
+}
+
+async function fetchCircle(userId, provider, gameId) {
+  let followsQuery = supabase.from('follows').select('followee_id').eq('follower_id', userId)
+  followsQuery = await applyBlockFilter(followsQuery, 'followee_id')
+  const { data: followRows, error: followError } = await followsQuery
+  if (followError) throw followError
+  const followeeIds = [...new Set((followRows || []).map((row) => row.followee_id).filter(Boolean))]
+  if (followeeIds.length === 0) return []
+
+  const chunks = []
+  for (let i = 0; i < followeeIds.length; i += CIRCLE_CHUNK) {
+    chunks.push(followeeIds.slice(i, i + CIRCLE_CHUNK))
+  }
+  const results = await Promise.all(
+    chunks.map((ids) =>
+      supabase
+        .from('platform_titles')
+        .select('user_id, unlocked, total')
+        .eq('provider', provider)
+        .eq('external_game_id', gameId)
+        .in('user_id', ids),
+    ),
+  )
+  const titles = []
+  for (const { data, error } of results) {
+    if (error) throw error
+    titles.push(...(data || []))
+  }
+  if (titles.length === 0) return []
+
+  const top = titles
+    .map((row) => ({
+      userId: row.user_id,
+      unlocked: Number(row.unlocked) || 0,
+      total: Number(row.total) || 0,
+    }))
+    .sort((a, b) => b.unlocked - a.unlocked || b.total - a.total)
+    .slice(0, CIRCLE_MAX)
+
+  const { data: users, error: usersError } = await supabase
+    .from('users')
+    .select('id, username, display_name, avatar_url')
+    .in('id', top.map((row) => row.userId))
+  if (usersError) throw usersError
+  const profiles = new Map((users || []).map((row) => [row.id, row]))
+
+  return top
+    .filter((row) => profiles.has(row.userId))
+    .map((row) => {
+      const profile = profiles.get(row.userId)
+      return {
+        ...row,
+        profile: {
+          id: profile.id,
+          username: profile.username || null,
+          displayName: profile.display_name || profile.username || 'Player',
+          avatarUrl: httpsOrNull(profile.avatar_url),
+        },
+      }
+    })
+}
+
+// ── Timeline ─────────────────────────────────────────────────────────────────
+
+async function fetchGameSessions(userId, igdbGameId) {
+  const { data, error } = await supabase
+    .from('play_sessions')
+    .select('id, hours, note, played_on, started_at')
+    .eq('user_id', userId)
+    .eq('igdb_game_id', igdbGameId)
+    .not('ended_at', 'is', null)
+    .order('started_at', { ascending: false })
+    .limit(SESSIONS_MAX)
+  if (error) throw error
+  return (data || []).map((row) => ({
+    id: row.id,
+    hours: Number(row.hours) || 0,
+    note: row.note || null,
+    playedOn: row.played_on || (row.started_at ? row.started_at.slice(0, 10) : null),
+  }))
+}
+
+/**
+ * A player's ended play sessions for one game, newest first, at most 200.
+ * [] on any error (the viewer may simply not be allowed to see them).
+ *
+ * @param {string} userId
+ * @param {number} igdbGameId
+ * @returns {Promise<Array<{ id: string, hours: number, note: string|null, playedOn: string|null }>>}
+ */
+export async function getGameSessions(userId, igdbGameId) {
+  const id = Number(igdbGameId)
+  if (!userId || !Number.isFinite(id)) return []
+  try {
+    return await fetchGameSessions(userId, id)
+  } catch (err) {
+    console.error('[platform] getGameSessions failed:', err?.message || err)
+    return []
+  }
+}
+
+// ── Cached versions ──────────────────────────────────────────────────────────
+
+export function getPlatformNotesCached(userId, { force = false } = {}) {
+  if (!userId) return Promise.resolve(new Map())
+  return readThrough(notesKey(userId), () => fetchNotes(userId), { force })
+}
+
+export function peekPlatformNotes(userId) {
+  return peekIf(userId, notesKey(userId))
+}
+
+export function getPlatformTrackedCached(userId, { force = false } = {}) {
+  if (!userId) return Promise.resolve([])
+  return readThrough(trackedKey(userId), fetchTracked, { force })
+}
+
+export function peekPlatformTracked(userId) {
+  return peekIf(userId, trackedKey(userId))
+}
+
+export function getPlatformCollectionsCached(userId, { force = false } = {}) {
+  if (!userId) return Promise.resolve([])
+  return readThrough(collectionsKey(userId), () => getPlatformCollections(userId), { force })
+}
+
+export function peekPlatformCollections(userId) {
+  return peekIf(userId, collectionsKey(userId))
+}
+
+export function getPlatformCollectionItemsCached(collectionId, { force = false } = {}) {
+  if (!collectionId) return Promise.resolve([])
+  return readThrough(collectionKey(collectionId), () => getPlatformCollectionItems(collectionId), { force })
+}
+
+export function peekPlatformCollectionItems(collectionId) {
+  return peekIf(collectionId, collectionKey(collectionId))
+}
+
+/** @param {string} userId the signed-in user (the key carries who is asking) */
+export function getGameCircleCached(userId, provider, gameId, { force = false } = {}) {
+  if (!userId || !provider || gameId === null || gameId === undefined || gameId === '') {
+    return Promise.resolve([])
+  }
+  const game = String(gameId)
+  return readThrough(circleKey(userId, provider, game), () => fetchCircle(userId, provider, game), { force })
+}
+
+export function peekGameCircle(userId, provider, gameId) {
+  const ready = userId && provider && gameId !== null && gameId !== undefined && gameId !== ''
+  return peekIf(ready, circleKey(userId, provider, String(gameId)))
+}
+
+/** A failed read resolves [] and is not cached, so the next call asks again. */
+export async function getGameSessionsCached(userId, igdbGameId, { force = false } = {}) {
+  const id = Number(igdbGameId)
+  if (!userId || !Number.isFinite(id)) return []
+  try {
+    return await readThrough(sessionsKey(userId, id), () => fetchGameSessions(userId, id), { force })
+  } catch (err) {
+    if (force) throw err
+    console.error('[platform] getGameSessions failed:', err?.message || err)
+    return []
+  }
+}
+
+export function peekGameSessions(userId, igdbGameId) {
+  const id = Number(igdbGameId)
+  return peekIf(userId && Number.isFinite(id), sessionsKey(userId, id))
 }
 
 // ── Linking ──────────────────────────────────────────────────────────────────
