@@ -2,7 +2,7 @@
   "cleanUrls": true,
   "trailingSlash": false,
   "rewrites": [
-    { "source": "/link/:p(steam)", "destination": "/api/link?p=:p" },
+    { "source": "/link/:p(steam|xbox)", "destination": "/api/link?p=:p" },
     { "source": "/:k(r|l|q|u|g|p)/:id", "destination": "/api/page?k=:k&id=:id" }
   ],
   "functions": {

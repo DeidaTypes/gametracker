@@ -4,26 +4,29 @@
 // network or database APIs, so node:test can import it directly
 // (xbox.test.js next to it).
 //
-// Linking: the user puts a one-time code (newLinkCode, from psn.js) in their
-// Xbox profile bio; platform-link reads that profile through OpenXBL and links
-// only when bioHasCode() finds it.
+// Linking: "Sign in with Xbox" through OpenXBL's app sign-in (docs tag "app",
+// read Dec 8 2026). The person signs in with Microsoft; OpenXBL sends the
+// browser to getcheckpoint.app/link/xbox?code=<one-time code>; platform-link
+// POSTs { code, app_key } to /app/claim and gets { xuid, gamertag, avatar, ... }.
+// claimFrom() keeps only xuid, gamertag and avatar: the per-user app_key and
+// the email never leave it.
 //
 // Every shape below is what the OpenXBL probe of Dec 6 2026 returned:
-//   GET  /friends/search/{gamertag}      exact lookup; content.profileUsers[0]
 //   GET  /account/{xuid}                 content.profileUsers[0].settings
 //   GET  /achievements/player/{xuid}     content.titles[] (every title, one call)
 //   GET  /achievements/player/{xuid}/{titleId}          modern title
 //   GET  /achievements/player/{xuid}/title/{titleId}    legacy title, then
 //   GET  /achievements/x360/{xuid}/title/{titleId}      legacy fallback
 //   POST /player/stats                   MinutesPlayed per titleId
-// Never use GET /search: it is a fuzzy people search and does not return the
-// account that was typed.
 
-import { aboutMeHasCode, igdbSearchTerm, normalizeTitle } from './psn.js'
+import { igdbSearchTerm, normalizeTitle } from './psn.js'
 
 export { igdbSearchTerm }
 
 export const XBL_BASE = 'https://api.xbl.io/v2'
+
+/** OpenXBL's app sign-in endpoints: /auth/{publicKey} and POST /claim. */
+export const XBL_APP_BASE = 'https://api.xbl.io/app'
 
 // IGDB platform ids: Xbox One, Xbox Series X|S, Xbox 360, PC.
 export const XBOX_PLATFORMS = new Set([49, 169, 12, 6])
@@ -36,8 +39,10 @@ export const PLAYTIME_POSTS_MAX = 4
 export const ACCOUNT_REFRESH_MS = 7 * 24 * 60 * 60 * 1000
 
 const DIGITS = /^\d{1,20}$/
-const GAMERTAG = /^([\p{L}\p{N} ]{1,16})(#\d{1,4})?$/u
-const SUFFIXED = /#\d{1,4}$/
+const CLAIM_CODE_MAX = 2048
+const GAMERTAG_MAX = 64
+// Whitespace or an ASCII / C1 control character anywhere in a claim code.
+const CLAIM_CODE_BAD = /[\s\u0000-\u001f\u007f-\u009f]/
 // Xbox 360 launched in 2005: anything earlier is the 0001-01-01 placeholder
 // or a fake date on a locked 360 item.
 const MIN_UNLOCK_YEAR = 2005
@@ -82,21 +87,9 @@ function isoOrNull(v) {
 
 const httpsOrNull = (v) => (typeof v === 'string' && v.startsWith('https://') ? v : null)
 
-/** Gamertag typed by a person: 1-16 letters, digits and spaces, optional "#" + 1-4 digits. */
-export function validGamertag(s) {
-  if (typeof s !== 'string') return false
-  const m = GAMERTAG.exec(s.trim())
-  return Boolean(m) && m[1].trim() !== ''
-}
-
 /** An Xbox user id (xuid) or title id: digits only. */
 export function validXuid(s) {
   return typeof s === 'string' && DIGITS.test(s)
-}
-
-/** Trim, collapse inner whitespace to one space, lower-case. Spaces still matter. */
-function norm(s) {
-  return typeof s === 'string' ? s.trim().replace(/\s+/g, ' ').toLowerCase() : ''
 }
 
 /**
@@ -140,27 +133,32 @@ export function settingsMap(accountContent) {
   return out
 }
 
-/**
- * The xuid for a typed gamertag from an exact /friends/search lookup. The typed
- * name must equal (case-insensitively, spaces significant) the profile's
- * Gamertag, ModernGamertag or UniqueModernGamertag; a typed "#1234" suffix is
- * compared against UniqueModernGamertag only. No match, no profile or a
- * non-digit id -> null.
- */
-export function xuidFromLookup(content, gamertag) {
-  const xuid = profileXuid(content)
-  const typed = norm(gamertag)
-  if (!xuid || !typed) return null
-  const s = settingsMap(content)
-  const candidates = SUFFIXED.test(typed)
-    ? [s.UniqueModernGamertag]
-    : [s.Gamertag, s.ModernGamertag, s.UniqueModernGamertag]
-  return candidates.some((c) => norm(c) !== '' && norm(c) === typed) ? xuid : null
+/** GET target of the Microsoft sign-in (Checkpoint's Azure app). Null without a key. */
+export function xboxAuthUrl(publicKey) {
+  if (typeof publicKey !== 'string' || publicKey.trim() === '') return null
+  return `${XBL_APP_BASE}/auth/${encodeURIComponent(publicKey.trim())}`
 }
 
-/** True when `code` is in the bio as a whole token (see aboutMeHasCode). */
-export function bioHasCode(bio, code) {
-  return aboutMeHasCode(bio, code)
+/** A one-time sign-in code: 1-2048 characters, no whitespace or control characters. */
+export function validClaimCode(s) {
+  return typeof s === 'string' && s.length >= 1 && s.length <= CLAIM_CODE_MAX && !CLAIM_CODE_BAD.test(s)
+}
+
+/**
+ * { xuid, gamertag, avatarUrl } from POST /app/claim's content, or null.
+ * xuid must be digits; the gamertag is trimmed to 1-64 characters; avatarUrl
+ * only when https. The answer's app_key (a per-user key) and email are never
+ * copied into the result.
+ */
+export function claimFrom(content) {
+  if (!isObject(content)) return null
+  const xuid = typeof content.xuid === 'number' && Number.isSafeInteger(content.xuid)
+    ? String(content.xuid)
+    : content.xuid
+  if (!validXuid(xuid)) return null
+  const gamertag = typeof content.gamertag === 'string' ? content.gamertag.trim() : ''
+  if (gamertag.length < 1 || gamertag.length > GAMERTAG_MAX) return null
+  return { xuid, gamertag, avatarUrl: httpsOrNull(content.avatar) }
 }
 
 function isLegacy(t) {
@@ -339,12 +337,6 @@ export function pickIgdbForXbox(name, igdbGames) {
 }
 
 // ── Request paths (relative to XBL_BASE) ─────────────────────────────────────
-
-/** GET /friends/search/{gamertag}. Null for an invalid gamertag. */
-export function lookupPath(gamertag) {
-  if (!validGamertag(gamertag)) return null
-  return `/friends/search/${encodeURIComponent(gamertag.trim())}`
-}
 
 /** GET /account/{xuid}. */
 export function accountPath(xuid) {

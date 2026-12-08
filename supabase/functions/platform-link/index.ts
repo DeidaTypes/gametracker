@@ -41,31 +41,39 @@
 // Error codes: bad_online_id, psn_unavailable, psn_not_found, already_linked,
 // expired, too_soon, code_not_found, not_enabled, error.
 //
-// Xbox (provider 'xbox') works the same way with a code in the Xbox profile bio,
-// read through OpenXBL (_shared/xblClient.ts):
+// Xbox (provider 'xbox') is "Sign in with Xbox" through OpenXBL's app sign-in.
+// The person signs in with Microsoft in the app's sign-in sheet; Checkpoint
+// gets their xuid and gamertag from OpenXBL and links them. No gamertag typing,
+// no code in a bio, nothing public.
 //
-//   POST { action: 'xbox_start', provider: 'xbox', gamertag }
-//     Authorization: Bearer <user-jwt>, flag 'platforms'. Looks the gamertag up
-//     (exact lookup, never the fuzzy people search), replaces this user's
-//     earlier xbox state with a 30-minute one holding { gamertag, xuid, code }
-//     and returns { code, expiresAt }.
+//   POST { action: 'start', provider: 'xbox' }
+//     Authorization: Bearer <user-jwt>, flag 'platforms'. Same one-use 10-minute
+//     state as Steam (this user's older xbox states are replaced) and returns
+//     { url } (OpenXBL's Microsoft sign-in for Checkpoint's Azure app), or
+//     503 { error: 'xbox_unavailable' } when XBL_APP_PUBLIC_KEY is not set.
+//     OpenXBL sends the browser to getcheckpoint.app/link/xbox?code=<one-time
+//     code>; it passes no state through, so web/api/link.js only hands the code
+//     to the app (checkpoint://link/xbox?code=...) and does not call this
+//     function. Only the signed-in app can finish.
 //
-//   POST { action: 'xbox_complete', provider: 'xbox' }
-//     Authorization: Bearer <user-jwt>, flag 'platforms'. Re-reads that account
-//     (at most once per 5 s) and links it only if its Bio holds the code.
-//     Returns { ok: true } or { error: code }. The bio is never stored, and
-//     neither are RealName or Location.
+//   POST { action: 'xbox_claim', provider: 'xbox', code }
+//     Authorization: Bearer <user-jwt>, flag 'platforms'. Consumes this user's
+//     unexpired xbox state (delete-and-return, so single use), exchanges the
+//     code at OpenXBL's POST /app/claim (45 s: that call is slow) and links the
+//     xuid and gamertag it returns. Returns { ok: true } or { error: code }.
+//     The per-user app_key and the email in the answer are never stored,
+//     logged or returned.
 //
-// Error codes: bad_gamertag, xbox_unavailable, xbox_not_found, already_linked,
-// expired, too_soon, code_not_found, not_enabled, error. These two actions
-// spend a few OpenXBL calls of the app's 150 an hour; they never touch
-// platform-sync's per-run budget (a separate function and counter).
+// Error codes: invalid, expired, already_linked, xbox_unavailable, not_enabled,
+// error. The claim is one OpenXBL request that does not use XBL_API_KEY, the
+// 150-an-hour budget or platform-sync's per-run counter (a separate function).
 //
 // Secrets: STEAM_WEB_API_KEY (Steam Web API), ENGINE_SECRET (to call
-// platform-sync), PSN_NPSSO (via _shared/psnAuth.ts), XBL_API_KEY (via
-// _shared/xblClient.ts). Never log the Steam key or a Steam URL: Deno's fetch
-// errors embed the request URL, which carries the key. Never log a PSN token or
-// the NPSSO, or anything from OpenXBL (URLs carry xuids and gamertags).
+// platform-sync), PSN_NPSSO (via _shared/psnAuth.ts), XBL_APP_PUBLIC_KEY (Xbox
+// sign-in; the sign-in URL carries it). Never log the Steam key or a Steam URL:
+// Deno's fetch errors embed the request URL, which carries the key. Never log a
+// PSN token or the NPSSO, or anything from OpenXBL: not the sign-in URL, the
+// claim code, the claim request or answer, a xuid, a gamertag or an email.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import {
@@ -88,16 +96,12 @@ import {
   validOnlineId,
 } from '../_shared/psn.js'
 import { getPsnAuth, psnFetch } from '../_shared/psnAuth.ts'
-import { xblFetch } from '../_shared/xblClient.ts'
 import {
-  accountPath,
-  bioHasCode,
-  lookupPath,
-  profileXuid,
-  settingsMap,
-  validGamertag,
-  validXuid,
-  xuidFromLookup,
+  claimFrom,
+  unwrap,
+  validClaimCode,
+  XBL_APP_BASE,
+  xboxAuthUrl,
 } from '../_shared/xbox.js'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
@@ -105,15 +109,17 @@ const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!
 const ENGINE_SECRET = Deno.env.get('ENGINE_SECRET') || ''
 const STEAM_KEY = Deno.env.get('STEAM_WEB_API_KEY') || ''
+const XBL_APP_PUBLIC_KEY = (Deno.env.get('XBL_APP_PUBLIC_KEY') || '').trim()
 const SYNC_URL = `${SUPABASE_URL}/functions/v1/platform-sync`
 
 const STATE_TTL_MS = 10 * 60 * 1000
 const REFRESH_THROTTLE_MS = 10 * 60 * 1000
 const STEAM_TIMEOUT_MS = 8000
+// OpenXBL's claim is slow (another app needed 45 s).
+const XBOX_CLAIM_TIMEOUT_MS = 45 * 1000
 const MAX_QUERY_LENGTH = 4096
 const SUPPORTED = new Set(['steam', 'psn', 'xbox'])
 const PSN_STATE_TTL_MS = 30 * 60 * 1000
-const XBOX_STATE_TTL_MS = 30 * 60 * 1000
 const PSN_CHECK_GAP_MS = 5 * 1000
 
 const corsHeaders = {
@@ -166,6 +172,12 @@ async function start(req: Request, provider: string) {
   const { data: enabled, error: flagErr } = await userClient.rpc('flag_enabled', { p_key: 'platforms' })
   if (flagErr || enabled !== true) return json(403, { error: 'not_enabled' })
 
+  // Xbox needs OpenXBL's app key to build the sign-in URL at all.
+  if (provider === 'xbox' && !XBL_APP_PUBLIC_KEY) {
+    console.error('[platform-link] XBL_APP_PUBLIC_KEY is not set')
+    return json(503, { error: 'xbox_unavailable' })
+  }
+
   const admin = adminClient()
   const now = new Date()
   const { error: cleanErr } = await admin
@@ -174,6 +186,19 @@ async function start(req: Request, provider: string) {
     .eq('user_id', user.id)
     .lt('expires_at', now.toISOString())
   if (cleanErr) console.error('[platform-link] state cleanup failed:', cleanErr.message)
+
+  // One xbox state per user: starting again replaces the earlier one.
+  if (provider === 'xbox') {
+    const { error: oldErr } = await admin
+      .from('platform_link_states')
+      .delete()
+      .eq('user_id', user.id)
+      .eq('provider', 'xbox')
+    if (oldErr) {
+      console.error('[platform-link] state cleanup failed:', oldErr.message)
+      return json(500, { error: 'error' })
+    }
+  }
 
   const nonce = newNonce()
   const { error: insertErr } = await admin.from('platform_link_states').insert({
@@ -187,6 +212,7 @@ async function start(req: Request, provider: string) {
     return json(500, { error: 'error' })
   }
 
+  if (provider === 'xbox') return json(200, { url: xboxAuthUrl(XBL_APP_PUBLIC_KEY) })
   return json(200, { url: openIdLoginUrl(nonce) })
 }
 
@@ -544,137 +570,11 @@ async function psnComplete(req: Request) {
 }
 
 // ── Xbox ─────────────────────────────────────────────────────────────────────
-/** One OpenXBL GET, or null when OpenXBL is unreachable, rate limited or rejects the key. */
-async function xblGet(path: string) {
-  try {
-    return await xblFetch(path)
-  } catch {
-    console.error('[platform-link] OpenXBL request failed')
-    return null
-  }
-}
-
-async function xboxStart(req: Request, gamertagInput: unknown) {
-  const auth = await authedUser(req)
-  if (auth.response) return auth.response
-  const { user, userClient } = auth
-  if (!(await platformsEnabled(userClient))) return json(403, { error: 'not_enabled' })
-
-  const gamertag = typeof gamertagInput === 'string' ? gamertagInput.trim() : ''
-  if (!validGamertag(gamertag)) return json(400, { error: 'bad_gamertag' })
-
-  const lookup = await xblGet(lookupPath(gamertag))
-  if (!lookup || lookup.code >= 500) return json(503, { error: 'xbox_unavailable' })
-  const xuid = xuidFromLookup(lookup.content, gamertag)
-  if (!xuid) return json(404, { error: 'xbox_not_found' })
-
-  const admin = adminClient()
-  const { data: owner, error: ownerErr } = await admin
-    .from('platform_credentials')
-    .select('user_id')
-    .eq('provider', 'xbox')
-    .eq('external_id', xuid)
-    .maybeSingle()
-  if (ownerErr) {
-    console.error('[platform-link] credential lookup failed:', ownerErr.message)
-    return json(500, { error: 'error' })
-  }
-  if (owner && owner.user_id !== user.id) return json(409, { error: 'already_linked' })
-
-  const { error: cleanErr } = await admin
-    .from('platform_link_states')
-    .delete()
-    .eq('user_id', user.id)
-    .eq('provider', 'xbox')
-  if (cleanErr) {
-    console.error('[platform-link] state cleanup failed:', cleanErr.message)
-    return json(500, { error: 'error' })
-  }
-
-  const code = newLinkCode()
-  const expiresAt = new Date(Date.now() + XBOX_STATE_TTL_MS).toISOString()
-  const { error: insertErr } = await admin.from('platform_link_states').insert({
-    nonce: newNonce(),
-    user_id: user.id,
-    provider: 'xbox',
-    expires_at: expiresAt,
-    payload: { gamertag: settingsMap(lookup.content).Gamertag?.trim() || gamertag, xuid, code },
-  })
-  if (insertErr) {
-    console.error('[platform-link] state insert failed:', insertErr.message)
-    return json(500, { error: 'error' })
-  }
-
-  return json(200, { code, expiresAt })
-}
-
-async function xboxComplete(req: Request) {
-  const auth = await authedUser(req)
-  if (auth.response) return auth.response
-  const { user, userClient } = auth
-  if (!(await platformsEnabled(userClient))) return json(403, { error: 'not_enabled' })
-
-  const admin = adminClient()
-  const { data: state, error: stateErr } = await admin
-    .from('platform_link_states')
-    .select('nonce, expires_at, payload')
-    .eq('user_id', user.id)
-    .eq('provider', 'xbox')
-    .order('expires_at', { ascending: false })
-    .limit(1)
-    .maybeSingle()
-  if (stateErr) {
-    console.error('[platform-link] state lookup failed:', stateErr.message)
-    return json(500, { error: 'error' })
-  }
-  if (!state || Date.parse(state.expires_at) <= Date.now()) return json(400, { error: 'expired' })
-  const payload = state.payload && typeof state.payload === 'object' ? state.payload : {}
-  const { gamertag, xuid, code } = payload
-  if (typeof gamertag !== 'string' || !validXuid(xuid) || !isLinkCode(code)) {
-    return json(400, { error: 'expired' })
-  }
-
-  // One check per 5 s. The update only lands if lastCheckAt is still what we
-  // read, so two simultaneous taps cannot both pass.
-  const prevCheck = typeof payload.lastCheckAt === 'string' ? payload.lastCheckAt : null
-  if (prevCheck && Date.now() - Date.parse(prevCheck) < PSN_CHECK_GAP_MS) {
-    return json(429, { error: 'too_soon' })
-  }
-  let claim = admin
-    .from('platform_link_states')
-    .update({ payload: { ...payload, lastCheckAt: new Date().toISOString() } })
-    .eq('nonce', state.nonce)
-  claim = prevCheck ? claim.eq('payload->>lastCheckAt', prevCheck) : claim.is('payload->>lastCheckAt', null)
-  const { data: claimed, error: claimErr } = await claim.select('nonce')
-  if (claimErr) {
-    console.error('[platform-link] state update failed:', claimErr.message)
-    return json(500, { error: 'error' })
-  }
-  if (!claimed?.length) return json(429, { error: 'too_soon' })
-
-  // Always read the profile fresh: the bio changed after xbox_start.
-  const account = await xblGet(accountPath(xuid))
-  if (!account || account.code >= 500) return json(503, { error: 'xbox_unavailable' })
-  // The profile must still be the account the code was issued for.
-  if (profileXuid(account.content) !== xuid) return json(404, { error: 'xbox_not_found' })
-  const settings = settingsMap(account.content)
-  if (!bioHasCode(settings.Bio, code)) return json(400, { error: 'code_not_found' })
-
-  // Delete-and-return makes the state single use.
-  const { data: used, error: useErr } = await admin
-    .from('platform_link_states')
-    .delete()
-    .eq('nonce', state.nonce)
-    .eq('user_id', user.id)
-    .select('nonce')
-    .maybeSingle()
-  if (useErr) {
-    console.error('[platform-link] state delete failed:', useErr.message)
-    return json(500, { error: 'error' })
-  }
-  if (!used) return json(400, { error: 'expired' })
-
-  const userId = user.id
+/**
+ * Links an Xbox account (xuid) to a user and queues its first sync. Returns the
+ * Response to send.
+ */
+async function linkXbox(admin: any, userId: string, xuid: string, handle: string, avatarUrl: string | null) {
   const { data: prior, error: priorErr } = await admin
     .from('platform_credentials')
     .select('external_id')
@@ -711,10 +611,8 @@ async function xboxComplete(req: Request) {
   const { error: accountErr } = await admin.from('platform_accounts').upsert({
     user_id: userId,
     provider: 'xbox',
-    handle: (settings.Gamertag?.trim() || gamertag).slice(0, 64),
-    avatar_url: typeof settings.GameDisplayPicRaw === 'string' && settings.GameDisplayPicRaw.startsWith('https://')
-      ? settings.GameDisplayPicRaw
-      : null,
+    handle: handle.slice(0, 64),
+    avatar_url: avatarUrl,
     sync_status: 'pending',
   }, { onConflict: 'user_id,provider' })
   if (accountErr) {
@@ -733,6 +631,73 @@ async function xboxComplete(req: Request) {
 
   startSync(userId, 'xbox', 'link')
   return json(200, { ok: true })
+}
+
+/**
+ * POST OpenXBL's /app/claim for a one-time code. Returns { status, body } or
+ * null when OpenXBL is unreachable or too slow. Nothing about the request or
+ * the answer is logged: the answer holds a per-user app_key and an email.
+ */
+async function xboxClaimRequest(code: string) {
+  try {
+    const res = await fetch(`${XBL_APP_BASE}/claim`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ code, app_key: XBL_APP_PUBLIC_KEY }),
+      signal: AbortSignal.timeout(XBOX_CLAIM_TIMEOUT_MS),
+    })
+    const body = await res.json().catch(() => null)
+    return { status: res.status, body }
+  } catch {
+    console.error('[platform-link] OpenXBL claim request failed')
+    return null
+  }
+}
+
+async function xboxClaim(req: Request, codeInput: unknown) {
+  const auth = await authedUser(req)
+  if (auth.response) return auth.response
+  const { user, userClient } = auth
+  if (!(await platformsEnabled(userClient))) return json(403, { error: 'not_enabled' })
+
+  if (!validClaimCode(codeInput)) return json(400, { error: 'invalid' })
+  const code = codeInput as string
+
+  if (!XBL_APP_PUBLIC_KEY) {
+    console.error('[platform-link] XBL_APP_PUBLIC_KEY is not set')
+    return json(503, { error: 'xbox_unavailable' })
+  }
+
+  // Delete-and-return makes the state single use, even if the app sends the
+  // code twice at once.
+  const admin = adminClient()
+  const { data: used, error: stateErr } = await admin
+    .from('platform_link_states')
+    .delete()
+    .eq('user_id', user.id)
+    .eq('provider', 'xbox')
+    .gt('expires_at', new Date().toISOString())
+    .select('nonce')
+  if (stateErr) {
+    console.error('[platform-link] state lookup failed:', stateErr.message)
+    return json(500, { error: 'error' })
+  }
+  if (!used?.length) return json(400, { error: 'expired' })
+
+  const claimed = await xboxClaimRequest(code)
+  if (!claimed) return json(503, { error: 'xbox_unavailable' })
+  const { code: status, content } = unwrap(claimed.status, claimed.body)
+  // OpenXBL says 400 for an invalid or already used code.
+  if (status === 400) return json(400, { error: 'expired' })
+  if (status !== 200) {
+    console.error('[platform-link] OpenXBL claim status', status)
+    return json(503, { error: 'xbox_unavailable' })
+  }
+
+  const account = claimFrom(content)
+  if (!account) return json(502, { error: 'error' })
+
+  return await linkXbox(admin, user.id, account.xuid, account.gamertag, account.avatarUrl)
 }
 
 // ── refresh ──────────────────────────────────────────────────────────────────
@@ -794,8 +759,8 @@ Deno.serve(async (req: Request) => {
       return json(400, { error: 'unknown_action' })
     }
     if (provider === 'xbox') {
-      if (action === 'xbox_start') return await xboxStart(req, body?.gamertag)
-      if (action === 'xbox_complete') return await xboxComplete(req)
+      if (action === 'start') return await start(req, provider)
+      if (action === 'xbox_claim') return await xboxClaim(req, body?.code)
       if (action === 'refresh') return await refresh(req, provider)
       return json(400, { error: 'unknown_action' })
     }

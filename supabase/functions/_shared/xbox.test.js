@@ -5,12 +5,11 @@ import {
   accountPath,
   ACCOUNT_REFRESH_MS,
   achievementsFrom,
-  bioHasCode,
   changedXboxTitles,
+  claimFrom,
   gamerscoreFromDelta,
   igdbSearchTerm,
   legacyAchievementsPath,
-  lookupPath,
   minutesFrom,
   modernAchievementsPath,
   pickIgdbForXbox,
@@ -24,18 +23,18 @@ import {
   titlesFrom,
   titlesPath,
   unwrap,
-  validGamertag,
+  validClaimCode,
   validXuid,
   x360AchievementsPath,
+  xboxAuthUrl,
   xboxSignature,
-  xuidFromLookup,
+  XBL_APP_BASE,
   XBL_BASE,
   XBOX_PLATFORMS,
 } from './xbox.js'
 
 // Fixtures are shaped like the OpenXBL probe output, with made-up values.
 const XUID = '2500000000000001'
-const OTHER_XUID = '2500000000000002'
 
 function settings(map) {
   return Object.entries(map).map(([id, value]) => ({ id, value }))
@@ -59,40 +58,15 @@ const ACCOUNT = profile({
   UniqueModernGamertag: 'Test Pilot',
 })
 
-const SUFFIXED = profile({
-  Gamertag: 'Test Pilot',
-  ModernGamertag: 'Test Pilot',
-  ModernGamertagSuffix: '1234',
-  UniqueModernGamertag: 'Test Pilot#1234',
-})
-
 describe('constants', () => {
   it('uses OpenXBL v2 and the Xbox + PC IGDB platforms', () => {
     assert.equal(XBL_BASE, 'https://api.xbl.io/v2')
+    assert.equal(XBL_APP_BASE, 'https://api.xbl.io/app')
     assert.deepEqual([...XBOX_PLATFORMS].sort((a, b) => a - b), [6, 12, 49, 169])
   })
 
   it('re-exports igdbSearchTerm from psn.js', () => {
     assert.equal(igdbSearchTerm('Halo™ "Infinite"'), 'Halo Infinite')
-  })
-})
-
-describe('validGamertag', () => {
-  it('accepts letters, digits and inner spaces, trimmed', () => {
-    for (const ok of ['a', 'Test Pilot', '  Test Pilot  ', 'Pilot 42', 'ABCDEFGHIJKLMNOP', 'Zoë Ünal']) {
-      assert.equal(validGamertag(ok), true, ok)
-    }
-  })
-
-  it('accepts a "#" suffix of 1-4 digits', () => {
-    for (const ok of ['Test#1', 'Test Pilot#1234']) assert.equal(validGamertag(ok), true, ok)
-  })
-
-  it('rejects empty, only spaces, too long, odd characters and bad suffixes', () => {
-    for (const bad of ['', '   ', 'ABCDEFGHIJKLMNOPQ', 'a_b', 'a-b', 'a.b', 'a/b', 'Test#', 'Test#12345', 'Test#12a', '#1234', ' #1234', 'a#1#2']) {
-      assert.equal(validGamertag(bad), false, JSON.stringify(bad))
-    }
-    for (const bad of [null, undefined, 42, {}, []]) assert.equal(validGamertag(bad), false)
   })
 })
 
@@ -121,6 +95,101 @@ describe('unwrap', () => {
   })
 })
 
+describe('xboxAuthUrl', () => {
+  it('points at the app sign-in with the key trimmed', () => {
+    assert.equal(xboxAuthUrl(' made-up-key '), 'https://api.xbl.io/app/auth/made-up-key')
+  })
+
+  it('encodes characters that are not safe in a path', () => {
+    assert.equal(xboxAuthUrl('a/b?c d#e'), 'https://api.xbl.io/app/auth/a%2Fb%3Fc%20d%23e')
+  })
+
+  it('is null for an empty, blank or non-string key', () => {
+    for (const bad of ['', '   ', '\t\n', null, undefined, 42, {}, []]) assert.equal(xboxAuthUrl(bad), null, JSON.stringify(bad))
+  })
+})
+
+describe('validClaimCode', () => {
+  it('accepts 1-2048 characters with no whitespace or control characters', () => {
+    for (const ok of ['a', 'abc123', 'Ab-9_x.Z~=', 'x'.repeat(2048)]) assert.equal(validClaimCode(ok), true, ok.slice(0, 20))
+  })
+
+  it('rejects empty, spaces, tabs, newlines and control characters', () => {
+    for (const bad of ['', ' ', 'a b', ' abc', 'abc ', 'a\tb', 'a\nb', 'a\rb', 'a\u0000b', 'a\u001fb', 'a\u007fb', 'a\u0085b', 'a\u00a0b']) {
+      assert.equal(validClaimCode(bad), false, JSON.stringify(bad))
+    }
+  })
+
+  it('rejects 2049 characters and anything that is not a string', () => {
+    assert.equal(validClaimCode('x'.repeat(2049)), false)
+    for (const bad of [null, undefined, 42, {}, ['abc']]) assert.equal(validClaimCode(bad), false)
+  })
+})
+
+describe('claimFrom', () => {
+  // Shaped like POST /app/claim's answer, with made-up values.
+  const CLAIM = {
+    app_key: 'made-up-user-app-key',
+    xuid: XUID,
+    gamertag: 'Test Pilot',
+    avatar: 'https://images-eds-ssl.xboxlive.com/image?url=abc',
+    email: 'someone@example.invalid',
+  }
+
+  it('reads xuid, gamertag and avatar from a plain body', () => {
+    assert.deepEqual(claimFrom(CLAIM), {
+      xuid: XUID,
+      gamertag: 'Test Pilot',
+      avatarUrl: 'https://images-eds-ssl.xboxlive.com/image?url=abc',
+    })
+  })
+
+  it('reads the same from an envelope after unwrap', () => {
+    const { code, content } = unwrap(200, { content: CLAIM, code: 200 })
+    assert.equal(code, 200)
+    assert.equal(claimFrom(content).xuid, XUID)
+    assert.equal(claimFrom(unwrap(200, CLAIM).content).gamertag, 'Test Pilot')
+  })
+
+  it('never carries app_key or email', () => {
+    const out = claimFrom(CLAIM)
+    assert.deepEqual(Object.keys(out).sort(), ['avatarUrl', 'gamertag', 'xuid'])
+    const text = JSON.stringify(out)
+    assert.equal(text.includes('made-up-user-app-key'), false)
+    assert.equal(text.includes('example.invalid'), false)
+  })
+
+  it('is null for a missing or non-digit xuid', () => {
+    for (const xuid of [undefined, null, '', 'abc', '12 3', '12.3', '1'.repeat(21), {}]) {
+      assert.equal(claimFrom({ ...CLAIM, xuid }), null, JSON.stringify(xuid))
+    }
+    const { xuid: _drop, ...noXuid } = CLAIM
+    assert.equal(claimFrom(noXuid), null)
+  })
+
+  it('accepts a whole-number xuid', () => {
+    assert.equal(claimFrom({ ...CLAIM, xuid: 2500000000000001 }).xuid, XUID)
+    assert.equal(claimFrom({ ...CLAIM, xuid: 1.5 }), null)
+  })
+
+  it('trims the gamertag and needs 1-64 characters', () => {
+    assert.equal(claimFrom({ ...CLAIM, gamertag: '  Test Pilot  ' }).gamertag, 'Test Pilot')
+    assert.equal(claimFrom({ ...CLAIM, gamertag: 'x'.repeat(64) }).gamertag.length, 64)
+    for (const gamertag of ['', '   ', 'x'.repeat(65), undefined, null, 42]) {
+      assert.equal(claimFrom({ ...CLAIM, gamertag }), null, JSON.stringify(gamertag))
+    }
+  })
+
+  it('drops an avatar that is not https', () => {
+    assert.equal(claimFrom({ ...CLAIM, avatar: 'http://images.example.invalid/a.png' }).avatarUrl, null)
+    for (const avatar of [undefined, null, '', 42]) assert.equal(claimFrom({ ...CLAIM, avatar }).avatarUrl, null)
+  })
+
+  it('is null for a body that is not an object', () => {
+    for (const bad of [null, undefined, 'x', 42, [], [CLAIM]]) assert.equal(claimFrom(bad), null)
+  })
+})
+
 describe('settingsMap', () => {
   it('returns only the settings this app reads', () => {
     assert.deepEqual(settingsMap(ACCOUNT), {
@@ -146,79 +215,11 @@ describe('settingsMap', () => {
   })
 })
 
-describe('xuidFromLookup', () => {
-  it('matches the typed gamertag in any case', () => {
-    for (const typed of ['Test Pilot', 'test pilot', 'TEST PILOT', '  Test Pilot  ']) {
-      assert.equal(xuidFromLookup(ACCOUNT, typed), XUID, typed)
-    }
-  })
-
-  it('collapses runs of spaces but does not ignore them', () => {
-    assert.equal(xuidFromLookup(ACCOUNT, 'Test   Pilot'), XUID)
-    assert.equal(xuidFromLookup(ACCOUNT, 'TestPilot'), null)
-    assert.equal(xuidFromLookup(profile({ Gamertag: 'Night Owl' }), 'Nightowl'), null)
-  })
-
-  it('is null for a lookalike with extra letters', () => {
-    const owl = profile({ Gamertag: 'Night Owl', ModernGamertag: 'Night Owl', UniqueModernGamertag: 'Night Owl' })
-    assert.equal(xuidFromLookup(owl, 'Night Owl'), XUID)
-    assert.equal(xuidFromLookup(owl, 'Night Owls'), null)
-    assert.equal(xuidFromLookup(owl, 'Night Owl2'), null)
-    assert.equal(xuidFromLookup(owl, 'The Night Owl'), null)
-    assert.equal(xuidFromLookup(owl, 'Night Ow'), null)
-  })
-
-  it('compares a typed "#1234" suffix against UniqueModernGamertag', () => {
-    assert.equal(xuidFromLookup(SUFFIXED, 'Test Pilot#1234'), XUID)
-    assert.equal(xuidFromLookup(SUFFIXED, 'test pilot#1234'), XUID)
-    assert.equal(xuidFromLookup(SUFFIXED, 'Test Pilot#9999'), null)
-    assert.equal(xuidFromLookup(ACCOUNT, 'Test Pilot#1234'), null)
-  })
-
-  it('accepts the name without a suffix against Gamertag / ModernGamertag', () => {
-    assert.equal(xuidFromLookup(SUFFIXED, 'Test Pilot'), XUID)
-  })
-
-  it('is null for a different name, no profile, or a non-digit id', () => {
-    assert.equal(xuidFromLookup(ACCOUNT, 'Someone Else'), null)
-    assert.equal(xuidFromLookup({ profileUsers: [] }, 'Test Pilot'), null)
-    assert.equal(xuidFromLookup(null, 'Test Pilot'), null)
-    assert.equal(xuidFromLookup(profile({ Gamertag: 'Test Pilot' }, 'abc123'), 'Test Pilot'), null)
-    assert.equal(xuidFromLookup(ACCOUNT, ''), null)
-  })
-
-  it('only looks at the first profile', () => {
-    const two = {
-      profileUsers: [
-        { id: OTHER_XUID, settings: settings({ Gamertag: 'Other Person' }) },
-        { id: XUID, settings: settings({ Gamertag: 'Test Pilot' }) },
-      ],
-    }
-    assert.equal(xuidFromLookup(two, 'Test Pilot'), null)
-    assert.equal(xuidFromLookup(two, 'Other Person'), OTHER_XUID)
-  })
-})
-
 describe('profileXuid', () => {
   it('is the first profile id when it is digits', () => {
     assert.equal(profileXuid(ACCOUNT), XUID)
     assert.equal(profileXuid(profile({}, 'x')), null)
     assert.equal(profileXuid(null), null)
-  })
-})
-
-describe('bioHasCode', () => {
-  it('finds the code as a whole token, any case', () => {
-    assert.equal(bioHasCode('hello CP-7Q4K there', 'CP-7Q4K'), true)
-    assert.equal(bioHasCode('cp-7q4k', 'CP-7Q4K'), true)
-    assert.equal(bioHasCode('', 'CP-7Q4K'), false)
-  })
-
-  it('does not match a look-alike code or a longer token', () => {
-    assert.equal(bioHasCode('CP-7Q4X', 'CP-7Q4K'), false)
-    assert.equal(bioHasCode('CP-7Q4K2', 'CP-7Q4K'), false)
-    assert.equal(bioHasCode('XCP-7Q4K', 'CP-7Q4K'), false)
-    assert.equal(bioHasCode('CP-7Q4K', 'not a code'), false)
   })
 })
 
@@ -595,12 +596,6 @@ describe('pickIgdbForXbox', () => {
 })
 
 describe('request paths', () => {
-  it('builds the lookup path with the gamertag encoded, "#" included', () => {
-    assert.equal(lookupPath('Test Pilot'), '/friends/search/Test%20Pilot')
-    assert.equal(lookupPath('  Test Pilot#1234 '), '/friends/search/Test%20Pilot%231234')
-    assert.equal(lookupPath('bad/name'), null)
-  })
-
   it('builds account, title list and per-title paths for digit ids only', () => {
     assert.equal(accountPath(XUID), `/account/${XUID}`)
     assert.equal(titlesPath(XUID), `/achievements/player/${XUID}`)
