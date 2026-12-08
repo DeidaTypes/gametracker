@@ -14,6 +14,7 @@ const SECTION_NAMES = {
   showcase: 'Showcase',
   insights: 'Insights',
   hunting: 'Hunting',
+  collections: 'Collections',
   rarest: 'Rarest',
   games: 'Games',
 }

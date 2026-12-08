@@ -1,0 +1,86 @@
+/* ============================================================
+   Achievements "Add to collection" popup. The buttons are AchUi kit
+   components; the collection rows are list rows (.ach-page__row) at 52
+   high. The top bar comes from qaComposerModal.css.
+   Off-grid sizes the design asks for (18, 52) are calc() over the
+   --space-* tokens.
+   ============================================================ */
+
+.ach-collect {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: calc(var(--space-16) + var(--space-2));
+  padding: calc(var(--space-16) + var(--space-2));
+  text-align: left;
+}
+
+.ach-collect__list {
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+}
+
+/* 52 high: the shared list row, a little shorter. */
+.ach-collect__row {
+  min-height: calc(var(--space-48) + var(--space-4));
+  transition: opacity var(--motion-seg-out) var(--ease-fade);
+}
+
+.ach-collect__row:active {
+  opacity: 0.7;
+}
+
+.ach-collect__row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.ach-collect__row--sk {
+  cursor: default;
+}
+
+.ach-collect__row--sk + .ach-collect__row--sk {
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* The check keeps its 20px slot when empty so the text never moves. */
+.ach-collect__check {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  color: var(--accent);
+}
+
+.ach-collect__note {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--text-secondary);
+}
+
+/* Top bar slots: equal widths keep the title centered. */
+.ach-collect__slot {
+  display: flex;
+  align-items: center;
+  min-width: var(--space-64);
+}
+
+.ach-collect__slot--end {
+  justify-content: flex-end;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ach-collect__row {
+    transition: none;
+  }
+}
+
+body[data-reduce-motion='true'] .ach-collect__row {
+  transition: none;
+}

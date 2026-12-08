@@ -1,7 +1,7 @@
 import React, { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { LuChevronLeft } from 'react-icons/lu'
-import { Gamepad2, Pin, SlidersHorizontal } from 'lucide-react'
+import { Gamepad2, Layers, Pin, Plus, SlidersHorizontal } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { useProfileRouteUser } from '../hooks/useProfileRouteUser'
 import { getProfile } from '../services/profileService'
@@ -51,6 +51,7 @@ import MenuSheet from '../components/MenuSheet'
 import AchievementViewModal, { GAME_GROUPS, GAME_SORTS } from '../components/AchievementViewModal'
 import { AchChip, AchIconButton, AchTextAction } from '../components/AchUi'
 import AchievementCustomizeModal from '../components/AchievementCustomizeModal'
+import AchievementCollectionModal, { useCollectionList } from '../components/AchievementCollectionModal'
 import AchievementShowcaseModal from '../components/AchievementShowcaseModal'
 import useAchievementsViewState from '../hooks/useAchievementsViewState'
 import Skeleton from '../components/Skeleton'
@@ -503,6 +504,46 @@ function RareCard({ item, onOpen }) {
   )
 }
 
+/** One collection in the Collections row: up to three overlapping icons, title, count. */
+function CollectionCard({ collection, own, onOpen }) {
+  const count = collection.itemCount
+  const sub = `${count} ${count === 1 ? 'achievement' : 'achievements'}`
+  return (
+    <button type="button" className="ach-page__ccard" onClick={() => onOpen(collection)}>
+      <span className="ach-page__ccard-icons" aria-hidden="true">
+        {collection.preview.length > 0 ? (
+          collection.preview.map((entry, i) => (
+            <span key={i} className="ach-page__ccard-icon">
+              <AchievementIcon iconUrl={entry.iconUrl} size={34} radius={10} trophySize={16} />
+            </span>
+          ))
+        ) : (
+          <span className="ach-page__ccard-icon">
+            <span className="ach-icon ach-icon--well ach-page__ccard-empty">
+              <Layers size={16} />
+            </span>
+          </span>
+        )}
+      </span>
+      <span className="ach-page__ccard-title">{collection.title}</span>
+      <span className="ach-page__ccard-sub">
+        {sub}
+        {own && !collection.isPublic ? ' · private' : ''}
+      </span>
+    </button>
+  )
+}
+
+function CollectionSkeletons() {
+  return (
+    <div className="ach-page__rare" aria-hidden="true">
+      {[0, 1].map((i) => (
+        <Skeleton key={i} className="ach-page__ccard-sk" />
+      ))}
+    </div>
+  )
+}
+
 /** Stands in for the whole section stack until the page's layout is known. */
 function SectionsSkeleton() {
   return (
@@ -876,6 +917,8 @@ function PlatformTab({
   showcase,
   isOwnProfile,
   tracked,
+  collections,
+  onNewCollection,
   canEditShowcase,
   onEditShowcase,
   onRetryShowcase,
@@ -1126,6 +1169,58 @@ function PlatformTab({
     />
   )
 
+  // Collections: the owner's own (private ones too) with a New card at the end;
+  // a visitor gets the public ones, and nothing at all when there are none.
+  const openCollection = (collection) => {
+    // Record where the list is before leaving, so Back lands here.
+    onViewChange({ scrollTop: mainScrollTop() })
+    navigate(
+      `${location.pathname.replace(/\/+$/, '')}/collection/${encodeURIComponent(collection.id)}`,
+      { state: { collection } },
+    )
+  }
+  const shownCollections = isOwnProfile
+    ? collections.items
+    : collections.items.filter((collection) => collection.isPublic)
+  let collectionsBlock = null
+  if (isOwnProfile || (collections.loaded && shownCollections.length > 0)) {
+    collectionsBlock = (
+      <>
+        <div className="ach-page__section">
+          <h2 className="ach-page__section-title">Collections</h2>
+        </div>
+        {collections.error ? (
+          <div className="ach-page__inline">
+            <InlineErrorBanner message={LOAD_ERROR} onRetry={collections.retry} />
+          </div>
+        ) : (
+          <Arrive ready={collections.loaded} placeholder={<CollectionSkeletons />}>
+            <div className="ach-page__rare">
+              {shownCollections.map((collection) => (
+                <CollectionCard
+                  key={collection.id}
+                  collection={collection}
+                  own={isOwnProfile}
+                  onOpen={openCollection}
+                />
+              ))}
+              {isOwnProfile ? (
+                <button
+                  type="button"
+                  className="ach-page__ccard ach-page__ccard--new"
+                  onClick={onNewCollection}
+                >
+                  <Plus size={20} aria-hidden="true" />
+                  <span>New</span>
+                </button>
+              ) : null}
+            </div>
+          </Arrive>
+        )}
+      </>
+    )
+  }
+
   const rarestBlock =
     !rareReady || rare.items.length > 0 ? (
       <>
@@ -1209,6 +1304,7 @@ function PlatformTab({
     showcase: showcaseBlock,
     insights: insightsBlock,
     hunting: huntingBlock,
+    collections: collectionsBlock,
     rarest: rarestBlock,
     games: gamesBlock,
   }
@@ -1290,6 +1386,11 @@ function AchievementsPage() {
   // The owner's notes and tracked achievements (peek-seeded; nothing is read
   // for a visitor).
   const marks = useAchievementMarks(userId, isOwnProfile)
+
+  // The collections on this page (the owner's all, a visitor's public ones),
+  // peek-seeded. The create popup is the owner's only.
+  const collections = useCollectionList(userId)
+  const [collectionOpen, setCollectionOpen] = useState(false)
 
   // The owner's saved page layout: read once per page (not per tab) and seeded
   // from its peek, so a back navigation paints the saved order at once.
@@ -1584,6 +1685,8 @@ function AchievementsPage() {
               showcase={showcase}
               isOwnProfile={isOwnProfile}
               tracked={marks.tracked}
+              collections={collections}
+              onNewCollection={() => setCollectionOpen(true)}
               canEditShowcase={prefsLoaded && showcaseLoaded}
               onEditShowcase={() => setShowcaseOpen(true)}
               onRetryShowcase={() => setShowcaseRetry((n) => n + 1)}
@@ -1650,6 +1753,13 @@ function AchievementsPage() {
             sections={layout.sections}
             showcaseMode={layout.showcaseMode}
             onSaved={handleSaved}
+          />
+          <AchievementCollectionModal
+            isOpen={collectionOpen}
+            onClose={() => setCollectionOpen(false)}
+            onSaved={(created) =>
+              collections.mutate((items) => [created, ...items.filter((c) => c.id !== created.id)])
+            }
           />
         </>
       ) : null}

@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { LuChevronRight, LuTrophy } from 'react-icons/lu'
-import { Pencil, Pin, Target } from 'lucide-react'
+import { Layers, Pencil, Pin, Target } from 'lucide-react'
 import CenteredModal from './CenteredModal'
 import AchievementNoteModal from './AchievementNoteModal'
+import AchievementCollectPickerModal, { useCollectionMembership } from './AchievementCollectPickerModal'
 import { AchTextAction, AchTile } from './AchUi'
 import { showToast } from './Toast'
 import { runAfterSlide } from '../motion/xMotion'
+import { useAuth } from '../contexts/AuthContext'
 import {
   getAchievementPagePrefsCached,
   getPlatformNotesCached,
@@ -338,11 +340,13 @@ function AchievementDetailModal({ item, isOpen, onClose, gamePath, canAct = fals
   const path = item ? gamePath : lastPath.current
 
   const [noteOpen, setNoteOpen] = useState(false)
-  // The Note popup sits over this one: Escape closes only the top one.
-  const noteOpenRef = useRef(false)
-  noteOpenRef.current = noteOpen
+  const [collectOpen, setCollectOpen] = useState(false)
+  // The Note and Add to collection popups sit over this one: Escape closes
+  // only the top one.
+  const overRef = useRef(false)
+  overRef.current = noteOpen || collectOpen
   const closeDetail = useCallback(() => {
-    if (!noteOpenRef.current) onClose()
+    if (!overRef.current) onClose()
   }, [onClose])
   // A pin or unpin in flight: the tile shows the result at once.
   const [pending, setPending] = useState(null)
@@ -367,6 +371,9 @@ function AchievementDetailModal({ item, isOpen, onClose, gamePath, canAct = fals
 
   // ── Owner only: the action tiles and the note ──
   const acts = canAct && Boolean(shown) && Boolean(marks)
+  const { user: authUser } = useAuth()
+  // Which collections hold this achievement (read only while the popup is up).
+  const collect = useCollectionMembership(authUser?.id || null, shown, acts && isOpen)
   const key = shown ? itemKey(shown) : ''
   const note = acts ? marks.notes?.get(key) || '' : ''
   const tracking = acts && Boolean(marks.tracked?.some((entry) => itemKey(entry) === key))
@@ -512,6 +519,12 @@ function AchievementDetailModal({ item, isOpen, onClose, gamePath, canAct = fals
                   />
                 )}
                 <AchTile
+                  icon={<Layers />}
+                  label="Collect"
+                  active={collect.inAny}
+                  onClick={() => setCollectOpen(true)}
+                />
+                <AchTile
                   icon={<Pencil />}
                   label="Note"
                   active={Boolean(note)}
@@ -528,6 +541,13 @@ function AchievementDetailModal({ item, isOpen, onClose, gamePath, canAct = fals
           onClose={() => setNoteOpen(false)}
           note={note}
           onSave={(text) => marks.saveNote(shown, text)}
+        />
+      ) : null}
+      {acts ? (
+        <AchievementCollectPickerModal
+          isOpen={collectOpen}
+          onClose={() => setCollectOpen(false)}
+          collect={collect}
         />
       ) : null}
     </>
