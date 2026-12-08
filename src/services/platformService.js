@@ -165,6 +165,34 @@ export async function getPlatformGames(userId, provider) {
 }
 
 /**
+ * One game's achievements for one player: unlocked first (newest first), then
+ * locked (most common first). Empty when the viewer may not see them.
+ *
+ * @param {string} userId
+ * @param {string} provider
+ * @param {string} gameId the platform's own game id
+ */
+export async function getPlatformGameAchievements(userId, provider, gameId) {
+  if (!userId || !provider || !gameId) return []
+  const { data, error } = await supabase.rpc('get_platform_game_achievements', {
+    p_user: userId,
+    p_provider: provider,
+    p_game: gameId,
+  })
+  if (error) throw error
+  return (data || []).map((row) => ({
+    achievementId: row.achievement_id,
+    name: row.name,
+    description: row.description ?? null,
+    iconUrl: httpsOrNull(row.icon_url),
+    grade: row.grade ?? null,
+    percent: numberOrNull(row.global_percent),
+    unlockedAt: row.unlocked_at ?? null,
+    unlocked: row.is_unlocked === true,
+  }))
+}
+
+/**
  * Choose which platform leads the profile. null = All platforms.
  *
  * @param {'steam'|'xbox'|'psn'|null} provider

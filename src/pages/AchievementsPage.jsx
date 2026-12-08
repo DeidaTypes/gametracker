@@ -25,12 +25,13 @@ import {
 } from '../utils/platformDisplay'
 import { PLATFORM_ICONS } from '../components/platformIcons'
 import MenuSheet from '../components/MenuSheet'
-import { AchTextAction } from '../components/AchUi'
+import { AchIconButton, AchTextAction } from '../components/AchUi'
 import useAchievementsViewState from '../hooks/useAchievementsViewState'
 import Skeleton from '../components/Skeleton'
 import InlineErrorBanner from '../components/InlineErrorBanner'
 import ContentSwap, { Arrive } from '../components/motion/ContentSwap'
 import { AchievementSplit } from '../components/ProfileAchievementsCard'
+import AchievementRow from '../components/AchievementRow'
 import AchievementDetailModal, {
   AchievementIcon,
   rarityClass,
@@ -75,7 +76,7 @@ function validSort(list, id, fallback) {
 }
 
 /** Calls onNear whenever the node scrolls into (or near) view. */
-function useNearView(node, onNear) {
+export function useNearView(node, onNear) {
   useEffect(() => {
     if (!node || typeof IntersectionObserver === 'undefined') return undefined
     const observer = new IntersectionObserver(
@@ -104,29 +105,6 @@ function UnlockRowSkeletons({ count = 6 }) {
         </div>
       ))}
     </div>
-  )
-}
-
-function UnlockRow({ item, onOpen }) {
-  const platform = PLATFORM_NAMES[item.provider] || item.provider
-  return (
-    <button type="button" className="ach-page__row" onClick={() => onOpen(item)}>
-      <AchievementIcon iconUrl={item.iconUrl} size={40} radius={10} trophySize={20} />
-      <span className="ach-page__row-text">
-        <span className="ach-page__row-name">{item.name}</span>
-        <span className="ach-page__row-sub">
-          {[item.gameTitle, platform].filter(Boolean).join(' · ')}
-        </span>
-      </span>
-      {item.percent !== null ? (
-        <span className="ach-page__row-pct">
-          <span className={`ach-page__row-pct-value ${rarityClass(item.percent)}`}>
-            {formatPercent(item.percent)}
-          </span>
-          <span className="ach-page__row-pct-label">of players</span>
-        </span>
-      ) : null}
-    </button>
   )
 }
 
@@ -213,7 +191,7 @@ function AllTab({ rows, userId, onSelectTab, onOpenItem, initialSort, onViewChan
           {list.items.length > 0 ? (
             <div className="ach-page__box">
               {list.items.map((item, i) => (
-                <UnlockRow
+                <AchievementRow
                   key={`${item.provider}:${item.gameId}:${item.achievementId}:${i}`}
                   item={item}
                   onOpen={onOpenItem}
@@ -354,14 +332,9 @@ function GameRow({ game, cover, onOpen }) {
   const pct = hasAchievements ? Math.min(100, Math.floor((unlocked / total) * 100)) : 0
   const hours = formatHours(game.minutes)
   const last = formatLastPlayed(game.lastPlayedAt)
-  const Tag = game.igdbGameId ? 'button' : 'div'
 
   return (
-    <Tag
-      type={game.igdbGameId ? 'button' : undefined}
-      className={`ach-page__game${game.igdbGameId ? ' ach-page__game--tap' : ''}`}
-      onClick={game.igdbGameId ? () => onOpen(game.igdbGameId) : undefined}
-    >
+    <button type="button" className="ach-page__game ach-page__game--tap" onClick={() => onOpen(game)}>
       {cover ? (
         <img className="ach-page__cover" src={cover} alt="" loading="lazy" decoding="async" />
       ) : (
@@ -396,12 +369,13 @@ function GameRow({ game, cover, onOpen }) {
           {last ? <span className="ach-page__game-last">{last}</span> : null}
         </span>
       ) : null}
-    </Tag>
+    </button>
   )
 }
 
 function PlatformTab({ row, userId, onOpenItem, initialSort, initialCount, onViewChange }) {
   const navigate = useNavigate()
+  const location = useLocation()
   const provider = row.provider
   const [rare, setRare] = useState({ key: '', items: [] })
   const [games, setGames] = useState({ key: '', items: [], error: false })
@@ -534,10 +508,13 @@ function PlatformTab({ row, userId, onOpenItem, initialSort, initialCount, onVie
                     key={game.gameId}
                     game={game}
                     cover={game.igdbGameId ? covers.get(String(game.igdbGameId)) : null}
-                    onOpen={(id) => {
+                    onOpen={(opened) => {
                       // Record where the list is before leaving, so Back lands here.
                       onViewChange({ scrollTop: mainScrollTop() })
-                      navigate(`/game/${id}`)
+                      navigate(
+                        `${location.pathname.replace(/\/+$/, '')}/${provider}/${encodeURIComponent(opened.gameId)}`,
+                        { state: { game: opened } },
+                      )
                     }}
                   />
                 ))}
@@ -748,14 +725,11 @@ function AchievementsPage() {
   return (
     <div className="ach-page">
       <header className="ach-page__header">
-        <button
-          type="button"
-          className="ach-page__back"
+        <AchIconButton
+          label="Go back"
+          icon={<LuChevronLeft aria-hidden="true" />}
           onClick={() => navigate(-1)}
-          aria-label="Go back"
-        >
-          <LuChevronLeft size={22} aria-hidden="true" />
-        </button>
+        />
         <div className="ach-page__header-center">
           <h1 className="ach-page__title text-title">Achievements</h1>
           {!loading && !failed && subtitle ? (

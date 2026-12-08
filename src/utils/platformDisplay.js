@@ -238,3 +238,55 @@ export function sortGames(games, mode) {
     return String(a.title ?? '').localeCompare(String(b.title ?? ''), 'en-US')
   })
 }
+
+/**
+ * Next up: the locked achievements people unlock most, highest percent first.
+ * Locked items with no percent are left out. Returns a new array.
+ */
+export function nextUp(items, n = 3) {
+  return (items || [])
+    .filter((item) => item && !item.unlocked && isNum(item.percent))
+    .sort((a, b) => b.percent - a.percent)
+    .slice(0, Math.max(0, n))
+}
+
+const RARE_TIERS = new Set(['rare', 'very', 'ultra'])
+
+/**
+ * One game's list for a tab ('unlocked' | 'locked') and chip ('all' | 'rare').
+ * 'rare' keeps rare, very rare and ultra rare (an unknown percent is not rare).
+ * Unlocked: newest first, no date last. Locked: highest percent first, no
+ * percent last. Returns a new array.
+ */
+export function filterAchievements(items, { tab, chip } = {}) {
+  const wantLocked = tab === 'locked'
+  const kept = (items || []).filter((item) => {
+    if (!item || Boolean(item.unlocked) === wantLocked) return false
+    return chip === 'rare' ? RARE_TIERS.has(rarityTier(item.percent)) : true
+  })
+  const key = wantLocked
+    ? (item) => (isNum(item.percent) ? item.percent : null)
+    : (item) => timeOrNull(item.unlockedAt)
+  return kept.sort((a, b) => {
+    const ka = key(a)
+    const kb = key(b)
+    if (ka === null && kb !== null) return 1
+    if (kb === null && ka !== null) return -1
+    if (ka === null && kb === null) return 0
+    return kb - ka
+  })
+}
+
+/** { unlocked, total, pct (floor, 0-100), left, complete } for one game row. */
+export function gameProgress(game) {
+  const total = isNum(game?.total) && game.total > 0 ? game.total : 0
+  const unlocked = isNum(game?.unlocked) && game.unlocked > 0 ? game.unlocked : 0
+  const pct = total > 0 ? Math.min(100, Math.floor((unlocked / total) * 100)) : 0
+  return {
+    unlocked,
+    total,
+    pct,
+    left: Math.max(0, total - unlocked),
+    complete: total > 0 && unlocked >= total,
+  }
+}

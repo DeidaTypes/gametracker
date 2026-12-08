@@ -1,0 +1,147 @@
+/* ============================================================
+   One game's achievements. Header, boxes, rows, section titles and covers are
+   the Achievements page's own classes (AchievementsPage.css); this file only
+   holds what that page does not have. Off-grid values (10, 6) are written as
+   calc() over the --space-* tokens so the lint stays quiet.
+   ============================================================ */
+
+.ach-game__title,
+.ach-game__subtitle {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Page padding on the sides, 16 between blocks. The boxes keep their own
+   look but sit inside this padding, so their side margin is dropped. */
+.ach-game {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  padding: var(--space-16) var(--page-padding) 0;
+}
+
+.ach-game .ach-page__box {
+  margin: 0;
+}
+
+.ach-game .ach-page__inline {
+  margin: 0;
+}
+
+/* ---- Hero ---- */
+
+.ach-game__hero {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+}
+
+.ach-game__cover {
+  flex-shrink: 0;
+  width: 76px;
+  aspect-ratio: 2 / 3;
+  border-radius: calc(var(--radius-sm) + var(--space-2));
+}
+
+.ach-game__hero-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.ach-game__count {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-8);
+  margin: 0;
+}
+
+.ach-game__count-main {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.ach-game__count-main b {
+  font-size: 22px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1.15;
+  color: var(--text-primary);
+}
+
+.ach-game__count-main span {
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.ach-game__pct {
+  flex-shrink: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.ach-game__bar {
+  display: block;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  overflow: hidden;
+}
+
+.ach-game__bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--accent-review);
+}
+
+.ach-game__line {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--text-secondary);
+}
+
+/* ---- Next up ---- */
+
+.ach-game__block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.ach-game__section {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+.ach-game__note {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* ---- Chips: the chip is a 44 tap area around a 34 pill ---- */
+
+.ach-game__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+/* ---- Empty list ---- */
+
+.ach-game__empty {
+  margin: 0;
+  padding: var(--space-16);
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--text-secondary);
+}

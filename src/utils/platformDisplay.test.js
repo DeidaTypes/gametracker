@@ -15,6 +15,9 @@ import {
   cardLine,
   pageGrid,
   sortGames,
+  nextUp,
+  filterAchievements,
+  gameProgress,
 } from './platformDisplay.js'
 
 const NOW = new Date(2026, 11, 6, 12, 0, 0) // Dec 6, 2026, local noon
@@ -223,4 +226,99 @@ test('sortGames', () => {
   assert.deepEqual(ids('completion'), ['2', '1', '5', '4', '3'])
   assert.deepEqual(games, snapshot, 'input is not mutated')
   assert.notEqual(sortGames(games, 'recent'), games)
+})
+
+const ach = (id, unlocked, percent, unlockedAt = null) => ({
+  achievementId: id,
+  name: id,
+  unlocked,
+  percent,
+  unlockedAt,
+})
+
+test('nextUp', () => {
+  const items = [
+    ach('a', true, 90, '2026-01-01T00:00:00Z'),
+    ach('b', false, 40),
+    ach('c', false, 75),
+    ach('d', false, null),
+    ach('e', false, 2),
+    ach('f', false, 60),
+  ]
+  const snapshot = JSON.parse(JSON.stringify(items))
+  assert.deepEqual(nextUp(items).map((i) => i.achievementId), ['c', 'f', 'b'])
+  assert.deepEqual(nextUp(items, 2).map((i) => i.achievementId), ['c', 'f'])
+  assert.deepEqual(nextUp(items, 10).map((i) => i.achievementId), ['c', 'f', 'b', 'e'])
+  assert.deepEqual(nextUp(items, 0), [])
+  assert.deepEqual(nextUp([]), [])
+  assert.deepEqual(nextUp(null), [])
+  assert.deepEqual(nextUp([ach('x', false, null), ach('y', true, 50)]), [])
+  assert.deepEqual(items, snapshot, 'input is not mutated')
+})
+
+test('filterAchievements', () => {
+  const items = [
+    ach('u-old', true, 50, '2026-01-01T00:00:00Z'),
+    ach('u-new', true, 0.5, '2026-12-01T00:00:00Z'),
+    ach('u-none', true, 20, null),
+    ach('u-rare', true, 8, '2026-06-01T00:00:00Z'),
+    ach('u-nopct', true, null, '2026-03-01T00:00:00Z'),
+    ach('l-low', false, 3),
+    ach('l-high', false, 80),
+    ach('l-none', false, null),
+    ach('l-mid', false, 9.9),
+  ]
+  const snapshot = JSON.parse(JSON.stringify(items))
+  const ids = (opts) => filterAchievements(items, opts).map((i) => i.achievementId)
+
+  assert.deepEqual(ids({ tab: 'unlocked', chip: 'all' }), [
+    'u-new',
+    'u-rare',
+    'u-nopct',
+    'u-old',
+    'u-none',
+  ])
+  assert.deepEqual(ids({ tab: 'unlocked', chip: 'rare' }), ['u-new', 'u-rare'])
+  assert.deepEqual(ids({ tab: 'locked', chip: 'all' }), ['l-high', 'l-mid', 'l-low', 'l-none'])
+  assert.deepEqual(ids({ tab: 'locked', chip: 'rare' }), ['l-mid', 'l-low'])
+  assert.deepEqual(filterAchievements([], { tab: 'locked', chip: 'all' }), [])
+  assert.deepEqual(filterAchievements(null, { tab: 'unlocked', chip: 'rare' }), [])
+  assert.deepEqual(items, snapshot, 'input is not mutated')
+})
+
+test('gameProgress', () => {
+  assert.deepEqual(gameProgress({ unlocked: 12, total: 40 }), {
+    unlocked: 12,
+    total: 40,
+    pct: 30,
+    left: 28,
+    complete: false,
+  })
+  assert.equal(gameProgress({ unlocked: 1, total: 3 }).pct, 33, 'floors')
+  assert.equal(gameProgress({ unlocked: 199, total: 200 }).pct, 99, 'never rounds up to 100')
+  assert.deepEqual(gameProgress({ unlocked: 40, total: 40 }), {
+    unlocked: 40,
+    total: 40,
+    pct: 100,
+    left: 0,
+    complete: true,
+  })
+  assert.deepEqual(gameProgress({ unlocked: 0, total: 0 }), {
+    unlocked: 0,
+    total: 0,
+    pct: 0,
+    left: 0,
+    complete: false,
+  })
+  assert.deepEqual(gameProgress({ unlocked: 5, total: 0 }).complete, false)
+  assert.equal(gameProgress({ unlocked: 50, total: 40 }).pct, 100, 'capped at 100')
+  assert.equal(gameProgress({ unlocked: 50, total: 40 }).left, 0)
+  assert.deepEqual(gameProgress(null), { unlocked: 0, total: 0, pct: 0, left: 0, complete: false })
+  assert.deepEqual(gameProgress({ unlocked: null, total: 10 }), {
+    unlocked: 0,
+    total: 10,
+    pct: 0,
+    left: 10,
+    complete: false,
+  })
 })

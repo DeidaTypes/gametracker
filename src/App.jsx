@@ -102,6 +102,8 @@ const PostDetail = React.lazy(() => import('./pages/PostDetail'))
 const GamePosts = React.lazy(() => import('./pages/GamePosts'))
 // Settings > Connected accounts. Lazy here for the same reason as PostDetail.
 const SettingsConnected = React.lazy(() => import('./pages/SettingsConnected'))
+// One game's achievements for one player. Lazy here for the same reason.
+const AchievementGamePage = React.lazy(() => import('./pages/AchievementGamePage'))
 // Dev-only visual harnesses. Lazily imported and only registered when
 // import.meta.env.DEV is true so they're stripped from production bundles.
 const ReviewCardDemo = import.meta.env.DEV
@@ -1662,6 +1664,16 @@ function AppContent() {
               }
             />
             <Route
+              path="/user/:username/achievements/:provider/:gameId"
+              element={
+                <RequireAuth>
+                  <ErrorBoundary>
+                    <PageTransition swipeBack><LazyScreen><AchievementGamePage /></LazyScreen></PageTransition>
+                  </ErrorBoundary>
+                </RequireAuth>
+              }
+            />
+            <Route
               path="/user/:username/badges"
               element={
                 <RequireAuth>
@@ -1745,6 +1757,16 @@ function AppContent() {
                 <RequireAuth>
                   <ErrorBoundary>
                     <PageTransition swipeBack><LazyScreen><UserAchievementsPage /></LazyScreen></PageTransition>
+                  </ErrorBoundary>
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/user/id/:userId/achievements/:provider/:gameId"
+              element={
+                <RequireAuth>
+                  <ErrorBoundary>
+                    <PageTransition swipeBack><LazyScreen><AchievementGamePage /></LazyScreen></PageTransition>
                   </ErrorBoundary>
                 </RequireAuth>
               }

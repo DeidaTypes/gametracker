@@ -30,25 +30,6 @@
   z-index: 10;
 }
 
-.ach-page__back {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-full);
-  border: none;
-  background: transparent;
-  color: var(--color-text-primary);
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: background var(--transition-fast);
-}
-
-.ach-page__back:hover {
-  background: var(--color-surface);
-}
-
 .ach-page__header-center {
   display: flex;
   flex-direction: column;
@@ -223,6 +204,13 @@
 
 .ach-page__row--sk {
   cursor: default;
+}
+
+/* A locked achievement's icon, dimmed. */
+.ach-page__row-icon--locked {
+  display: inline-flex;
+  flex-shrink: 0;
+  opacity: 0.55;
 }
 
 .ach-page__row-text {
@@ -602,7 +590,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ach-page__back,
   .ach-page__tab {
     transition: none;
   }
