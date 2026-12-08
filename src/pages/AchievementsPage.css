@@ -190,19 +190,10 @@
   color: var(--text-primary);
 }
 
-/* 44pt tap area, pulled back so the section row keeps its title's height. */
-.ach-page__sort {
-  min-height: 44px;
+/* The sort label is an AchTextAction (44pt tap area), pulled back so the
+   section row keeps its title's height. */
+.ach-page__section .ach-ui-text {
   margin-block: calc(-1 * (var(--space-12) + var(--space-2)));
-  padding: 0;
-  border: none;
-  background: none;
-  font-family: var(--font-body);
-  font-size: 13px;
-  font-weight: var(--font-weight-semibold);
-  color: var(--accent);
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
 }
 
 .ach-page__sentinel {

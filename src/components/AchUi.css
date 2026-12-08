@@ -1,0 +1,291 @@
+/* ── Achievements button kit ─────────────────────────────────────────────────
+   One set of seven controls for every achievements screen (AchUi.jsx).
+   Locked sizes: primary 48, secondary 44, chip 34 inside a 44 tap area,
+   segment option 44, text action 44 tap area, icon button 44 x 44, tile 62.
+   14px radius = calc(var(--radius-md) + var(--space-2)).
+
+   States, identical for all seven:
+     pressed        opacity 0.7, no scale
+     disabled       opacity 0.4 (the button carries aria-disabled too)
+     focus-visible  2px --accent outline, 2px offset
+     Reduce Motion  no transition
+   The global rule in index.css gives every button a 44px minimum on phones, so
+   the small shapes (chip, text) are drawn inside a 44px element. */
+
+.ach-ui-btn,
+.ach-ui-chip,
+.ach-ui-seg__option,
+.ach-ui-text,
+.ach-ui-icon-btn,
+.ach-ui-tile {
+  box-sizing: border-box;
+  margin: 0;
+  font-family: var(--font-body);
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+  transition: opacity var(--motion-seg-out) var(--ease-fade);
+}
+
+.ach-ui-btn:active:not(:disabled):not([aria-disabled='true']),
+.ach-ui-chip:active:not(:disabled):not([aria-disabled='true']),
+.ach-ui-seg__option:active:not(:disabled):not([aria-disabled='true']),
+.ach-ui-text:active:not(:disabled):not([aria-disabled='true']),
+.ach-ui-icon-btn:active:not(:disabled):not([aria-disabled='true']),
+.ach-ui-tile:active:not(:disabled):not([aria-disabled='true']) {
+  opacity: 0.7;
+}
+
+.ach-ui-btn:disabled,
+.ach-ui-chip:disabled,
+.ach-ui-seg__option:disabled,
+.ach-ui-text:disabled,
+.ach-ui-icon-btn:disabled,
+.ach-ui-tile:disabled,
+.ach-ui-btn[aria-disabled='true'],
+.ach-ui-chip[aria-disabled='true'],
+.ach-ui-text[aria-disabled='true'],
+.ach-ui-icon-btn[aria-disabled='true'],
+.ach-ui-tile[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.ach-ui-btn:focus-visible,
+.ach-ui-seg__option:focus-visible,
+.ach-ui-text:focus-visible,
+.ach-ui-icon-btn:focus-visible,
+.ach-ui-tile:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The chip's 44px button is invisible; the ring wraps the 34px pill. */
+.ach-ui-chip:focus-visible {
+  outline: none;
+}
+
+.ach-ui-chip:focus-visible .ach-ui-chip__face {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ── AchButton ── */
+
+.ach-ui-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--space-4) + var(--space-2));
+  padding: 0 var(--space-20);
+  border-radius: calc(var(--radius-md) + var(--space-2));
+  white-space: nowrap;
+}
+
+.ach-ui-btn--primary {
+  height: 48px;
+  border: none;
+  background: var(--accent);
+  color: var(--color-on-accent);
+  font-size: 15px;
+  font-weight: var(--font-weight-bold);
+}
+
+.ach-ui-btn--secondary {
+  height: 44px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: var(--font-weight-semibold);
+}
+
+.ach-ui-btn--full {
+  display: flex;
+  width: 100%;
+}
+
+.ach-ui-btn__icon {
+  display: inline-flex;
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.ach-ui-btn__icon > svg,
+.ach-ui-chip__icon > svg,
+.ach-ui-icon-btn__icon > svg,
+.ach-ui-tile__icon > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ── AchChip ── */
+
+.ach-ui-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-secondary);
+}
+
+.ach-ui-chip__face {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--space-4) + var(--space-2));
+  height: 34px;
+  padding: 0 var(--space-12);
+  box-sizing: border-box;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-full);
+  background: var(--bg-surface);
+  font-size: 13px;
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+}
+
+.ach-ui-chip--selected {
+  color: var(--text-primary);
+}
+
+.ach-ui-chip--selected .ach-ui-chip__face {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-surface));
+}
+
+.ach-ui-chip__icon {
+  display: inline-flex;
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+/* ── AchSegment ── */
+
+.ach-ui-seg {
+  display: flex;
+  padding: calc(var(--space-4) * 0.75);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+.ach-ui-seg__option {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  height: 44px;
+  padding: 0 var(--space-8);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: var(--font-weight-semibold);
+}
+
+.ach-ui-seg__option--selected {
+  background: var(--bg-surface-2);
+  color: var(--text-primary);
+}
+
+.ach-ui-seg__count {
+  color: var(--text-tertiary);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* ── AchTextAction ── */
+
+.ach-ui-text {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: var(--font-weight-semibold);
+}
+
+/* ── AchIconButton ── */
+
+.ach-ui-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: calc(var(--radius-md) + var(--space-2));
+  background: none;
+  color: var(--text-primary);
+}
+
+.ach-ui-icon-btn__icon {
+  display: inline-flex;
+  width: 22px;
+  height: 22px;
+}
+
+/* ── AchTile ── */
+
+.ach-ui-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--space-4) + var(--space-2));
+  height: 62px;
+  padding: 0 var(--space-8);
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius-md) + var(--space-2));
+  background: var(--bg-surface-2);
+  color: var(--text-primary);
+}
+
+.ach-ui-tile--active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-surface-2));
+}
+
+.ach-ui-tile__icon {
+  display: inline-flex;
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.ach-ui-tile__label {
+  font-size: 12px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ach-ui-btn,
+  .ach-ui-chip,
+  .ach-ui-seg__option,
+  .ach-ui-text,
+  .ach-ui-icon-btn,
+  .ach-ui-tile {
+    transition: none;
+  }
+}
+
+body[data-reduce-motion='true'] .ach-ui-btn,
+body[data-reduce-motion='true'] .ach-ui-chip,
+body[data-reduce-motion='true'] .ach-ui-seg__option,
+body[data-reduce-motion='true'] .ach-ui-text,
+body[data-reduce-motion='true'] .ach-ui-icon-btn,
+body[data-reduce-motion='true'] .ach-ui-tile {
+  transition: none;
+}

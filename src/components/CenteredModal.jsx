@@ -139,6 +139,9 @@ if (typeof HTMLElement !== 'undefined' && !HTMLElement.prototype.focus.cmHeld) {
  *   ariaLabel         dialog aria-label
  *   maxWidth          card max width in px (default 360)
  *   dismissOnBackdrop whether tapping the backdrop calls onClose (default true)
+ *   grab              whether the grab line (the swipe-down handle) shows
+ *                      (default true). false: no line and no swipe-down; the
+ *                      backdrop, Escape and the box's own button still close it.
  *   steady            submit boxes only. true: the card hugs its content up to
  *                      the height left with the keyboard up; 'fill': it takes
  *                      that height. The size never follows the keyboard, the
@@ -154,6 +157,7 @@ function CenteredModal({
   ariaLabel,
   maxWidth = 360,
   dismissOnBackdrop = true,
+  grab = true,
   steady = false,
 }) {
   const { reduced } = useMotionPreference()
@@ -304,13 +308,15 @@ function CenteredModal({
                 aria-modal="true"
                 aria-label={ariaLabel}
                 data-kb-keep={steady ? '' : undefined}
-                {...dragProps}
+                {...(grab ? dragProps : null)}
               >
-                <div
-                  className="cm-grab"
-                  aria-hidden="true"
-                  onPointerDown={startDrag}
-                />
+                {grab ? (
+                  <div
+                    className="cm-grab"
+                    aria-hidden="true"
+                    onPointerDown={startDrag}
+                  />
+                ) : null}
                 {children}
               </motion.div>
             </motion.div>

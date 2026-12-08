@@ -77,7 +77,7 @@ function AchievementDetailModal({ item, isOpen, onClose }) {
   }
 
   return (
-    <CenteredModal isOpen={isOpen} onClose={onClose} ariaLabel="Achievement" maxWidth={360}>
+    <CenteredModal isOpen={isOpen} onClose={onClose} ariaLabel="Achievement" maxWidth={360} grab={false}>
       <div className="qa-cmp-topbar">
         <span aria-hidden="true" />
         <span className="qa-cmp-topbar-title">Achievement</span>

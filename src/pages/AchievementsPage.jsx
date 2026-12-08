@@ -25,6 +25,8 @@ import {
 } from '../utils/platformDisplay'
 import { PLATFORM_ICONS } from '../components/platformIcons'
 import MenuSheet from '../components/MenuSheet'
+import { AchTextAction } from '../components/AchUi'
+import useAchievementsViewState from '../hooks/useAchievementsViewState'
 import Skeleton from '../components/Skeleton'
 import InlineErrorBanner from '../components/InlineErrorBanner'
 import ContentSwap, { Arrive } from '../components/motion/ContentSwap'
@@ -60,6 +62,16 @@ function unlockedOf(row) {
 
 function httpsOrNull(url) {
   return typeof url === 'string' && url.startsWith('https://') ? url : null
+}
+
+/** The app's one scroller (see App.jsx). */
+function mainScrollTop() {
+  return document.querySelector('.main-content')?.scrollTop ?? 0
+}
+
+/** A saved sort id, or the default when it is missing or no longer offered. */
+function validSort(list, id, fallback) {
+  return list.some((s) => s.id === id) ? id : fallback
 }
 
 /** Calls onNear whenever the node scrolls into (or near) view. */
@@ -118,8 +130,8 @@ function UnlockRow({ item, onOpen }) {
   )
 }
 
-function AllTab({ rows, userId, onSelectTab, onOpenItem }) {
-  const [sort, setSort] = useState('rarest')
+function AllTab({ rows, userId, onSelectTab, onOpenItem, initialSort, onViewChange }) {
+  const [sort, setSort] = useState(() => validSort(UNLOCK_SORTS, initialSort, 'rarest'))
   const [sortOpen, setSortOpen] = useState(false)
   const [retry, setRetry] = useState(0)
   const [list, setList] = useState({ key: '', items: [], done: false, error: false })
@@ -128,6 +140,10 @@ function AllTab({ rows, userId, onSelectTab, onOpenItem }) {
 
   const key = `${userId}:${sort}:${retry}`
   const total = rows.reduce((sum, row) => sum + unlockedOf(row), 0)
+
+  useEffect(() => {
+    onViewChange({ allSort: sort })
+  }, [sort, onViewChange])
 
   useEffect(() => {
     let alive = true
@@ -185,9 +201,7 @@ function AllTab({ rows, userId, onSelectTab, onOpenItem }) {
 
       <div className="ach-page__section">
         <h2 className="ach-page__section-title">Every achievement</h2>
-        <button type="button" className="ach-page__sort" onClick={() => setSortOpen(true)}>
-          {sortLabel}
-        </button>
+        <AchTextAction onClick={() => setSortOpen(true)}>{sortLabel}</AchTextAction>
       </div>
 
       {ready && list.error ? (
@@ -386,15 +400,17 @@ function GameRow({ game, cover, onOpen }) {
   )
 }
 
-function PlatformTab({ row, userId, onOpenItem }) {
+function PlatformTab({ row, userId, onOpenItem, initialSort, initialCount, onViewChange }) {
   const navigate = useNavigate()
   const provider = row.provider
   const [rare, setRare] = useState({ key: '', items: [] })
   const [games, setGames] = useState({ key: '', items: [], error: false })
   const [retry, setRetry] = useState(0)
-  const [gamesSort, setGamesSort] = useState('recent')
+  const [gamesSort, setGamesSort] = useState(() => validSort(GAME_SORTS, initialSort, 'recent'))
   const [sortOpen, setSortOpen] = useState(false)
-  const [count, setCount] = useState(GAMES_PAGE)
+  const [count, setCount] = useState(() =>
+    Number.isFinite(initialCount) && initialCount > GAMES_PAGE ? Math.floor(initialCount) : GAMES_PAGE,
+  )
   const [covers, setCovers] = useState(() => new Map())
   const [sentinel, setSentinel] = useState(null)
   const requested = useRef(new Set())
@@ -451,6 +467,10 @@ function PlatformTab({ row, userId, onOpenItem }) {
     })
   }, [visibleGames])
 
+  useEffect(() => {
+    onViewChange({ gamesSort, count })
+  }, [gamesSort, count, onViewChange])
+
   const showMore = useCallback(() => {
     setCount((n) => n + GAMES_PAGE)
   }, [])
@@ -499,9 +519,7 @@ function PlatformTab({ row, userId, onOpenItem }) {
           <div className="ach-page__section">
             <h2 className="ach-page__section-title">Games</h2>
             {gamesReady && !games.error ? (
-              <button type="button" className="ach-page__sort" onClick={() => setSortOpen(true)}>
-                {gameSortLabel}
-              </button>
+              <AchTextAction onClick={() => setSortOpen(true)}>{gameSortLabel}</AchTextAction>
             ) : null}
           </div>
           {gamesReady && games.error ? (
@@ -516,7 +534,11 @@ function PlatformTab({ row, userId, onOpenItem }) {
                     key={game.gameId}
                     game={game}
                     cover={game.igdbGameId ? covers.get(String(game.igdbGameId)) : null}
-                    onOpen={(id) => navigate(`/game/${id}`)}
+                    onOpen={(id) => {
+                      // Record where the list is before leaving, so Back lands here.
+                      onViewChange({ scrollTop: mainScrollTop() })
+                      navigate(`/game/${id}`)
+                    }}
                   />
                 ))}
                 {count < sorted.length ? (
@@ -568,8 +590,26 @@ function AchievementsPage() {
 
   const [fetched, setFetched] = useState({ userId: null, rows: [], error: false })
   const [reload, setReload] = useState(0)
-  const [picked, setPicked] = useState(null)
+  // Back from a game returns to the same tab, sorts and loaded rows. The value
+  // is per history entry; a fresh visit finds none and starts as it always did.
+  const { saved, save } = useAchievementsViewState(location.key)
+  const restoreRef = useRef(saved)
+  const [picked, setPicked] = useState(() => (typeof saved?.tab === 'string' ? saved.tab : null))
   const [selected, setSelected] = useState(null)
+
+  // Scroll offset: App.jsx already puts .main-content back on a back navigation
+  // (it records the offset as the page is left), so it is only recorded here
+  // for a reload. App resets the scroller to 0 before this page unmounts, so
+  // an unmount that reads 0 does not overwrite the real offset.
+  useEffect(() => {
+    const saveScroll = () => save({ scrollTop: mainScrollTop() })
+    window.addEventListener('pagehide', saveScroll)
+    return () => {
+      window.removeEventListener('pagehide', saveScroll)
+      const top = mainScrollTop()
+      if (top > 0) save({ scrollTop: top })
+    }
+  }, [save])
 
   useEffect(() => {
     if (!userId) return undefined
@@ -609,6 +649,22 @@ function AchievementsPage() {
   else if (!hasAll && visibleRows[0]) defaultTab = visibleRows[0].provider
   const tab = isTab(picked) ? picked : defaultTab
 
+  // The saved sorts and count belong to the saved tab only, and only until the
+  // user picks another tab (the new tab then starts with its own defaults).
+  const restored = restoreRef.current && restoreRef.current.tab === tab ? restoreRef.current : null
+
+  const pick = (next) => {
+    if (next === tab) return
+    restoreRef.current = null
+    setPicked(next)
+    save({ tab: next, allSort: 'rarest', gamesSort: 'recent', count: GAMES_PAGE })
+  }
+
+  const settled = !loading && !failed && visibleRows.length > 0
+  useEffect(() => {
+    if (settled) save({ tab })
+  }, [settled, tab, save])
+
   const total = visibleRows.reduce((sum, row) => sum + unlockedOf(row), 0)
   let subtitle = null
   if (visibleRows.length >= 2) subtitle = `${formatCount(total)} across ${visibleRows.length} platforms`
@@ -646,7 +702,7 @@ function AchievementsPage() {
               role="tab"
               aria-selected={tab === 'all'}
               className={`ach-page__tab${tab === 'all' ? ' ach-page__tab--active' : ''}`}
-              onClick={() => setPicked('all')}
+              onClick={() => pick('all')}
             >
               All
             </button>
@@ -658,7 +714,7 @@ function AchievementsPage() {
               role="tab"
               aria-selected={tab === row.provider}
               className={`ach-page__tab${tab === row.provider ? ' ach-page__tab--active' : ''}`}
-              onClick={() => setPicked(row.provider)}
+              onClick={() => pick(row.provider)}
             >
               {PLATFORM_NAMES[row.provider]}
             </button>
@@ -669,11 +725,20 @@ function AchievementsPage() {
             <AllTab
               rows={visibleRows}
               userId={userId}
-              onSelectTab={setPicked}
+              onSelectTab={pick}
               onOpenItem={setSelected}
+              initialSort={restored?.allSort}
+              onViewChange={save}
             />
           ) : activeRow ? (
-            <PlatformTab row={activeRow} userId={userId} onOpenItem={setSelected} />
+            <PlatformTab
+              row={activeRow}
+              userId={userId}
+              onOpenItem={setSelected}
+              initialSort={restored?.gamesSort}
+              initialCount={restored?.count}
+              onViewChange={save}
+            />
           ) : null}
         </ContentSwap>
       </>
