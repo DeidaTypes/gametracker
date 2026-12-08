@@ -1,0 +1,97 @@
+/* ============================================================
+   Achievements Customize popup (section order, switches, what the
+   Showcase shows). Every control is an AchUi kit component or the
+   shared IOSSwitch; this file only lays them out. The top bar comes
+   from qaComposerModal.css.
+   Off-grid sizes the design asks for (18, 52) are calc() over the
+   --space-* tokens.
+   ============================================================ */
+
+.ach-cust {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: calc(var(--space-16) + var(--space-2));
+  text-align: left;
+}
+
+.ach-cust__label {
+  margin: 0 0 var(--space-4);
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1.3;
+  color: var(--text-secondary);
+}
+
+.ach-cust__list + .ach-cust__label {
+  margin-top: calc(var(--space-16) + var(--space-2));
+}
+
+.ach-cust__label + .ach-ui-seg {
+  margin-bottom: calc(var(--space-16) + var(--space-2));
+}
+
+.ach-cust__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 52 high; the surface fill keeps a row opaque while it is dragged. */
+.ach-cust__row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: calc(var(--space-48) + var(--space-4));
+  background: var(--bg-surface);
+  list-style: none;
+}
+
+.ach-cust__row + .ach-cust__row {
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* The grip is the only drag start: no scrolling or text selection from it. */
+.ach-cust__grip {
+  flex: none;
+  margin-left: calc(-1 * var(--space-12));
+  color: var(--text-tertiary);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.ach-cust__grip:active {
+  cursor: grabbing;
+}
+
+.ach-cust__name {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.3;
+  color: var(--text-primary);
+}
+
+.ach-cust__always {
+  flex: none;
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.3;
+  color: var(--text-secondary);
+}
+
+/* Top bar slots: equal widths keep the title centered. */
+.ach-cust__slot {
+  display: flex;
+  align-items: center;
+  min-width: var(--space-64);
+}
+
+.ach-cust__slot--end {
+  justify-content: flex-end;
+}

@@ -1,0 +1,155 @@
+/* ============================================================
+   Achievements Showcase popup (what the Showcase shows, three slots,
+   and the picker). Every control is an AchUi kit component; this
+   file only lays them out. The top bar comes from qaComposerModal.css.
+   Off-grid sizes the design asks for (18, 52) are calc() over the
+   --space-* tokens.
+   ============================================================ */
+
+.ach-show {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: calc(var(--space-16) + var(--space-2));
+  text-align: left;
+}
+
+.ach-show__label {
+  margin: calc(var(--space-16) + var(--space-2)) 0 var(--space-4);
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1.3;
+  color: var(--text-secondary);
+}
+
+.ach-show__note {
+  margin: calc(var(--space-16) + var(--space-2)) 0 0;
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--text-secondary);
+}
+
+/* The primary button sits below whatever the mode shows. */
+.ach-show > .ach-ui-btn--primary {
+  margin-top: calc(var(--space-16) + var(--space-2));
+}
+
+/* ---- Slots ---- */
+
+.ach-show__slots {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 52 high at least; the surface fill keeps a row opaque while it is dragged. */
+.ach-show__slot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: calc(var(--space-48) + var(--space-4));
+  background: var(--bg-surface);
+  list-style: none;
+}
+
+.ach-show__slot + .ach-show__slot {
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* The grip is the only drag start: no scrolling or text selection from it. */
+.ach-show__grip {
+  flex: none;
+  margin-left: calc(-1 * var(--space-12));
+  color: var(--text-tertiary);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.ach-show__grip:active {
+  cursor: grabbing;
+}
+
+.ach-show__text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-left: var(--space-8);
+}
+
+.ach-show__name {
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.25;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ach-show__game {
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.25;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ach-show__empty {
+  display: flex;
+  align-items: center;
+  min-height: calc(var(--space-48) + var(--space-4));
+}
+
+.ach-show__slots + .ach-show__empty,
+.ach-show__empty + .ach-show__empty,
+.ach-show__slot + .ach-show__empty {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.ach-show__slots:empty + .ach-show__empty {
+  border-top: 0;
+}
+
+/* ---- Step 2: the unlocks to pick from ---- */
+
+.ach-show__list {
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+}
+
+.ach-show__pick + .ach-show__pick {
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* Picked already: dimmed like any disabled control, and not tappable. */
+.ach-show__pick--taken {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.ach-show__sentinel {
+  height: 1px;
+}
+
+/* Top bar slots: equal widths keep the title centered. */
+.ach-show__bar-slot {
+  display: flex;
+  align-items: center;
+  min-width: var(--space-64);
+}
+
+.ach-show__bar-slot--end {
+  justify-content: flex-end;
+}

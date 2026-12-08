@@ -1,19 +1,25 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { LuChevronLeft } from 'react-icons/lu'
-import { Gamepad2 } from 'lucide-react'
+import { Gamepad2, SlidersHorizontal } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { useProfileRouteUser } from '../hooks/useProfileRouteUser'
 import { getProfile } from '../services/profileService'
 import { peekSWR } from '../services/swrCache'
 import { runAfterSlide } from '../motion/xMotion'
 import {
+  getAchievementPagePrefsCached,
   getCoversByIgdbIdsCached,
   getPlatformGamesCached,
+  getPlatformInsightsCached,
+  getPlatformShowcaseCached,
   getPlatformSummaryCached,
   getPlatformUnlocksCached,
+  peekAchievementPagePrefs,
   peekPlatformCovers,
   peekPlatformGames,
+  peekPlatformInsights,
+  peekPlatformShowcase,
   peekPlatformSummary,
   peekPlatformUnlocks,
 } from '../services/platformService'
@@ -28,14 +34,19 @@ import {
   filterGames,
   formatSyncedAgo,
   headline,
+  insightBars,
+  normalizeSections,
   pageGrid,
+  rarityParts,
   rarityTier,
   sortGames,
 } from '../utils/platformDisplay'
 import { PLATFORM_ICONS } from '../components/platformIcons'
 import MenuSheet from '../components/MenuSheet'
 import AchievementViewModal, { GAME_SORTS } from '../components/AchievementViewModal'
-import { AchIconButton, AchTextAction } from '../components/AchUi'
+import { AchChip, AchIconButton, AchTextAction } from '../components/AchUi'
+import AchievementCustomizeModal from '../components/AchievementCustomizeModal'
+import AchievementShowcaseModal from '../components/AchievementShowcaseModal'
 import useAchievementsViewState from '../hooks/useAchievementsViewState'
 import Skeleton from '../components/Skeleton'
 import InlineErrorBanner from '../components/InlineErrorBanner'
@@ -52,6 +63,24 @@ import './AchievementsPage.css'
 const UNLOCKS_PAGE = 50
 const GAMES_PAGE = 60
 const RARE_COUNT = 5
+const SHOWCASE_COUNT = 3
+const INSIGHT_YEARS = 3
+const YEAR_BARS = 12
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+]
+const MONTH_LETTERS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D']
 const LOAD_ERROR = "Couldn't load. Tap to retry."
 
 const UNLOCK_SORTS = [
@@ -425,13 +454,279 @@ function HeadlineBox({ row }) {
   )
 }
 
-function RareSkeletons() {
+function RareSkeletons({ count = RARE_COUNT }) {
   return (
     <div className="ach-page__rare" aria-hidden="true">
-      {Array.from({ length: RARE_COUNT }, (_, i) => (
+      {Array.from({ length: count }, (_, i) => (
         <Skeleton key={i} className="ach-page__rcard-sk" />
       ))}
     </div>
+  )
+}
+
+/** One achievement card in a horizontal row (Showcase and Rarest share it). */
+function RareCard({ item, onOpen }) {
+  return (
+    <button type="button" className="ach-page__rcard" onClick={() => onOpen(item)}>
+      <AchievementIcon iconUrl={item.iconUrl} size={28} radius={8} trophySize={16} />
+      <span className="ach-page__rcard-name">{item.name}</span>
+      {item.gameTitle ? <span className="ach-page__rcard-game">{item.gameTitle}</span> : null}
+      {item.percent !== null ? (
+        <span className={`ach-page__rcard-pct ${rarityClass(item.percent)}`}>
+          {RARITY_LABEL[rarityTier(item.percent)]} · {formatPercent(item.percent)}
+        </span>
+      ) : null}
+    </button>
+  )
+}
+
+/** Stands in for the whole section stack until the page's layout is known. */
+function SectionsSkeleton() {
+  return (
+    <div aria-hidden="true">
+      <div className="ach-page__section">
+        <Skeleton width={72} height={20} />
+      </div>
+      <GameRowSkeletons />
+    </div>
+  )
+}
+
+// ── Insights ────────────────────────────────────────────────────────────────
+
+/** The newest INSIGHT_YEARS years, newest first. */
+function newestYears(years) {
+  const list = Array.isArray(years) ? years.filter((y) => Number.isInteger(y)) : []
+  return [...new Set(list)].sort((a, b) => b - a).slice(0, INSIGHT_YEARS)
+}
+
+/**
+ * One cached insights read, seeded from its peek so a remount paints the data
+ * on the first render. When the key changes the last data stays up until the
+ * new data arrives (no height change); `year` says which year that data is for.
+ */
+function useInsightsRead(userId, provider, year, enabled) {
+  const key = `${userId}:${provider}:${year ?? 'all'}`
+  const [state, setState] = useState(() => {
+    const warm = enabled ? peekPlatformInsights(userId, { provider, year }) : undefined
+    return warm
+      ? { key, year, data: warm, error: false }
+      : { key: '', year, data: null, error: false }
+  })
+  const [retry, setRetry] = useState(0)
+  const shown = useRef(state)
+  shown.current = state
+
+  useEffect(() => {
+    if (!enabled) return undefined
+    let alive = true
+    getPlatformInsightsCached(userId, { provider, year }, { force: retry > 0 })
+      .then((data) => {
+        if (!alive) return
+        runAfterSlide(
+          () => {
+            if (!alive) return
+            setState((prev) =>
+              prev.key === key && !prev.error && sameData(prev.data, data)
+                ? prev
+                : { key, year, data, error: false },
+            )
+          },
+          { placeholder: shown.current.data === null },
+        )
+      })
+      .catch((err) => {
+        console.error('[achievements] insights failed:', err)
+        // Data already on screen stays; the banner is only for nothing to show.
+        if (alive) {
+          setState((prev) =>
+            prev.key === key || prev.data ? prev : { key, year, data: null, error: true },
+          )
+        }
+      })
+    return () => {
+      alive = false
+    }
+  }, [userId, provider, year, key, enabled, retry])
+
+  return {
+    data: state.data,
+    year: state.year,
+    error: state.error && state.data === null,
+    retry: () => setRetry((n) => n + 1),
+  }
+}
+
+function insightsSummary(data, year, best) {
+  const parts = []
+  parts.push(
+    year === null
+      ? `${formatCount(data.total)} unlocked`
+      : `${formatCount(data.total)} unlocked in ${year}`,
+  )
+  if (best) parts.push(year === null ? `Best year: ${best}` : `Best month: ${best}`)
+  const rarity = rarityParts(data.rarity)
+  if (rarity.length > 0) {
+    parts.push(`By rarity: ${rarity.map((p) => `${formatCount(p.count)} ${p.label.toLowerCase()}`).join(', ')}`)
+  }
+  return `${parts.join('. ')}.`
+}
+
+function InsightsBox({ data, year }) {
+  const isYear = year !== null && Array.isArray(data.byMonth)
+  let bars = []
+  let labels = []
+  let best = ''
+  let bestLabel = ''
+  if (isYear) {
+    bars = insightBars(data.byMonth)
+    labels = MONTH_LETTERS
+    const peak = bars.findIndex((b) => b.peak)
+    if (peak >= 0) {
+      best = MONTH_NAMES[peak].slice(0, 3)
+      bestLabel = MONTH_NAMES[peak]
+    }
+  } else if (Array.isArray(data.byYear)) {
+    const rows = [...data.byYear].sort((a, b) => a.year - b.year)
+    const all = insightBars(rows.map((r) => r.count))
+    const peak = all.findIndex((b) => b.peak)
+    if (peak >= 0) {
+      best = String(rows[peak].year)
+      bestLabel = best
+    }
+    bars = all.slice(-YEAR_BARS)
+    labels = rows.slice(-YEAR_BARS).map((r) => String(r.year).slice(-2))
+  }
+  const start = YEAR_BARS - bars.length + 1
+  const parts = rarityParts(data.rarity)
+  const n = data.total
+
+  return (
+    <div
+      className="ach-page__box ach-page__ins"
+      role="group"
+      aria-label={insightsSummary(data, isYear ? year : null, bestLabel)}
+    >
+      <p className="ach-page__ins-row">
+        <b>{isYear ? `${formatCount(n)} unlocked in ${year}` : `${formatCount(n)} unlocked`}</b>
+        {n > 0 && best ? <span>{isYear ? `Best month: ${best}` : `Best year: ${best}`}</span> : null}
+      </p>
+
+      {bars.length > 0 ? (
+        <>
+          <div className="ach-page__ins-bars" aria-hidden="true">
+            {bars.map((bar, i) => (
+              <i
+                key={i}
+                className={`ach-page__ins-bar${bar.peak ? ' ach-page__ins-bar--peak' : ''}`}
+                style={{ height: `${bar.ratio * 100}%`, gridColumnStart: start + i }}
+              />
+            ))}
+          </div>
+          <div className="ach-page__ins-labels" aria-hidden="true">
+            {labels.map((label, i) => (
+              <span key={i} style={{ gridColumnStart: start + i }}>
+                {label}
+              </span>
+            ))}
+          </div>
+        </>
+      ) : null}
+
+      {parts.length > 0 ? (
+        <>
+          <div className="ach-page__ins-rule" />
+          <p className="ach-page__ins-row">
+            <b>By rarity</b>
+          </p>
+          <div className="ach-page__ins-stack" aria-hidden="true">
+            {parts.map((part) => (
+              <i
+                key={part.tier}
+                className={`ach-page__ins-seg ach-page__ins-seg--${part.tier} ach-rarity--${part.tier}`}
+                style={{ flexGrow: part.count }}
+              />
+            ))}
+          </div>
+          <div className="ach-page__ins-legend" aria-hidden="true">
+            {parts.map((part) => (
+              <span key={part.tier}>
+                <i
+                  className={`ach-page__ins-dot ach-page__ins-dot--${part.tier} ach-rarity--${part.tier}`}
+                />
+                <b>{formatCount(part.count)}</b>
+                {part.label}
+              </span>
+            ))}
+          </div>
+        </>
+      ) : null}
+    </div>
+  )
+}
+
+/**
+ * The Insights section for one platform tab. The all-time read always runs
+ * (it carries the list of years); the year read runs once the year is known.
+ * Both start from their peeks, so a back navigation paints the full box.
+ * Hidden when the all-time total is 0.
+ */
+function InsightsSection({ userId, provider, initialYear, onViewChange }) {
+  const [picked, setPicked] = useState(() => {
+    if (initialYear === 'all') return 'all'
+    return Number.isInteger(initialYear) ? initialYear : undefined
+  })
+  const all = useInsightsRead(userId, provider, null, true)
+  const years = useMemo(() => newestYears(all.data?.years), [all.data])
+
+  let year = null
+  if (picked !== 'all' && years.length > 0) year = years.includes(picked) ? picked : years[0]
+  const yearRead = useInsightsRead(userId, provider, year, year !== null)
+  const view = year === null ? all : yearRead
+
+  if (all.data && all.data.total === 0) return null
+
+  const choose = (next) => {
+    setPicked(next)
+    onViewChange({ insightsYear: next })
+  }
+  const chips = [...years].reverse()
+  const ready = view.data !== null
+  const failed = !ready && (view.error || (year !== null && all.error))
+
+  return (
+    <>
+      <div className="ach-page__section">
+        <h2 className="ach-page__section-title">Insights</h2>
+        {chips.length > 0 ? (
+          <div className="ach-page__ins-chips" role="group" aria-label="Insights period">
+            <AchChip selected={year === null} onClick={() => choose('all')}>
+              All time
+            </AchChip>
+            {chips.map((y) => (
+              <AchChip key={y} selected={year === y} onClick={() => choose(y)}>
+                {y}
+              </AchChip>
+            ))}
+          </div>
+        ) : null}
+      </div>
+      {failed ? (
+        <div className="ach-page__inline">
+          <InlineErrorBanner
+            message={LOAD_ERROR}
+            onRetry={() => {
+              all.retry()
+              yearRead.retry()
+            }}
+          />
+        </div>
+      ) : (
+        <Arrive ready={ready} placeholder={<Skeleton className="ach-page__ins-sk" />}>
+          {ready ? <InsightsBox data={view.data} year={view.year} /> : null}
+        </Arrive>
+      )}
+    </>
   )
 }
 
@@ -503,10 +798,17 @@ function GameRow({ game, cover, onOpen }) {
 function PlatformTab({
   row,
   userId,
+  layout,
+  showcase,
+  isOwnProfile,
+  canEditShowcase,
+  onEditShowcase,
+  onRetryShowcase,
   onOpenItem,
   initialSort,
   initialFlags,
   initialCount,
+  initialInsightsYear,
   onViewChange,
 }) {
   const navigate = useNavigate()
@@ -640,41 +942,93 @@ function PlatformTab({
     filterCount > 0 ? ` · ${filterCount} ${filterCount === 1 ? 'filter' : 'filters'}` : ''
   }`
 
-  return (
-    <>
-      <Identity row={row} />
-      <HeadlineBox row={row} />
+  // ── The sections below Identity and the headline, in the owner's order ──
 
-      {!rareReady || rare.items.length > 0 ? (
-        <>
-          <div className="ach-page__section">
-            <h2 className="ach-page__section-title">Rarest</h2>
-          </div>
-          <Arrive ready={rareReady} placeholder={<RareSkeletons />}>
-            <div className="ach-page__rare">
-              {rare.items.map((item) => (
-                <button
-                  key={`${item.gameId}:${item.achievementId}`}
-                  type="button"
-                  className="ach-page__rcard"
-                  onClick={() => onOpenItem(item)}
-                >
-                  <AchievementIcon iconUrl={item.iconUrl} size={28} radius={8} trophySize={16} />
-                  <span className="ach-page__rcard-name">{item.name}</span>
-                  {item.gameTitle ? <span className="ach-page__rcard-game">{item.gameTitle}</span> : null}
-                  {item.percent !== null ? (
-                    <span className={`ach-page__rcard-pct ${rarityClass(item.percent)}`}>
-                      {RARITY_LABEL[rarityTier(item.percent)]} · {formatPercent(item.percent)}
-                    </span>
-                  ) : null}
-                </button>
-              ))}
-            </div>
-          </Arrive>
-        </>
+  // Showcase: the owner's picks (same on every tab), or this tab's rarest three.
+  const picksMode = layout.showcaseMode === 'picks'
+  const picks = showcase.userId === userId ? showcase : null
+  const showcaseHeader = (
+    <div className="ach-page__section">
+      <h2 className="ach-page__section-title">Showcase</h2>
+      {isOwnProfile ? (
+        <AchTextAction disabled={!canEditShowcase} onClick={onEditShowcase}>
+          Edit
+        </AchTextAction>
       ) : null}
+    </div>
+  )
+  let showcaseBlock = null
+  if (picksMode) {
+    const picksLoaded = picks !== null && !picks.error
+    const empty = picksLoaded && picks.items.length === 0
+    if (!empty || isOwnProfile) {
+      showcaseBlock = (
+        <>
+          {showcaseHeader}
+          {picks && picks.error ? (
+            <div className="ach-page__inline">
+              <InlineErrorBanner message={LOAD_ERROR} onRetry={onRetryShowcase} />
+            </div>
+          ) : empty ? (
+            <p className="ach-page__hint">Pick up to three to show off</p>
+          ) : (
+            <Arrive ready={picksLoaded} placeholder={<RareSkeletons count={SHOWCASE_COUNT} />}>
+              <div className="ach-page__rare">
+                {(picksLoaded ? picks.items : []).map((item) => (
+                  <RareCard
+                    key={`${item.provider}:${item.gameId}:${item.achievementId}`}
+                    item={item}
+                    onOpen={onOpenItem}
+                  />
+                ))}
+              </div>
+            </Arrive>
+          )}
+        </>
+      )
+    }
+  } else if (!rareReady || rare.items.length > 0) {
+    showcaseBlock = (
+      <>
+        {showcaseHeader}
+        <Arrive ready={rareReady} placeholder={<RareSkeletons count={SHOWCASE_COUNT} />}>
+          <div className="ach-page__rare">
+            {rare.items.slice(0, SHOWCASE_COUNT).map((item) => (
+              <RareCard key={`${item.gameId}:${item.achievementId}`} item={item} onOpen={onOpenItem} />
+            ))}
+          </div>
+        </Arrive>
+      </>
+    )
+  }
 
-      {gamesReady && !games.error && games.items.length === 0 ? null : (
+  const insightsBlock = (
+    <InsightsSection
+      userId={userId}
+      provider={provider}
+      initialYear={initialInsightsYear}
+      onViewChange={onViewChange}
+    />
+  )
+
+  const rarestBlock =
+    !rareReady || rare.items.length > 0 ? (
+      <>
+        <div className="ach-page__section">
+          <h2 className="ach-page__section-title">Rarest</h2>
+        </div>
+        <Arrive ready={rareReady} placeholder={<RareSkeletons />}>
+          <div className="ach-page__rare">
+            {rare.items.map((item) => (
+              <RareCard key={`${item.gameId}:${item.achievementId}`} item={item} onOpen={onOpenItem} />
+            ))}
+          </div>
+        </Arrive>
+      </>
+    ) : null
+
+  const gamesBlock =
+      gamesReady && !games.error && games.items.length === 0 ? null : (
         <>
           <div className="ach-page__section">
             <h2 className="ach-page__section-title">Games</h2>
@@ -724,7 +1078,27 @@ function PlatformTab({
             </Arrive>
           )}
         </>
-      )}
+      )
+
+  const blocks = {
+    showcase: showcaseBlock,
+    insights: insightsBlock,
+    rarest: rarestBlock,
+    games: gamesBlock,
+  }
+
+  return (
+    <>
+      <Identity row={row} />
+      <HeadlineBox row={row} />
+
+      <Arrive ready={layout.ready} placeholder={<SectionsSkeleton />}>
+        {layout.sections
+          .filter((section) => section.on)
+          .map((section) => (
+            <Fragment key={section.id}>{blocks[section.id]}</Fragment>
+          ))}
+      </Arrive>
 
       <AchievementViewModal
         isOpen={viewOpen}
@@ -782,6 +1156,116 @@ function AchievementsPage() {
   const restoreRef = useRef(saved)
   const [picked, setPicked] = useState(() => (typeof saved?.tab === 'string' ? saved.tab : null))
   const [selected, setSelected] = useState(null)
+  const [customizeOpen, setCustomizeOpen] = useState(false)
+  const [showcaseOpen, setShowcaseOpen] = useState(false)
+
+  // The owner's saved page layout: read once per page (not per tab) and seeded
+  // from its peek, so a back navigation paints the saved order at once.
+  const [prefsState, setPrefsState] = useState(() => {
+    const warm = userId ? peekAchievementPagePrefs(userId) : undefined
+    return warm ? { userId, value: warm, error: false } : { userId: null, value: null, error: false }
+  })
+  useEffect(() => {
+    if (!userId) return undefined
+    let alive = true
+    const painted = peekAchievementPagePrefs(userId) !== undefined
+    getAchievementPagePrefsCached(userId)
+      .then((value) => {
+        if (!alive) return
+        runAfterSlide(
+          () => {
+            if (!alive) return
+            setPrefsState((prev) =>
+              prev.userId === userId && !prev.error && sameData(prev.value, value)
+                ? prev
+                : { userId, value, error: false },
+            )
+          },
+          { placeholder: !painted },
+        )
+      })
+      .catch((err) => {
+        console.error('[achievements] page prefs failed:', err)
+        // A saved layout already on screen stays; otherwise the defaults show.
+        if (alive) {
+          setPrefsState((prev) =>
+            prev.userId === userId ? prev : { userId, value: null, error: true },
+          )
+        }
+      })
+    return () => {
+      alive = false
+    }
+  }, [userId])
+
+  const prefsKnown = prefsState.userId === userId
+  const prefsLoaded = prefsKnown && !prefsState.error
+  const layout = useMemo(
+    () => ({
+      ready: prefsKnown,
+      sections: normalizeSections(prefsLoaded ? prefsState.value?.sections : []),
+      showcaseMode: prefsLoaded && prefsState.value?.showcaseMode === 'picks' ? 'picks' : 'rarest',
+    }),
+    [prefsKnown, prefsLoaded, prefsState.value],
+  )
+
+  // The owner's picked showcase, the same on every platform tab. The owner
+  // always loads it (the Edit popup needs it); a visitor only in picks mode.
+  const needShowcase = Boolean(userId) && (isOwnProfile || layout.showcaseMode === 'picks')
+  const [showcase, setShowcase] = useState(() => {
+    const warm = userId ? peekPlatformShowcase(userId) : undefined
+    return warm ? { userId, items: warm, error: false } : { userId: null, items: [], error: false }
+  })
+  const [showcaseRetry, setShowcaseRetry] = useState(0)
+  useEffect(() => {
+    if (!needShowcase) return undefined
+    let alive = true
+    const painted = peekPlatformShowcase(userId) !== undefined
+    getPlatformShowcaseCached(userId, { force: showcaseRetry > 0 })
+      .then((items) => {
+        if (!alive) return
+        runAfterSlide(
+          () => {
+            if (!alive) return
+            setShowcase((prev) =>
+              prev.userId === userId && !prev.error && sameData(prev.items, items)
+                ? prev
+                : { userId, items, error: false },
+            )
+          },
+          { placeholder: !painted },
+        )
+      })
+      .catch((err) => {
+        console.error('[achievements] showcase failed:', err)
+        if (alive) {
+          setShowcase((prev) =>
+            prev.userId === userId && !prev.error ? prev : { userId, items: [], error: true },
+          )
+        }
+      })
+    return () => {
+      alive = false
+    }
+  }, [userId, needShowcase, showcaseRetry])
+
+  const showcaseLoaded = showcase.userId === userId && !showcase.error
+
+  // A save from either popup updates the page in place. The cached reads are
+  // refetched so a later Back paints the saved values, not the old ones.
+  const handleSaved = useCallback(
+    ({ prefs, picks }) => {
+      if (prefs) {
+        setPrefsState({ userId, value: prefs, error: false })
+        getAchievementPagePrefsCached(userId, { force: true }).catch(() => {})
+      }
+      if (picks) {
+        setShowcase({ userId, items: picks, error: false })
+        getPlatformShowcaseCached(userId, { force: true }).catch(() => {})
+      }
+    },
+    [userId],
+  )
 
   // Scroll offset: App.jsx already puts .main-content back on a back navigation
   // (it records the offset as the page is left), so it is only recorded here
@@ -867,6 +1351,7 @@ function AchievementsPage() {
       allCount: UNLOCKS_PAGE,
       gamesSort: 'recent',
       gameFlags: NO_FLAGS,
+      insightsYear: null,
       count: GAMES_PAGE,
     })
   }
@@ -885,6 +1370,8 @@ function AchievementsPage() {
 
   const name = user?.display_name || user?.username || 'This player'
   const activeRow = visibleRows.find((row) => row.provider === tab) || null
+  // The slider button is the owner's only; a visitor keeps the spacer.
+  const canCustomize = isOwnProfile && settled
 
   let content = null
   if (failed) {
@@ -946,10 +1433,17 @@ function AchievementsPage() {
             <PlatformTab
               row={activeRow}
               userId={userId}
+              layout={layout}
+              showcase={showcase}
+              isOwnProfile={isOwnProfile}
+              canEditShowcase={prefsLoaded && showcaseLoaded}
+              onEditShowcase={() => setShowcaseOpen(true)}
+              onRetryShowcase={() => setShowcaseRetry((n) => n + 1)}
               onOpenItem={setSelected}
               initialSort={restored?.gamesSort}
               initialFlags={restored?.gameFlags}
               initialCount={restored?.count}
+              initialInsightsYear={restored?.insightsYear}
               onViewChange={save}
             />
           ) : null}
@@ -972,7 +1466,16 @@ function AchievementsPage() {
             <p className="ach-page__subtitle text-caption">{subtitle}</p>
           ) : null}
         </div>
-        <span className="ach-page__spacer" aria-hidden="true" />
+        {canCustomize ? (
+          <AchIconButton
+            label="Customize"
+            icon={<SlidersHorizontal aria-hidden="true" />}
+            disabled={!prefsLoaded}
+            onClick={() => setCustomizeOpen(true)}
+          />
+        ) : (
+          <span className="ach-page__spacer" aria-hidden="true" />
+        )}
       </header>
 
       <div className="ach-page__body">
@@ -980,6 +1483,27 @@ function AchievementsPage() {
           {content}
         </Arrive>
       </div>
+
+      {isOwnProfile ? (
+        <>
+          <AchievementCustomizeModal
+            isOpen={customizeOpen}
+            onClose={() => setCustomizeOpen(false)}
+            sections={layout.sections}
+            showcaseMode={layout.showcaseMode}
+            onSaved={handleSaved}
+          />
+          <AchievementShowcaseModal
+            isOpen={showcaseOpen}
+            onClose={() => setShowcaseOpen(false)}
+            userId={userId}
+            picks={showcase.userId === userId ? showcase.items : []}
+            sections={layout.sections}
+            showcaseMode={layout.showcaseMode}
+            onSaved={handleSaved}
+          />
+        </>
+      ) : null}
 
       <AchievementDetailModal
         item={selected}
