@@ -19,6 +19,15 @@ import {
   nextUp,
   filterAchievements,
   gameProgress,
+  SECTION_IDS,
+  DEFAULT_SECTIONS,
+  normalizeSections,
+  withGamePrefs,
+  groupGames,
+  insightBars,
+  rarityParts,
+  goalLine,
+  validViewConfig,
 } from './platformDisplay.js'
 
 const NOW = new Date(2026, 11, 6, 12, 0, 0) // Dec 6, 2026, local noon
@@ -395,4 +404,278 @@ test('gameProgress', () => {
     left: 10,
     complete: false,
   })
+})
+
+test('sortGames puts pinned games first, in the chosen order among themselves', () => {
+  const games = [
+    { gameId: '1', title: 'Beta', minutes: 100, lastPlayedAt: '2026-06-01T12:00:00Z' },
+    { gameId: '2', title: 'Alpha', minutes: 500, lastPlayedAt: '2026-08-01T12:00:00Z' },
+    { gameId: '3', title: 'Gamma', minutes: 300, lastPlayedAt: '2026-07-01T12:00:00Z', pinned: true },
+    { gameId: '4', title: 'Delta', minutes: 50, lastPlayedAt: null, pinned: true },
+    { gameId: '5', title: 'Charlie', minutes: 400, lastPlayedAt: '2026-05-01T12:00:00Z', pinned: false },
+  ]
+  const snapshot = JSON.parse(JSON.stringify(games))
+  const ids = (mode) => sortGames(games, mode).map((g) => g.gameId)
+  assert.deepEqual(ids('recent'), ['3', '4', '2', '1', '5'])
+  assert.deepEqual(ids('played'), ['3', '4', '2', '5', '1'])
+  assert.deepEqual(ids('title'), ['4', '3', '2', '1', '5'])
+  assert.deepEqual(games, snapshot, 'input is not mutated')
+
+  const allPinned = [
+    { gameId: 'a', title: 'B', pinned: true },
+    { gameId: 'b', title: 'A', pinned: true },
+  ]
+  assert.deepEqual(sortGames(allPinned, 'title').map((g) => g.gameId), ['b', 'a'])
+  assert.deepEqual(sortGames([], 'recent'), [])
+  assert.deepEqual(sortGames(null, 'recent'), [])
+  assert.deepEqual(sortGames([null, { gameId: 'x', title: 'X', pinned: true }], 'title').map((g) => g?.gameId), ['x', undefined])
+})
+
+test('filterGames goal and hidden flags', () => {
+  const games = [
+    { gameId: 'a', unlocked: 0, total: 10, goal: true },
+    { gameId: 'b', unlocked: 0, total: 10, hidden: true },
+    { gameId: 'c', unlocked: 5, total: 10 },
+    { gameId: 'd', unlocked: 10, total: 10, goal: true, hidden: true },
+  ]
+  const ids = (flags) => filterGames(games, flags, NOW).map((x) => x.gameId)
+  assert.deepEqual(ids({}), ['a', 'b', 'c', 'd'], 'hidden games stay without the flag')
+  assert.deepEqual(ids({ goal: true }), ['a', 'd'])
+  assert.deepEqual(ids({ hidden: true }), ['b', 'd'])
+  assert.deepEqual(ids({ goal: true, hidden: true }), ['a', 'b', 'd'])
+  assert.deepEqual(ids({ goal: true, inProgress: true }), ['a', 'c', 'd'])
+  assert.deepEqual(ids({ goal: false, hidden: false }), ['a', 'b', 'c', 'd'])
+  assert.deepEqual(filterGames([null], { goal: true }, NOW), [])
+  assert.deepEqual(filterGames(null, { hidden: true }, NOW), [])
+})
+
+test('SECTION_IDS and DEFAULT_SECTIONS', () => {
+  assert.deepEqual(SECTION_IDS, ['showcase', 'insights', 'rarest', 'games'])
+  assert.deepEqual(DEFAULT_SECTIONS, [
+    { id: 'showcase', on: true },
+    { id: 'insights', on: true },
+    { id: 'rarest', on: false },
+    { id: 'games', on: true },
+  ])
+})
+
+test('normalizeSections', () => {
+  assert.deepEqual(normalizeSections([]), DEFAULT_SECTIONS)
+  assert.deepEqual(normalizeSections(null), DEFAULT_SECTIONS)
+  assert.deepEqual(normalizeSections(undefined), DEFAULT_SECTIONS)
+  assert.deepEqual(normalizeSections('nope'), DEFAULT_SECTIONS)
+  assert.deepEqual(normalizeSections({ id: 'games' }), DEFAULT_SECTIONS)
+  assert.notEqual(normalizeSections([])[0], DEFAULT_SECTIONS[0], 'new objects')
+
+  // saved order kept, missing appended in default order with default on
+  assert.deepEqual(normalizeSections([{ id: 'rarest', on: true }, { id: 'showcase', on: false }]), [
+    { id: 'rarest', on: true },
+    { id: 'showcase', on: false },
+    { id: 'insights', on: true },
+    { id: 'games', on: true },
+  ])
+  // unknown and duplicate ids dropped (first wins)
+  assert.deepEqual(
+    normalizeSections([
+      { id: 'bogus', on: true },
+      { id: 'insights', on: false },
+      { id: 'insights', on: true },
+      { id: 'showcase', on: true },
+    ]),
+    [
+      { id: 'insights', on: false },
+      { id: 'showcase', on: true },
+      { id: 'rarest', on: false },
+      { id: 'games', on: true },
+    ],
+  )
+  // games is forced on, wherever it sits
+  assert.deepEqual(normalizeSections([{ id: 'games', on: false }]).find((s) => s.id === 'games'), {
+    id: 'games',
+    on: true,
+  })
+  assert.equal(normalizeSections([{ id: 'games', on: false }])[0].id, 'games')
+  // malformed items and a non-boolean on
+  const messy = normalizeSections([null, 7, 'x', {}, { id: 5 }, { id: 'rarest', on: 'yes' }, { id: 'insights' }])
+  assert.deepEqual(messy, [
+    { id: 'rarest', on: false },
+    { id: 'insights', on: true },
+    { id: 'showcase', on: true },
+    { id: 'games', on: true },
+  ])
+  // saved input is not mutated
+  const saved = [{ id: 'games', on: false }]
+  normalizeSections(saved)
+  assert.deepEqual(saved, [{ id: 'games', on: false }])
+})
+
+test('withGamePrefs', () => {
+  const games = [{ gameId: '10', title: 'A' }, { gameId: '20', title: 'B' }, { gameId: 30 }]
+  const prefs = new Map([
+    ['steam:10', { goal: true, goalDate: '2027-01-01', pinned: true, hidden: false }],
+    ['psn:20', { goal: true, goalDate: null, pinned: false, hidden: true }],
+    ['steam:30', { hidden: true }],
+  ])
+  const out = withGamePrefs(games, prefs, 'steam')
+  assert.deepEqual(out[0], { gameId: '10', title: 'A', goal: true, goalDate: '2027-01-01', pinned: true, hidden: false })
+  assert.deepEqual(out[1], { gameId: '20', title: 'B', goal: false, goalDate: null, pinned: false, hidden: false })
+  assert.equal(out[2].hidden, true, 'numeric ids match their string key')
+  assert.equal(games[0].goal, undefined, 'input is not mutated')
+
+  const plain = withGamePrefs(games, { 'steam:10': { pinned: true } }, 'steam')
+  assert.equal(plain[0].pinned, true)
+
+  assert.deepEqual(withGamePrefs([], prefs, 'steam'), [])
+  assert.deepEqual(withGamePrefs(null, prefs, 'steam'), [])
+  assert.deepEqual(withGamePrefs(games, null, 'steam')[0], {
+    gameId: '10', title: 'A', goal: false, goalDate: null, pinned: false, hidden: false,
+  })
+  assert.equal(withGamePrefs(games, undefined, 'steam').length, 3)
+  // malformed pref values read as off
+  const bad = withGamePrefs([{ gameId: '1' }], new Map([['steam:1', { goal: 'yes', goalDate: 5, pinned: 1, hidden: null }]]), 'steam')
+  assert.deepEqual(bad[0], { gameId: '1', goal: false, goalDate: null, pinned: false, hidden: false })
+})
+
+test('groupGames', () => {
+  const g = (gameId, lastPlayedAt, unlocked = 0, total = 10) => ({ gameId, lastPlayedAt, unlocked, total })
+  const games = [
+    g('a', '2025-03-01T12:00:00', 10),
+    g('b', null, 0),
+    g('c', '2026-02-01T12:00:00', 4),
+    g('d', '2025-09-01T12:00:00', 0),
+    g('e', '2026-06-01T12:00:00', 10),
+    g('f', 'garbage', 1),
+    g('z', '2026-06-02T12:00:00', 0, 0),
+  ]
+  const snapshot = JSON.parse(JSON.stringify(games))
+  const shape = (groups) => groups.map((x) => [x.label, x.items.map((i) => i.gameId)])
+
+  assert.deepEqual(shape(groupGames(games, 'none')), [[null, ['a', 'b', 'c', 'd', 'e', 'f', 'z']]])
+  assert.deepEqual(shape(groupGames(games, undefined)), [[null, ['a', 'b', 'c', 'd', 'e', 'f', 'z']]])
+  assert.deepEqual(shape(groupGames(games, 'wat')), [[null, ['a', 'b', 'c', 'd', 'e', 'f', 'z']]])
+  assert.deepEqual(shape(groupGames(games, 'year')), [
+    ['2026', ['c', 'e', 'z']],
+    ['2025', ['a', 'd']],
+    ['Not played yet', ['b', 'f']],
+  ])
+  assert.deepEqual(shape(groupGames(games, 'progress')), [
+    ['Completed', ['a', 'e']],
+    ['In progress', ['c', 'f']],
+    ['Not started', ['b', 'd', 'z']],
+  ])
+  assert.deepEqual(games, snapshot, 'input is not mutated')
+
+  // empty groups are dropped
+  assert.deepEqual(shape(groupGames([g('a', null, 10)], 'progress')), [['Completed', ['a']]])
+  assert.deepEqual(shape(groupGames([g('a', '2026-01-01T12:00:00')], 'year')), [['2026', ['a']]])
+
+  // empty and malformed input
+  assert.deepEqual(groupGames([], 'none'), [{ label: null, items: [] }])
+  assert.deepEqual(groupGames(null, 'none'), [{ label: null, items: [] }])
+  assert.deepEqual(groupGames([], 'year'), [])
+  assert.deepEqual(groupGames([], 'progress'), [])
+  assert.deepEqual(groupGames(null, 'year'), [])
+  // a null entry is kept, as not started / not played
+  assert.deepEqual(groupGames([null], 'progress'), [{ label: 'Not started', items: [null] }])
+  assert.deepEqual(groupGames([null], 'year'), [{ label: 'Not played yet', items: [null] }])
+})
+
+test('insightBars', () => {
+  assert.deepEqual(insightBars([2, 4, 0, 1]), [
+    { value: 2, ratio: 0.5, peak: false },
+    { value: 4, ratio: 1, peak: true },
+    { value: 0, ratio: 0, peak: false },
+    { value: 1, ratio: 0.25, peak: false },
+  ])
+  // ties are all the peak
+  assert.deepEqual(insightBars([3, 3, 1]).map((b) => b.peak), [true, true, false])
+  // all zeros: no peak
+  assert.deepEqual(insightBars([0, 0, 0]), [
+    { value: 0, ratio: 0, peak: false },
+    { value: 0, ratio: 0, peak: false },
+    { value: 0, ratio: 0, peak: false },
+  ])
+  assert.deepEqual(insightBars([]), [])
+  assert.deepEqual(insightBars(null), [])
+  assert.deepEqual(insightBars(undefined), [])
+  assert.deepEqual(insightBars('abc'), [])
+  // malformed and negative values count as 0
+  assert.deepEqual(insightBars([5, null, 'x', -3, NaN, Infinity]), [
+    { value: 5, ratio: 1, peak: true },
+    { value: 0, ratio: 0, peak: false },
+    { value: 0, ratio: 0, peak: false },
+    { value: 0, ratio: 0, peak: false },
+    { value: 0, ratio: 0, peak: false },
+    { value: 0, ratio: 0, peak: false },
+  ])
+  assert.equal(insightBars(new Array(12).fill(1)).length, 12)
+})
+
+test('rarityParts', () => {
+  assert.deepEqual(rarityParts({ ultra: 2, very: 0, rare: 5, common: 40, unknown: 9 }), [
+    { tier: 'ultra', label: 'Ultra rare', count: 2 },
+    { tier: 'rare', label: 'Rare', count: 5 },
+    { tier: 'common', label: 'Common', count: 40 },
+  ])
+  assert.deepEqual(rarityParts({ very: 1 }), [{ tier: 'very', label: 'Very rare', count: 1 }])
+  assert.deepEqual(rarityParts({ ultra: 0, very: 0, rare: 0, common: 0, unknown: 3 }), [])
+  assert.deepEqual(rarityParts({}), [])
+  assert.deepEqual(rarityParts(null), [])
+  assert.deepEqual(rarityParts(undefined), [])
+  assert.deepEqual(rarityParts('x'), [])
+  assert.deepEqual(rarityParts({ ultra: '3', very: -1, rare: NaN, common: null }), [])
+})
+
+test('goalLine', () => {
+  const now = new Date(2026, 11, 8, 12, 0, 0)
+  assert.equal(goalLine('2026-01-01', now), 'by Jan 1')
+  assert.equal(goalLine('2026-12-31', now), 'by Dec 31')
+  assert.equal(goalLine('2027-01-01', now), 'by Jan 1, 2027')
+  assert.equal(goalLine('2025-06-09', now), 'by Jun 9, 2025')
+  assert.equal(goalLine('2026-02-05T00:00:00Z', now), 'by Feb 5', 'a timestamp is read by its date part')
+  assert.equal(goalLine('2024-02-29', new Date(2024, 0, 1)), 'by Feb 29')
+  assert.equal(goalLine('2026-02-29', now), '', 'not a real day')
+  assert.equal(goalLine('2026-13-01', now), '')
+  assert.equal(goalLine('2026-00-10', now), '')
+  assert.equal(goalLine('Jan 1', now), '')
+  assert.equal(goalLine('', now), '')
+  assert.equal(goalLine(null, now), '')
+  assert.equal(goalLine(undefined, now), '')
+  assert.equal(goalLine(20260101, now), '')
+  assert.equal(goalLine({}, now), '')
+  assert.equal(typeof goalLine('2026-03-03'), 'string', 'now is optional')
+})
+
+test('validViewConfig', () => {
+  assert.deepEqual(
+    validViewConfig({ sort: 'title', group: 'year', flags: { inProgress: true, goal: true } }),
+    { sort: 'title', group: 'year', flags: { inProgress: true, goal: true } },
+  )
+  // missing fields get defaults
+  assert.deepEqual(validViewConfig({}), { sort: 'recent', group: 'none', flags: {} })
+  assert.deepEqual(validViewConfig({ sort: 'played' }), { sort: 'played', group: 'none', flags: {} })
+  // only known flags that are true survive
+  assert.deepEqual(
+    validViewConfig({ flags: { complete: true, thisYear: false, hidden: 1, bogus: true, goal: 'yes' } }),
+    { sort: 'recent', group: 'none', flags: { complete: true } },
+  )
+  // extra keys are dropped
+  assert.deepEqual(Object.keys(validViewConfig({ sort: 'recent', evil: 1 })), ['sort', 'group', 'flags'])
+  // invalid fields make the whole config invalid
+  assert.equal(validViewConfig({ sort: 'bogus' }), null)
+  assert.equal(validViewConfig({ group: 'bogus' }), null)
+  assert.equal(validViewConfig({ sort: null }), null)
+  assert.equal(validViewConfig({ flags: 'x' }), null)
+  assert.equal(validViewConfig({ flags: null }), null)
+  assert.equal(validViewConfig({ flags: [] }), null)
+  // malformed input
+  assert.equal(validViewConfig(null), null)
+  assert.equal(validViewConfig(undefined), null)
+  assert.equal(validViewConfig('recent'), null)
+  assert.equal(validViewConfig(5), null)
+  assert.equal(validViewConfig([]), null)
+  // input is not mutated
+  const input = { sort: 'title', flags: { goal: true, junk: true } }
+  validViewConfig(input)
+  assert.deepEqual(input, { sort: 'title', flags: { goal: true, junk: true } })
 })

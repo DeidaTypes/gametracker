@@ -32,7 +32,17 @@ const SETTINGS_DEFAULTS = { show_achievements: true, post_rare_unlocks: true }
 
 // Cached achievement reads (see "Cached reads" below). Everything account-
 // shaped is marked stale on any change; covers are IGDB data and are kept.
-const STALE_ON_CHANGE_PREFIXES = ['plat:summary:', 'plat:unlocks:', 'plat:games:', 'plat:game-ach:']
+const STALE_ON_CHANGE_PREFIXES = [
+  'plat:summary:',
+  'plat:unlocks:',
+  'plat:games:',
+  'plat:game-ach:',
+  'plat:page-prefs:',
+  'plat:showcase:',
+  'plat:insights:',
+  'plat:game-prefs:',
+  'plat:views:',
+]
 
 function emitChanged(provider = null) {
   STALE_ON_CHANGE_PREFIXES.forEach((prefix) => invalidateSWRPrefix(prefix))
@@ -112,6 +122,23 @@ export async function getPlatformSummary(userId) {
   }))
 }
 
+/** One unlock row from get_platform_unlocks / get_platform_showcase. */
+function mapUnlockRow(row) {
+  return {
+    provider: row.provider,
+    gameId: row.external_game_id,
+    achievementId: row.achievement_id,
+    name: row.name,
+    description: row.description ?? null,
+    iconUrl: httpsOrNull(row.icon_url),
+    grade: row.grade ?? null,
+    percent: numberOrNull(row.global_percent),
+    unlockedAt: row.unlocked_at,
+    gameTitle: row.game_title ?? null,
+    igdbGameId: numberOrNull(row.igdb_game_id),
+  }
+}
+
 /**
  * A page of unlocked achievements.
  *
@@ -131,19 +158,7 @@ export async function getPlatformUnlocks(
     p_offset: offset,
   })
   if (error) throw error
-  return (data || []).map((row) => ({
-    provider: row.provider,
-    gameId: row.external_game_id,
-    achievementId: row.achievement_id,
-    name: row.name,
-    description: row.description ?? null,
-    iconUrl: httpsOrNull(row.icon_url),
-    grade: row.grade ?? null,
-    percent: numberOrNull(row.global_percent),
-    unlockedAt: row.unlocked_at,
-    gameTitle: row.game_title ?? null,
-    igdbGameId: numberOrNull(row.igdb_game_id),
-  }))
+  return (data || []).map(mapUnlockRow)
 }
 
 /**
@@ -485,6 +500,417 @@ export async function disconnectPlatform(provider) {
   const { error } = await supabase.rpc('disconnect_platform', { p_provider: provider })
   if (error) throw error
   emitChanged(provider)
+}
+
+// ── Achievements page: layout, showcase, insights, game choices, views ───────
+// Readers have a cached version and a peek (same rules as "Cached reads"
+// above). Every writer marks the keys it changes stale and calls emitChanged.
+
+const SHOWCASE_MODES = new Set(['rarest', 'picks'])
+const SHOWCASE_MAX = 3
+const VIEW_NAME_MAX = 40
+const VIEWS_MAX = 10
+const GAME_PREFS_COLUMNS = 'provider, external_game_id, goal, goal_date, pinned, hidden'
+const GAME_PREF_DEFAULTS = { goal: false, goalDate: null, pinned: false, hidden: false }
+const GOAL_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+
+const pagePrefsKey = (userId) => `plat:page-prefs:${userId}`
+const showcaseKey = (userId) => `plat:showcase:${userId}`
+const insightsKey = (userId, { provider = null, year = null } = {}) =>
+  `plat:insights:${userId}:${provider || 'all'}:${year ?? 'all'}`
+const gamePrefsKey = (userId) => `plat:game-prefs:${userId}`
+const viewsKey = (userId) => `plat:views:${userId}`
+
+async function requireUserId() {
+  const userId = await currentUserId()
+  if (!userId) throw new Error('No active session. Please sign in first.')
+  return userId
+}
+
+function intOr(value, fallback) {
+  const n = Number(value)
+  return Number.isInteger(n) ? n : fallback
+}
+
+function cleanSections(sections) {
+  if (!Array.isArray(sections)) return []
+  return sections
+    .filter((item) => item && typeof item.id === 'string' && item.id && typeof item.on === 'boolean')
+    .map((item) => ({ id: item.id, on: item.on }))
+}
+
+/**
+ * A player's page layout. No row = no saved layout (sections []) and the
+ * default showcase mode.
+ *
+ * @param {string} userId
+ * @returns {Promise<{ sections: Array<{ id: string, on: boolean }>, showcaseMode: 'rarest'|'picks' }>}
+ */
+export async function getAchievementPagePrefs(userId) {
+  if (!userId) return { sections: [], showcaseMode: 'rarest' }
+  const { data, error } = await supabase
+    .from('platform_page_prefs')
+    .select('sections, showcase_mode')
+    .eq('user_id', userId)
+    .maybeSingle()
+  if (error) throw error
+  return {
+    sections: cleanSections(data?.sections),
+    showcaseMode: SHOWCASE_MODES.has(data?.showcase_mode) ? data.showcase_mode : 'rarest',
+  }
+}
+
+/**
+ * Save the signed-in user's page layout (their own row only).
+ * Throws Error('bad_sections') or Error('bad_showcase_mode') on bad input.
+ *
+ * @param {{ sections: Array<{ id: string, on: boolean }>, showcaseMode: 'rarest'|'picks' }} prefs
+ */
+export async function saveAchievementPagePrefs({ sections, showcaseMode } = {}) {
+  if (!Array.isArray(sections) || cleanSections(sections).length !== sections.length) {
+    throw new Error('bad_sections')
+  }
+  if (!SHOWCASE_MODES.has(showcaseMode)) throw new Error('bad_showcase_mode')
+  const userId = await requireUserId()
+
+  const { error } = await supabase.from('platform_page_prefs').upsert(
+    { user_id: userId, sections: cleanSections(sections), showcase_mode: showcaseMode },
+    { onConflict: 'user_id' },
+  )
+  if (error) throw error
+  invalidateSWRPrefix(pagePrefsKey(userId))
+  emitChanged(null)
+  return { sections: cleanSections(sections), showcaseMode }
+}
+
+/**
+ * The picked showcase, in slot order. Same shape as getPlatformUnlocks plus slot.
+ *
+ * @param {string} userId
+ */
+export async function getPlatformShowcase(userId) {
+  if (!userId) return []
+  const { data, error } = await supabase.rpc('get_platform_showcase', { p_user: userId })
+  if (error) throw error
+  return (data || []).map((row) => ({ ...mapUnlockRow(row), slot: row.slot }))
+}
+
+/**
+ * Replace the showcase with up to 3 of the caller's own unlocks, in slot
+ * order. [] clears it. The server refuses anything that is not the caller's
+ * unlock and keeps the old showcase in that case (the error is thrown).
+ * Throws Error('bad_showcase') for malformed input.
+ *
+ * @param {Array<{ provider: string, gameId: string, achievementId: string }>} items
+ * @returns {Promise<number>} how many are saved
+ */
+export async function setPlatformShowcase(items) {
+  if (!Array.isArray(items) || items.length > SHOWCASE_MAX) throw new Error('bad_showcase')
+  const clean = items.map((item) => {
+    const provider = item?.provider
+    const gameId = item?.gameId
+    const achievementId = item?.achievementId
+    const idOk = (v) => (typeof v === 'string' && v !== '') || Number.isFinite(v)
+    if (typeof provider !== 'string' || !provider || !idOk(gameId) || !idOk(achievementId)) {
+      throw new Error('bad_showcase')
+    }
+    return { provider, gameId: String(gameId), achievementId: String(achievementId) }
+  })
+  const userId = await requireUserId()
+
+  const { data, error } = await supabase.rpc('set_platform_showcase', { p_items: clean })
+  if (error) throw error
+  invalidateSWRPrefix(showcaseKey(userId))
+  emitChanged(null)
+  return typeof data === 'number' ? data : clean.length
+}
+
+/**
+ * Unlock counts for the insights card. With a year: byMonth (12 counts);
+ * without: byYear. Exactly one of the two is set, the other is null.
+ *
+ * @param {string} userId
+ * @param {{ provider?: string|null, year?: number|null }} [options]
+ * @returns {Promise<{ total: number, years: number[], byMonth: number[]|null,
+ *   byYear: Array<{ year: number, count: number }>|null,
+ *   rarity: { ultra: number, very: number, rare: number, common: number, unknown: number } }>}
+ */
+export async function getPlatformInsights(userId, { provider = null, year = null } = {}) {
+  if (!userId) return emptyInsights()
+  const { data, error } = await supabase.rpc('get_platform_insights', {
+    p_user: userId,
+    p_provider: provider || null,
+    p_year: Number.isInteger(year) ? year : null,
+  })
+  if (error) throw error
+  const raw = data && typeof data === 'object' ? data : {}
+  const rarity = raw.rarity && typeof raw.rarity === 'object' ? raw.rarity : {}
+  return {
+    total: intOr(raw.total, 0),
+    years: Array.isArray(raw.years) ? raw.years.map(Number).filter(Number.isInteger) : [],
+    byMonth: Array.isArray(raw.by_month) ? raw.by_month.map((n) => intOr(n, 0)) : null,
+    byYear: Array.isArray(raw.by_year)
+      ? raw.by_year.map((row) => ({ year: intOr(row?.year, 0), count: intOr(row?.count, 0) }))
+      : null,
+    rarity: {
+      ultra: intOr(rarity.ultra, 0),
+      very: intOr(rarity.very, 0),
+      rare: intOr(rarity.rare, 0),
+      common: intOr(rarity.common, 0),
+      unknown: intOr(rarity.unknown, 0),
+    },
+  }
+}
+
+function emptyInsights() {
+  return {
+    total: 0,
+    years: [],
+    byMonth: null,
+    byYear: null,
+    rarity: { ultra: 0, very: 0, rare: 0, common: 0, unknown: 0 },
+  }
+}
+
+const gamePrefId = (provider, gameId) => `${provider}:${gameId}`
+
+function mapGamePref(row) {
+  return {
+    goal: row?.goal === true,
+    goalDate: typeof row?.goal_date === 'string' && GOAL_DATE_RE.test(row.goal_date.slice(0, 10))
+      ? row.goal_date.slice(0, 10)
+      : null,
+    pinned: row?.pinned === true,
+    hidden: row?.hidden === true,
+  }
+}
+
+/**
+ * A player's per-game choices. Others only get the non-hidden rows (RLS).
+ * Games with no row are not in the map.
+ *
+ * @param {string} userId
+ * @returns {Promise<Map<string, { goal: boolean, goalDate: string|null, pinned: boolean, hidden: boolean }>>}
+ */
+export async function getPlatformGamePrefs(userId) {
+  const prefs = new Map()
+  if (!userId) return prefs
+  const { data, error } = await supabase
+    .from('platform_game_prefs')
+    .select(GAME_PREFS_COLUMNS)
+    .eq('user_id', userId)
+  if (error) throw error
+  for (const row of data || []) {
+    prefs.set(gamePrefId(row.provider, row.external_game_id), mapGamePref(row))
+  }
+  return prefs
+}
+
+/**
+ * Change the caller's choices for one game. The patch (goal, goalDate,
+ * pinned, hidden - any of them) is merged into the existing row; when the
+ * result is all defaults the row is deleted. Hiding changes what the other
+ * reads return, so those are marked stale too.
+ * Throws Error('bad_goal_date') for a date that is not YYYY-MM-DD.
+ *
+ * @param {string} provider
+ * @param {string} gameId
+ * @param {{ goal?: boolean, goalDate?: string|null, pinned?: boolean, hidden?: boolean }} patch
+ * @returns {Promise<{ goal: boolean, goalDate: string|null, pinned: boolean, hidden: boolean }>}
+ */
+export async function setPlatformGamePref(provider, gameId, patch = {}) {
+  if (!provider || gameId === null || gameId === undefined || gameId === '') {
+    throw new Error('bad_game')
+  }
+  const game = String(gameId)
+  const change = {}
+  for (const key of ['goal', 'pinned', 'hidden']) {
+    if (typeof patch?.[key] === 'boolean') change[key] = patch[key]
+  }
+  if (patch && 'goalDate' in patch) {
+    const date = patch.goalDate
+    if (date === null || date === undefined || date === '') change.goalDate = null
+    else if (typeof date === 'string' && GOAL_DATE_RE.test(date)) change.goalDate = date
+    else throw new Error('bad_goal_date')
+  }
+  const userId = await requireUserId()
+
+  const { data: current, error: readError } = await supabase
+    .from('platform_game_prefs')
+    .select(GAME_PREFS_COLUMNS)
+    .eq('user_id', userId)
+    .eq('provider', provider)
+    .eq('external_game_id', game)
+    .maybeSingle()
+  if (readError) throw readError
+
+  const next = { ...GAME_PREF_DEFAULTS, ...(current ? mapGamePref(current) : {}), ...change }
+  const isDefault =
+    !next.goal && next.goalDate === null && !next.pinned && !next.hidden
+
+  if (isDefault) {
+    const { error } = await supabase
+      .from('platform_game_prefs')
+      .delete()
+      .eq('user_id', userId)
+      .eq('provider', provider)
+      .eq('external_game_id', game)
+    if (error) throw error
+  } else {
+    const { error } = await supabase.from('platform_game_prefs').upsert(
+      {
+        user_id: userId,
+        provider,
+        external_game_id: game,
+        goal: next.goal,
+        goal_date: next.goalDate,
+        pinned: next.pinned,
+        hidden: next.hidden,
+      },
+      { onConflict: 'user_id,provider,external_game_id' },
+    )
+    if (error) throw error
+  }
+
+  // Hiding a game changes what these return, so they go stale with the prefs.
+  for (const prefix of [
+    gamePrefsKey(userId),
+    'plat:games:',
+    'plat:unlocks:',
+    'plat:summary:',
+    'plat:showcase:',
+    'plat:insights:',
+  ]) {
+    invalidateSWRPrefix(prefix)
+  }
+  emitChanged(provider)
+  return next
+}
+
+function mapView(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    config: row.config && typeof row.config === 'object' ? row.config : {},
+    createdAt: row.created_at ?? null,
+  }
+}
+
+async function fetchSavedViews(userId) {
+  const { data, error } = await supabase
+    .from('platform_saved_views')
+    .select('id, name, config, created_at')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return (data || []).map(mapView)
+}
+
+/**
+ * The signed-in user's saved views, newest first.
+ *
+ * @returns {Promise<Array<{ id: string, name: string, config: object, createdAt: string|null }>>}
+ */
+export async function listSavedViews() {
+  const userId = await currentUserId()
+  if (!userId) return []
+  return fetchSavedViews(userId)
+}
+
+/**
+ * Save a view under a name (trimmed, 1-40 characters). Saving an existing
+ * name replaces its config. Throws Error('bad_view_name'), Error('bad_view_config')
+ * or Error('views_full') (10 views already and the name is new).
+ *
+ * @param {string} name
+ * @param {object} config
+ */
+export async function saveView(name, config) {
+  const trimmed = typeof name === 'string' ? name.trim() : ''
+  if (trimmed.length < 1 || trimmed.length > VIEW_NAME_MAX) throw new Error('bad_view_name')
+  if (!config || typeof config !== 'object' || Array.isArray(config)) {
+    throw new Error('bad_view_config')
+  }
+  const userId = await requireUserId()
+
+  const { data: existing, error: listError } = await supabase
+    .from('platform_saved_views')
+    .select('name')
+    .eq('user_id', userId)
+  if (listError) throw listError
+  const rows = existing || []
+  if (rows.length >= VIEWS_MAX && !rows.some((row) => row.name === trimmed)) {
+    throw new Error('views_full')
+  }
+
+  const { data, error } = await supabase
+    .from('platform_saved_views')
+    .upsert({ user_id: userId, name: trimmed, config }, { onConflict: 'user_id,name' })
+    .select('id, name, config, created_at')
+    .single()
+  if (error) throw error
+  invalidateSWRPrefix(viewsKey(userId))
+  emitChanged(null)
+  return mapView(data)
+}
+
+/** Delete one of the caller's saved views. */
+export async function deleteSavedView(id) {
+  if (!id) throw new Error('bad_view')
+  const userId = await requireUserId()
+  const { error } = await supabase
+    .from('platform_saved_views')
+    .delete()
+    .eq('id', id)
+    .eq('user_id', userId)
+  if (error) throw error
+  invalidateSWRPrefix(viewsKey(userId))
+  emitChanged(null)
+}
+
+export function getAchievementPagePrefsCached(userId, { force = false } = {}) {
+  if (!userId) return Promise.resolve({ sections: [], showcaseMode: 'rarest' })
+  return readThrough(pagePrefsKey(userId), () => getAchievementPagePrefs(userId), { force })
+}
+
+export function peekAchievementPagePrefs(userId) {
+  return peekIf(userId, pagePrefsKey(userId))
+}
+
+export function getPlatformShowcaseCached(userId, { force = false } = {}) {
+  if (!userId) return Promise.resolve([])
+  return readThrough(showcaseKey(userId), () => getPlatformShowcase(userId), { force })
+}
+
+export function peekPlatformShowcase(userId) {
+  return peekIf(userId, showcaseKey(userId))
+}
+
+export function getPlatformInsightsCached(userId, options = {}, { force = false } = {}) {
+  if (!userId) return Promise.resolve(emptyInsights())
+  return readThrough(insightsKey(userId, options), () => getPlatformInsights(userId, options), { force })
+}
+
+export function peekPlatformInsights(userId, options = {}) {
+  return peekIf(userId, insightsKey(userId, options))
+}
+
+export function getPlatformGamePrefsCached(userId, { force = false } = {}) {
+  if (!userId) return Promise.resolve(new Map())
+  return readThrough(gamePrefsKey(userId), () => getPlatformGamePrefs(userId), { force })
+}
+
+export function peekPlatformGamePrefs(userId) {
+  return peekIf(userId, gamePrefsKey(userId))
+}
+
+export function listSavedViewsCached(userId, { force = false } = {}) {
+  if (!userId) return Promise.resolve([])
+  return readThrough(viewsKey(userId), () => fetchSavedViews(userId), { force })
+}
+
+export function peekSavedViews(userId) {
+  return peekIf(userId, viewsKey(userId))
 }
 
 // ── Linking ──────────────────────────────────────────────────────────────────

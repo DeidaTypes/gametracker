@@ -226,9 +226,17 @@ function titleOrNull(game) {
 /**
  * 'recent' (last played), 'played' (minutes) or 'completion' (unlocked /
  * total), highest first. Nulls last, then title A-Z. 'title' is A to Z by
- * title, case-insensitive, untitled last. Returns a new array.
+ * title, case-insensitive, untitled last. Pinned games always come first, in
+ * the chosen order among themselves. Returns a new array.
  */
 export function sortGames(games, mode) {
+  const sorted = sortByMode(games, mode)
+  const pinned = sorted.filter((game) => game?.pinned === true)
+  if (pinned.length === 0 || pinned.length === sorted.length) return sorted
+  return [...pinned, ...sorted.filter((game) => game?.pinned !== true)]
+}
+
+function sortByMode(games, mode) {
   if (mode === 'title') {
     return [...(games || [])].sort((a, b) => {
       const ta = titleOrNull(a)
@@ -261,11 +269,17 @@ export function sortGames(games, mode) {
  *   inProgress  0 < unlocked < total
  *   complete    total > 0 and unlocked === total
  *   thisYear    lastPlayedAt falls in `now`'s year
+ *   goal        game.goal is true
+ *   hidden      game.hidden is true (without this flag hidden games stay)
  * Returns a new array; the input is not changed.
  */
-export function filterGames(games, { inProgress, complete, thisYear } = {}, now = new Date()) {
+export function filterGames(
+  games,
+  { inProgress, complete, thisYear, goal, hidden } = {},
+  now = new Date(),
+) {
   const list = [...(games || [])]
-  if (!inProgress && !complete && !thisYear) return list
+  if (!inProgress && !complete && !thisYear && !goal && !hidden) return list
   const year = now.getFullYear()
   return list.filter((game) => {
     const total = isNum(game?.total) ? game.total : 0
@@ -276,6 +290,8 @@ export function filterGames(games, { inProgress, complete, thisYear } = {}, now 
       const t = timeOrNull(game?.lastPlayedAt)
       if (t !== null && new Date(t).getFullYear() === year) return true
     }
+    if (goal && game?.goal === true) return true
+    if (hidden && game?.hidden === true) return true
     return false
   })
 }
@@ -330,4 +346,191 @@ export function gameProgress(game) {
     left: Math.max(0, total - unlocked),
     complete: total > 0 && unlocked >= total,
   }
+}
+
+// ── Page layout ──────────────────────────────────────────────────────────────
+
+export const SECTION_IDS = ['showcase', 'insights', 'rarest', 'games']
+
+export const DEFAULT_SECTIONS = [
+  { id: 'showcase', on: true },
+  { id: 'insights', on: true },
+  { id: 'rarest', on: false },
+  { id: 'games', on: true },
+]
+
+/**
+ * A saved layout, made safe to render: known ids in saved order, unknown and
+ * duplicate ids dropped, missing ids appended in default order with their
+ * default on value, and games always on. Always returns a new array of new
+ * { id, on } objects, whatever it is given.
+ */
+export function normalizeSections(saved) {
+  const defaults = new Map(DEFAULT_SECTIONS.map((section) => [section.id, section.on]))
+  const seen = new Set()
+  const out = []
+  for (const item of Array.isArray(saved) ? saved : []) {
+    const id = item?.id
+    if (typeof id !== 'string' || !defaults.has(id) || seen.has(id)) continue
+    seen.add(id)
+    out.push({ id, on: typeof item.on === 'boolean' ? item.on : defaults.get(id) })
+  }
+  for (const section of DEFAULT_SECTIONS) {
+    if (!seen.has(section.id)) out.push({ id: section.id, on: section.on })
+  }
+  return out.map((section) => (section.id === 'games' ? { ...section, on: true } : section))
+}
+
+// ── Game choices ─────────────────────────────────────────────────────────────
+
+/**
+ * Each game gains goal, goalDate, pinned and hidden from the choices map
+ * (key `${provider}:${gameId}`). No entry = all off. Returns a new array of
+ * new objects.
+ */
+export function withGamePrefs(games, prefsMap, provider) {
+  const lookup = (id) => {
+    if (prefsMap instanceof Map) return prefsMap.get(`${provider}:${id}`)
+    if (prefsMap && typeof prefsMap === 'object') return prefsMap[`${provider}:${id}`]
+    return undefined
+  }
+  return (games || []).map((game) => {
+    const pref = lookup(game?.gameId)
+    return {
+      ...game,
+      goal: pref?.goal === true,
+      goalDate: typeof pref?.goalDate === 'string' && pref.goalDate ? pref.goalDate : null,
+      pinned: pref?.pinned === true,
+      hidden: pref?.hidden === true,
+    }
+  })
+}
+
+const NOT_PLAYED_LABEL = 'Not played yet'
+
+/**
+ * Group a list for display. Order inside a group is the input order.
+ *   'none'      one group, label null
+ *   'year'      by the year of lastPlayedAt, newest first; no date last under
+ *               'Not played yet'
+ *   'progress'  'Completed', 'In progress', 'Not started' (empty ones dropped)
+ * Anything else is 'none'. Returns [{ label, items }].
+ */
+export function groupGames(games, by) {
+  const list = [...(games || [])]
+  if (by === 'year') {
+    const years = new Map()
+    const undated = []
+    for (const game of list) {
+      const t = timeOrNull(game?.lastPlayedAt)
+      if (t === null) {
+        undated.push(game)
+        continue
+      }
+      const year = new Date(t).getFullYear()
+      if (!years.has(year)) years.set(year, [])
+      years.get(year).push(game)
+    }
+    const groups = [...years.keys()]
+      .sort((a, b) => b - a)
+      .map((year) => ({ label: String(year), items: years.get(year) }))
+    if (undated.length > 0) groups.push({ label: NOT_PLAYED_LABEL, items: undated })
+    return groups
+  }
+  if (by === 'progress') {
+    const buckets = { Completed: [], 'In progress': [], 'Not started': [] }
+    for (const game of list) {
+      const { complete, unlocked } = gameProgress(game)
+      if (complete) buckets.Completed.push(game)
+      else if (unlocked > 0) buckets['In progress'].push(game)
+      else buckets['Not started'].push(game)
+    }
+    return Object.entries(buckets)
+      .filter(([, items]) => items.length > 0)
+      .map(([label, items]) => ({ label, items }))
+  }
+  return [{ label: null, items: list }]
+}
+
+// ── Insights ─────────────────────────────────────────────────────────────────
+
+function countOf(value) {
+  return isNum(value) && value > 0 ? value : 0
+}
+
+/**
+ * Bars for a list of counts: { value, ratio (0-1 of the largest), peak }.
+ * Every bar equal to the largest is the peak. All zeros (or no list) = ratio
+ * 0 and no peak.
+ */
+export function insightBars(counts) {
+  const values = (Array.isArray(counts) ? counts : []).map(countOf)
+  const max = values.reduce((a, b) => Math.max(a, b), 0)
+  return values.map((value) => ({
+    value,
+    ratio: max > 0 ? value / max : 0,
+    peak: max > 0 && value === max,
+  }))
+}
+
+const RARITY_PART_TIERS = ['ultra', 'very', 'rare', 'common']
+
+/** The rarity split as [{ tier, label, count }], rarest first, empty tiers left out. */
+export function rarityParts(rarity) {
+  const source = rarity && typeof rarity === 'object' ? rarity : {}
+  return RARITY_PART_TIERS.map((tier) => ({
+    tier,
+    label: RARITY_LABEL[tier],
+    count: countOf(source[tier]),
+  })).filter((part) => part.count > 0)
+}
+
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/**
+ * 'by Jan 1' (this year), 'by Jan 1, 2027' (another year), '' for no or an
+ * invalid date. goalDate is 'YYYY-MM-DD' and is read as written, with no time
+ * zone shift.
+ */
+export function goalLine(goalDate, now = new Date()) {
+  if (typeof goalDate !== 'string') return ''
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(goalDate)
+  if (!match) return ''
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])]
+  const check = new Date(Date.UTC(year, month - 1, day))
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day
+  ) {
+    return ''
+  }
+  const text = `by ${MONTHS_SHORT[month - 1]} ${day}`
+  return year === now.getFullYear() ? text : `${text}, ${year}`
+}
+
+// ── Saved views ──────────────────────────────────────────────────────────────
+
+export const VIEW_SORTS = ['recent', 'played', 'completion', 'title']
+export const VIEW_GROUPS = ['none', 'year', 'progress']
+export const VIEW_FLAGS = ['inProgress', 'complete', 'thisYear', 'goal', 'hidden']
+
+/**
+ * A saved view's config made safe: { sort, group, flags }. A missing sort or
+ * group is 'recent' / 'none'; a present but unknown one makes the whole view
+ * invalid. flags keeps only the known flags that are true. Returns null for
+ * anything that is not a plain object or that has an invalid field.
+ */
+export function validViewConfig(config) {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) return null
+  const sort = config.sort === undefined ? 'recent' : config.sort
+  const group = config.group === undefined ? 'none' : config.group
+  if (!VIEW_SORTS.includes(sort) || !VIEW_GROUPS.includes(group)) return null
+  const rawFlags = config.flags === undefined ? {} : config.flags
+  if (!rawFlags || typeof rawFlags !== 'object' || Array.isArray(rawFlags)) return null
+  const flags = {}
+  for (const flag of VIEW_FLAGS) {
+    if (rawFlags[flag] === true) flags[flag] = true
+  }
+  return { sort, group, flags }
 }
