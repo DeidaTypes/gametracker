@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronRight, Gamepad2, GamepadDirectional, Monitor } from 'lucide-react'
-import { LuCheck, LuExternalLink, LuEye, LuEyeOff, LuPencil, LuRefreshCw, LuTrash2, LuUnlink } from 'react-icons/lu'
+import { LuCheck, LuExternalLink, LuEye, LuEyeOff, LuInfo, LuPencil, LuRefreshCw, LuTrash2, LuUnlink } from 'react-icons/lu'
 import { useAuth } from '../contexts/AuthContext'
 import SettingsHeader from '../components/SettingsHeader'
 import { SettingsGroup, SettingsRow, SettingsSwitchRow } from '../components/SettingsRows'
@@ -15,6 +15,7 @@ import { formatActivityDate } from '../utils/formatActivityDate'
 import { hapticImpact, hapticSuccess } from '../utils/haptics'
 import {
   connectSteam,
+  connectXbox,
   disconnectPlatform,
   getMyPlatformSettings,
   getPlatformAccounts,
@@ -48,6 +49,15 @@ const STEAM_ERRORS = {
   already_linked: 'That Steam account is linked to another Checkpoint account',
   expired: 'That took too long. Try again.',
 }
+
+const XBOX_ERRORS = {
+  already_linked: 'That Xbox account is linked to another Checkpoint account',
+  expired: 'That took too long. Try again.',
+  xbox_unavailable: 'Xbox sign-in is busy. Try again in a few minutes.',
+}
+
+const XBOX_PRIVACY_HELP =
+  'Your Xbox privacy settings hide your achievements. Let everyone see your game history in Xbox privacy settings, then refresh.'
 
 const FOOTER =
   'Checkpoint never sees your passwords. Achievements sync when your game details and trophies are public.'
@@ -108,7 +118,7 @@ function SkeletonSections() {
   return (
     <div className="conn-sections" aria-hidden="true">
       <SettingsGroup title="Platforms">
-        {[0, 1, 2].map((i) => (
+        {[0, 1, 2, 3].map((i) => (
           <div key={i} className="conn-row conn-row--skeleton">
             <span className="skeleton conn-sk-well" />
             <span className="conn-row__text">
@@ -240,8 +250,9 @@ function SettingsConnected() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
   const [steamStep, setSteamStep] = useState(null) // null | 'connecting' | 'syncing'
+  const [xboxStep, setXboxStep] = useState(null) // null | 'connecting' | 'syncing'
   const [psnStep, setPsnStep] = useState(null) // null | 'syncing'
-  const [sheet, setSheet] = useState(null) // null | 'steam' | 'psn' | 'nintendo'
+  const [sheet, setSheet] = useState(null) // null | 'steam' | 'psn' | 'xbox' | 'nintendo'
   const [codeOpen, setCodeOpen] = useState(false)
   const [psnOpen, setPsnOpen] = useState(false)
   const [confirm, confirmSheet] = useConfirmSheet()
@@ -304,10 +315,12 @@ function SettingsConnected() {
 
   const steam = accounts.find((a) => a.provider === 'steam') || null
   const psn = accounts.find((a) => a.provider === 'psn') || null
+  const xbox = accounts.find((a) => a.provider === 'xbox') || null
   const nintendo = accounts.find((a) => a.provider === 'nintendo') || null
   const steamSyncing = Boolean(steam) && SYNCING.has(steam.sync_status) && !steamStep
   const psnSyncing = Boolean(psn) && SYNCING.has(psn.sync_status) && !psnStep
-  const anySyncing = steamSyncing || psnSyncing
+  const xboxSyncing = Boolean(xbox) && SYNCING.has(xbox.sync_status) && !xboxStep
+  const anySyncing = steamSyncing || psnSyncing || xboxSyncing
 
   // A sync that is still running (after a refresh, or a reopened app) is
   // re-read every few seconds, for a minute at most.
@@ -345,6 +358,31 @@ function SettingsConnected() {
       showToast("Couldn't connect Steam", 'error')
     } finally {
       if (aliveRef.current) setSteamStep(null)
+      refresh()
+    }
+  }
+
+  // ── Xbox ─────────────────────────────────────────────────────────────────
+
+  const handleConnectXbox = async () => {
+    if (xboxStep) return
+    hapticImpact('Light')
+    setXboxStep('connecting')
+    try {
+      const result = await connectXbox((step) => {
+        if (step === 'syncing' && aliveRef.current) setXboxStep('syncing')
+      })
+      if (result?.cancelled) return
+      if (result?.error) {
+        showToast(XBOX_ERRORS[result.error] || "Couldn't connect Xbox", 'error')
+        return
+      }
+      hapticSuccess()
+    } catch (err) {
+      console.error('[settings/connected] xbox connect failed:', err)
+      showToast("Couldn't connect Xbox", 'error')
+    } finally {
+      if (aliveRef.current) setXboxStep(null)
       refresh()
     }
   }
@@ -583,6 +621,59 @@ function SettingsConnected() {
     )
   }
 
+  let xboxRow
+  if (xboxStep || !xbox) {
+    xboxRow = (
+      <PlatformRow
+        Icon={Gamepad2}
+        title="Xbox"
+        sub={
+          xboxStep === 'connecting'
+            ? 'Connecting...'
+            : xboxStep === 'syncing'
+              ? 'Syncing your achievements...'
+              : 'Sign in with Xbox'
+        }
+        busy={Boolean(xboxStep)}
+        goLabel="Connect"
+        onOpen={handleConnectXbox}
+      />
+    )
+  } else if (xbox.sync_status === 'private') {
+    xboxRow = (
+      <PlatformRow
+        Icon={Gamepad2}
+        title="Xbox"
+        sub="Achievements are private"
+        subTone="secondary"
+        onOpen={openSheet('xbox')}
+      />
+    )
+  } else if (xbox.sync_status === 'error') {
+    xboxRow = (
+      <PlatformRow
+        Icon={Gamepad2}
+        title="Xbox"
+        sub="Couldn't sync. Tap to try again."
+        onOpen={openSheet('xbox')}
+      />
+    )
+  } else if (SYNCING.has(xbox.sync_status)) {
+    xboxRow = (
+      <PlatformRow Icon={Gamepad2} title="Xbox" sub="Syncing your achievements..." onOpen={openSheet('xbox')} />
+    )
+  } else {
+    xboxRow = (
+      <PlatformRow
+        Icon={Gamepad2}
+        title="Xbox"
+        sub={`${linkedName(xbox, 'Xbox')} · ${syncedLabel(xbox.last_synced_at)}`}
+        dot
+        onOpen={openSheet('xbox')}
+      />
+    )
+  }
+
   const nintendoRow = nintendo ? (
     <PlatformRow
       Icon={GamepadDirectional}
@@ -664,6 +755,42 @@ function SettingsConnected() {
       ]
     : []
 
+  const xboxItems = xbox
+    ? [
+        {
+          icon: <LuRefreshCw size={18} aria-hidden="true" />,
+          label: 'Refresh now',
+          onClick: handleRefreshPlatform('xbox', 'Xbox'),
+        },
+        {
+          icon: xbox.show_on_profile ? <LuEyeOff size={18} aria-hidden="true" /> : <LuEye size={18} aria-hidden="true" />,
+          label: xbox.show_on_profile ? 'Hide from my profile' : 'Show on my profile',
+          onClick: () => handleToggleDisplay(xbox),
+        },
+        {
+          icon: <LuUnlink size={18} aria-hidden="true" />,
+          label: 'Disconnect',
+          destructive: true,
+          onClick: handleDisconnectPlatform(
+            'xbox',
+            'Xbox',
+            'Your Xbox achievements leave Checkpoint. Your Library stays.',
+          ),
+        },
+      ]
+    : []
+
+  // Steam's private-profile item opens a settings page. Xbox has no such page
+  // to open, so the same slot is a locked row that only explains the fix.
+  if (xbox?.sync_status === 'private') {
+    xboxItems.unshift({
+      icon: <LuInfo size={18} aria-hidden="true" />,
+      label: 'Xbox privacy settings',
+      detail: XBOX_PRIVACY_HELP,
+      disabled: true,
+    })
+  }
+
   const nintendoItems = nintendo
     ? [
         {
@@ -714,6 +841,7 @@ function SettingsConnected() {
               <SettingsGroup title="Platforms">
                 {steamRow}
                 {psnRow}
+                {xboxRow}
                 {nintendoRow}
               </SettingsGroup>
               {psn?.sync_status === 'private' && !psnStep && (
@@ -764,6 +892,12 @@ function SettingsConnected() {
         onClose={() => setSheet(null)}
         title="PlayStation"
         items={psnItems}
+      />
+      <MenuSheet
+        isOpen={sheet === 'xbox' && Boolean(xbox)}
+        onClose={() => setSheet(null)}
+        title="Xbox"
+        items={xboxItems}
       />
       <MenuSheet
         isOpen={sheet === 'nintendo' && Boolean(nintendo)}

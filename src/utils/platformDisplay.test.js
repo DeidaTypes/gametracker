@@ -194,6 +194,10 @@ test('pageGrid', () => {
     [['80', 'Games'], ['3,000', 'Achievements'], ['12', 'Perfect']],
   )
   assert.deepEqual(
+    pageGrid({ provider: 'steam', stats: { games_owned: 103 }, games: 0, unlocked: 3000, perfect: 12, minutes: 0 }),
+    [['103', 'Games'], ['3,000', 'Achievements'], ['12', 'Perfect']],
+  )
+  assert.deepEqual(
     pageGrid({ provider: 'xbox', stats: {}, games: 20, unlocked: 400, perfect: 4 }),
     [['20', 'Games'], ['400', 'Achievements'], ['4', 'Completed']],
   )

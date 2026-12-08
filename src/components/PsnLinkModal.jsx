@@ -21,8 +21,8 @@ const NOT_SEEN = "We couldn't see the code yet. Saving on PlayStation can take a
 const EXPIRED = 'That code expired. Start again.'
 
 const STEPS = [
-  'Open the PlayStation App or your PS5.',
-  'Profile, Edit profile, About me. Paste the code and save.',
+  'On your PS5, select your profile picture, then Profile.',
+  'Choose Edit profile, then About me. Type the code and save.',
   "Come back and tap Check. You can remove the code once you're linked.",
 ]
 

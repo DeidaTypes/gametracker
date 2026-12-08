@@ -7,6 +7,9 @@ export const PLATFORM_PROVIDERS = ['steam', 'xbox', 'psn', 'nintendo']
 // treated as a plain 'error' so a tampered URL never surfaces odd text.
 const RESULT_CODES = new Set(['ok', 'invalid', 'expired', 'already_linked', 'error'])
 
+// An Xbox sign-in code: 1-2048 characters, no whitespace, no control characters.
+const XBOX_CODE = /^[^\s\p{Cc}]{1,2048}$/u
+
 /**
  * Parse the callback of the sign-in sheet: checkpoint://link/<provider>?result=<code>.
  *
@@ -16,8 +19,13 @@ const RESULT_CODES = new Set(['ok', 'invalid', 'expired', 'already_linked', 'err
  *   { provider, result: <code>, ok: false, error }  any other result
  * A missing or unrecognised result counts as the error code 'error'.
  *
+ * Xbox returns a one-time sign-in code instead of a result:
+ * checkpoint://link/xbox?code=<code>. A valid code (1-2048 characters, no
+ * whitespace or control characters) gives { provider: 'xbox', ok: true, code };
+ * anything else falls through to the result logic above.
+ *
  * @param {string} url
- * @returns {{ provider: string, result: string, ok: boolean, error?: string } | null}
+ * @returns {{ provider: string, result?: string, ok: boolean, error?: string, code?: string } | null}
  */
 export function parseLinkCallback(url) {
   if (typeof url !== 'string' || !url) return null
@@ -35,6 +43,11 @@ export function parseLinkCallback(url) {
   if (parts[0] !== 'link') return null
   const provider = (parts[1] || '').toLowerCase()
   if (!PLATFORM_PROVIDERS.includes(provider)) return null
+
+  if (provider === 'xbox') {
+    const code = parsed.searchParams.get('code')
+    if (typeof code === 'string' && XBOX_CODE.test(code)) return { provider, ok: true, code }
+  }
 
   const raw = parsed.searchParams.get('result')
   const result = raw && RESULT_CODES.has(raw) ? raw : 'error'

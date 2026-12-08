@@ -37,6 +37,42 @@ test('parseLinkCallback: other providers are accepted by name only', () => {
   assert.equal(parseLinkCallback('checkpoint://link/gog?result=ok'), null)
 })
 
+test('parseLinkCallback: xbox with a code', () => {
+  assert.deepEqual(parseLinkCallback('checkpoint://link/xbox?code=abc123.DEF_-~'), {
+    provider: 'xbox',
+    ok: true,
+    code: 'abc123.DEF_-~',
+  })
+  assert.equal(parseLinkCallback(`checkpoint://link/xbox?code=${'a'.repeat(2048)}`).ok, true)
+})
+
+test('parseLinkCallback: xbox result=error and neither', () => {
+  assert.deepEqual(parseLinkCallback('checkpoint://link/xbox?result=error'), {
+    provider: 'xbox',
+    result: 'error',
+    ok: false,
+    error: 'error',
+  })
+  const bare = parseLinkCallback('checkpoint://link/xbox')
+  assert.equal(bare.ok, false)
+  assert.equal(bare.error, 'error')
+  assert.equal(parseLinkCallback('checkpoint://link/xbox?code=').ok, false)
+})
+
+test('parseLinkCallback: xbox code with whitespace, control characters or too long is not ok', () => {
+  for (const bad of ['abc%20def', 'abc+def', 'abc%09def', 'abc%0Adef', 'abc%00def', '%20', 'a'.repeat(2049)]) {
+    const parsed = parseLinkCallback(`checkpoint://link/xbox?code=${bad}`)
+    assert.equal(parsed.ok, false, bad.slice(0, 20))
+    assert.equal(parsed.error, 'error', bad.slice(0, 20))
+    assert.equal('code' in parsed, false, bad.slice(0, 20))
+  }
+})
+
+test('parseLinkCallback: a code only counts for xbox', () => {
+  assert.equal(parseLinkCallback('checkpoint://link/steam?code=abc').ok, false)
+  assert.equal(parseLinkCallback('checkpoint://link/psn?code=abc').ok, false)
+})
+
 test('parseLinkCallback: not a link callback', () => {
   assert.equal(parseLinkCallback('checkpoint://reset-password#access_token=x'), null)
   assert.equal(parseLinkCallback('checkpoint://qa/q/abc'), null)

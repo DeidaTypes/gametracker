@@ -442,6 +442,68 @@ export function connectSteam(onProgress) {
   return connecting
 }
 
+// ── Xbox ─────────────────────────────────────────────────────────────────────
+
+const XBOX_URL_PREFIX = 'https://api.xbl.io/app/auth/'
+
+// Codes the server sends when xbox_claim fails. Each arrives as a non-2xx
+// reply, so callPlatformLink throws; they come back as { error } instead.
+const XBOX_CLAIM_ERRORS = new Set(['invalid', 'expired', 'already_linked', 'xbox_unavailable', 'not_enabled'])
+
+let connectingXbox = null
+
+async function runConnectXbox(onProgress) {
+  const userId = await currentUserId()
+  if (!userId) throw new Error('No active session. Please sign in first.')
+
+  report(onProgress, 'linking')
+
+  const { url } = await callPlatformLink({ action: 'start', provider: 'xbox' })
+  if (typeof url !== 'string' || !url.startsWith(XBOX_URL_PREFIX)) {
+    throw new Error('Xbox sign-in could not start.')
+  }
+
+  const result = await WebAuth.start({ url, callbackScheme: CALLBACK_SCHEME })
+  if (result?.cancelled) return { cancelled: true }
+
+  const parsed = parseLinkCallback(result?.url)
+  if (!parsed || parsed.provider !== 'xbox') return { error: 'error' }
+  if (!parsed.code) return { error: parsed?.error || 'error' }
+
+  try {
+    await callPlatformLink({ action: 'xbox_claim', provider: 'xbox', code: parsed.code })
+  } catch (err) {
+    return { error: XBOX_CLAIM_ERRORS.has(err?.message) ? err.message : 'error' }
+  }
+
+  return awaitFirstSync(userId, 'xbox', onProgress)
+}
+
+/**
+ * Link Xbox: Microsoft's sign-in opens in iOS's own sign-in sheet, the sheet
+ * closes itself on the way back with a one-time code, the server claims it,
+ * then the first sync is awaited. The code is never logged.
+ *
+ * Resolves
+ *   { cancelled: true }       the person closed the sheet (nothing written)
+ *   { error: <code> }         invalid | expired | already_linked |
+ *                             xbox_unavailable | not_enabled | error
+ *   { ok: true, status }      linked; status is the row's last sync_status
+ *                             (ok | private | error, or what it was when the
+ *                             60 s wait ended)
+ * Rejects when the sheet or the start call itself fails (e.g. 'not_enabled').
+ * A second call while one is running shares the same promise.
+ *
+ * @param {(step: 'linking' | 'syncing' | 'done') => void} [onProgress]
+ */
+export function connectXbox(onProgress) {
+  if (connectingXbox) return connectingXbox
+  connectingXbox = runConnectXbox(onProgress).finally(() => {
+    connectingXbox = null
+  })
+  return connectingXbox
+}
+
 /**
  * Ask for a fresh sync of a linked platform. The server skips it when the
  * last one finished under 10 minutes ago ({ ok: true, throttled: true }).

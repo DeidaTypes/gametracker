@@ -184,7 +184,7 @@ export function pageGrid(row) {
   }
   if (provider === 'steam') {
     const grid = [
-      [formatCount(row?.games), 'Games'],
+      [formatCount(isNum(stats.games_owned) ? stats.games_owned : row?.games), 'Games'],
       [formatCount(row?.unlocked), 'Achievements'],
       [formatCount(row?.perfect), 'Perfect'],
     ]
