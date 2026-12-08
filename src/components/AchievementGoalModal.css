@@ -1,0 +1,67 @@
+/* ============================================================
+   Achievements goal popup (finish-by date for one game).
+   Every control is an AchUi kit component; this file only lays
+   them out. The top bar comes from qaComposerModal.css. The date
+   input is drawn like LogSessionModal's.
+   ============================================================ */
+
+.ach-goal {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: var(--space-16);
+  text-align: left;
+}
+
+.ach-goal__label {
+  margin: 0 0 var(--space-4);
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1.3;
+  color: var(--text-secondary);
+}
+
+.ach-goal__date {
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-12) var(--space-16);
+  border: 1px solid color-mix(in srgb, var(--text-primary) 12%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: 15px;
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+  transition: border-color var(--motion-seg-out) var(--ease-fade);
+}
+
+.ach-goal__date:focus {
+  border-color: var(--accent);
+}
+
+/* "Clear date" sits at the left, with its own 44 tap area. */
+.ach-goal__clear {
+  display: flex;
+  justify-content: flex-start;
+  margin-bottom: var(--space-12);
+}
+
+/* Top bar slots: equal widths keep the title centered. */
+.ach-goal__slot {
+  display: flex;
+  align-items: center;
+  min-width: var(--space-64);
+}
+
+.ach-goal__slot--end {
+  justify-content: flex-end;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ach-goal__date {
+    transition: none;
+  }
+}

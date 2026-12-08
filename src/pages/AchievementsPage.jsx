@@ -1,7 +1,7 @@
 import React, { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { LuChevronLeft } from 'react-icons/lu'
-import { Gamepad2, SlidersHorizontal } from 'lucide-react'
+import { Gamepad2, Pin, SlidersHorizontal } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { useProfileRouteUser } from '../hooks/useProfileRouteUser'
 import { getProfile } from '../services/profileService'
@@ -10,6 +10,7 @@ import { runAfterSlide } from '../motion/xMotion'
 import {
   getAchievementPagePrefsCached,
   getCoversByIgdbIdsCached,
+  getPlatformGamePrefsCached,
   getPlatformGamesCached,
   getPlatformInsightsCached,
   getPlatformShowcaseCached,
@@ -17,6 +18,7 @@ import {
   getPlatformUnlocksCached,
   peekAchievementPagePrefs,
   peekPlatformCovers,
+  peekPlatformGamePrefs,
   peekPlatformGames,
   peekPlatformInsights,
   peekPlatformShowcase,
@@ -33,6 +35,7 @@ import {
   formatPercent,
   filterGames,
   formatSyncedAgo,
+  groupGames,
   headline,
   insightBars,
   normalizeSections,
@@ -40,10 +43,11 @@ import {
   rarityParts,
   rarityTier,
   sortGames,
+  withGamePrefs,
 } from '../utils/platformDisplay'
 import { PLATFORM_ICONS } from '../components/platformIcons'
 import MenuSheet from '../components/MenuSheet'
-import AchievementViewModal, { GAME_SORTS } from '../components/AchievementViewModal'
+import AchievementViewModal, { GAME_GROUPS, GAME_SORTS } from '../components/AchievementViewModal'
 import { AchChip, AchIconButton, AchTextAction } from '../components/AchUi'
 import AchievementCustomizeModal from '../components/AchievementCustomizeModal'
 import AchievementShowcaseModal from '../components/AchievementShowcaseModal'
@@ -89,9 +93,9 @@ const UNLOCK_SORTS = [
   { id: 'game', label: 'By game' },
 ]
 
-const NO_FLAGS = { inProgress: false, complete: false, thisYear: false }
+const NO_FLAGS = { inProgress: false, complete: false, thisYear: false, goal: false, hidden: false }
 
-/** Saved filter flags as a full { inProgress, complete, thisYear } object. */
+/** Saved filter flags as a full { inProgress, complete, thisYear, goal, hidden } object. */
 function validFlags(saved) {
   const out = { ...NO_FLAGS }
   Object.keys(NO_FLAGS).forEach((id) => {
@@ -117,6 +121,21 @@ function mainScrollTop() {
 /** A saved sort id, or the default when it is missing or no longer offered. */
 function validSort(list, id, fallback) {
   return list.some((s) => s.id === id) ? id : fallback
+}
+
+/**
+ * The Games list as it is drawn: grouped (one unlabeled group when grouping is
+ * off), cut to the first `count` games across the groups.
+ */
+function displayGroups(sorted, group, count) {
+  const out = []
+  let left = count
+  for (const part of groupGames(sorted, group)) {
+    if (left <= 0) break
+    out.push({ label: part.label, items: part.items.slice(0, left) })
+    left -= part.items.length
+  }
+  return out
 }
 
 /** True when two fetched values hold the same data (so a revalidation changes nothing). */
@@ -756,7 +775,11 @@ function GameRow({ game, cover, onOpen }) {
   const last = formatLastPlayed(game.lastPlayedAt)
 
   return (
-    <button type="button" className="ach-page__game ach-page__game--tap" onClick={() => onOpen(game)}>
+    <button
+      type="button"
+      className={`ach-page__game ach-page__game--tap${game.hidden ? ' ach-page__game--hidden' : ''}`}
+      onClick={() => onOpen(game)}
+    >
       {cover ? (
         <img className="ach-page__cover" src={cover} alt="" loading="lazy" decoding="async" />
       ) : (
@@ -765,7 +788,12 @@ function GameRow({ game, cover, onOpen }) {
         </span>
       )}
       <span className="ach-page__game-text">
-        <span className="ach-page__game-title">{game.title}</span>
+        <span className="ach-page__game-title">
+          {game.pinned ? (
+            <Pin className="ach-page__pin" size={14} role="img" aria-label="Pinned" />
+          ) : null}
+          {game.title}
+        </span>
         <span className="ach-page__game-sub">
           {hasAchievements ? (
             <>
@@ -775,6 +803,8 @@ function GameRow({ game, cover, onOpen }) {
           ) : (
             'No achievements'
           )}
+          {game.goal ? <span className="ach-page__goal-tag">Going for 100%</span> : null}
+          {game.hidden ? <span className="ach-page__game-hidden"> · Hidden</span> : null}
         </span>
         {hasAchievements ? (
           <span className="ach-page__game-bar" aria-hidden="true">
@@ -806,6 +836,7 @@ function PlatformTab({
   onRetryShowcase,
   onOpenItem,
   initialSort,
+  initialGroup,
   initialFlags,
   initialCount,
   initialInsightsYear,
@@ -816,6 +847,7 @@ function PlatformTab({
   const provider = row.provider
   const [retry, setRetry] = useState(0)
   const [gamesSort, setGamesSort] = useState(() => validSort(GAME_SORTS, initialSort, 'recent'))
+  const [gamesGroup, setGamesGroup] = useState(() => validSort(GAME_GROUPS, initialGroup, 'none'))
   const [gameFlags, setGameFlags] = useState(() => validFlags(initialFlags))
   const [viewOpen, setViewOpen] = useState(false)
   const [count, setCount] = useState(() =>
@@ -834,11 +866,15 @@ function PlatformTab({
     const warm = peekPlatformGames(userId, provider)
     return warm ? { key, items: warm, error: false } : { key: '', items: [], error: false }
   })
+  // The player's per-game choices (goal, pin, hide): seeded from the peek, then
+  // the cached reader. undefined = not read yet.
+  const [prefsMap, setPrefsMap] = useState(() => peekPlatformGamePrefs(userId))
   const [covers, setCovers] = useState(() => {
     const warm = peekPlatformGames(userId, provider)
     if (!warm) return new Map()
-    const ids = sortGames(filterGames(warm, gameFlags), gamesSort)
-      .slice(0, count)
+    const merged = withGamePrefs(warm, peekPlatformGamePrefs(userId), provider)
+    const ids = displayGroups(sortGames(filterGames(merged, gameFlags), gamesSort), gamesGroup, count)
+      .flatMap((part) => part.items)
       .map((g) => g.igdbGameId)
     return peekPlatformCovers(ids)
   })
@@ -901,11 +937,45 @@ function PlatformTab({
     }
   }, [userId, provider, key, retry])
 
-  const sorted = useMemo(
-    () => (games.key === key ? sortGames(filterGames(games.items, gameFlags), gamesSort) : []),
-    [games, key, gamesSort, gameFlags],
+  useEffect(() => {
+    let alive = true
+    const painted = peekPlatformGamePrefs(userId) !== undefined
+    getPlatformGamePrefsCached(userId, { force: retry > 0 })
+      .then((map) => {
+        if (!alive) return
+        runAfterSlide(
+          () => {
+            if (!alive) return
+            setPrefsMap((prev) =>
+              prev && sameData([...prev], [...map]) ? prev : map,
+            )
+          },
+          { placeholder: !painted },
+        )
+      })
+      .catch((err) => {
+        console.error('[achievements] game prefs failed:', err)
+        // Without them the list simply shows no goals, pins or hidden games.
+        if (alive) setPrefsMap((prev) => prev || new Map())
+      })
+    return () => {
+      alive = false
+    }
+  }, [userId, retry])
+
+  const merged = useMemo(
+    () => (games.key === key ? withGamePrefs(games.items, prefsMap, provider) : []),
+    [games, key, prefsMap, provider],
   )
-  const visibleGames = useMemo(() => sorted.slice(0, count), [sorted, count])
+  const sorted = useMemo(
+    () => sortGames(filterGames(merged, gameFlags), gamesSort),
+    [merged, gameFlags, gamesSort],
+  )
+  const groups = useMemo(
+    () => displayGroups(sorted, gamesGroup, count),
+    [sorted, gamesGroup, count],
+  )
+  const visibleGames = useMemo(() => groups.flatMap((part) => part.items), [groups])
 
   // Covers only for the rows on screen, so a long library is not 20 IGDB calls.
   useEffect(() => {
@@ -926,8 +996,8 @@ function PlatformTab({
   }, [visibleGames])
 
   useEffect(() => {
-    onViewChange({ gamesSort, gameFlags, count })
-  }, [gamesSort, gameFlags, count, onViewChange])
+    onViewChange({ gamesSort, gamesGroup, gameFlags, count })
+  }, [gamesSort, gamesGroup, gameFlags, count, onViewChange])
 
   const showMore = useCallback(() => {
     setCount((n) => n + GAMES_PAGE)
@@ -935,7 +1005,7 @@ function PlatformTab({
   useNearView(sentinel, showMore)
 
   const rareReady = rare.key === key
-  const gamesReady = games.key === key
+  const gamesReady = games.key === key && prefsMap !== undefined
   const hasGames = gamesReady && !games.error && games.items.length > 0
   const filterCount = Object.values(gameFlags).filter(Boolean).length
   const gameViewLabel = `${GAME_SORTS.find((s) => s.id === gamesSort)?.label}${
@@ -1056,20 +1126,25 @@ function PlatformTab({
                     </AchTextAction>
                   </div>
                 ) : null}
-                {visibleGames.map((game) => (
-                  <GameRow
-                    key={game.gameId}
-                    game={game}
-                    cover={game.igdbGameId ? covers.get(String(game.igdbGameId)) : null}
-                    onOpen={(opened) => {
-                      // Record where the list is before leaving, so Back lands here.
-                      onViewChange({ scrollTop: mainScrollTop() })
-                      navigate(
-                        `${location.pathname.replace(/\/+$/, '')}/${provider}/${encodeURIComponent(opened.gameId)}`,
-                        { state: { game: opened } },
-                      )
-                    }}
-                  />
+                {groups.map((part) => (
+                  <Fragment key={part.label ?? 'all'}>
+                    {part.label ? <p className="ach-page__group">{part.label}</p> : null}
+                    {part.items.map((game) => (
+                      <GameRow
+                        key={game.gameId}
+                        game={game}
+                        cover={game.igdbGameId ? covers.get(String(game.igdbGameId)) : null}
+                        onOpen={(opened) => {
+                          // Record where the list is before leaving, so Back lands here.
+                          onViewChange({ scrollTop: mainScrollTop() })
+                          navigate(
+                            `${location.pathname.replace(/\/+$/, '')}/${provider}/${encodeURIComponent(opened.gameId)}`,
+                            { state: { game: opened } },
+                          )
+                        }}
+                      />
+                    ))}
+                  </Fragment>
                 ))}
                 {count < sorted.length ? (
                   <div ref={setSentinel} className="ach-page__sentinel" aria-hidden="true" />
@@ -1103,10 +1178,13 @@ function PlatformTab({
       <AchievementViewModal
         isOpen={viewOpen}
         onClose={() => setViewOpen(false)}
-        games={games.key === key ? games.items : []}
-        value={{ sort: gamesSort, flags: gameFlags }}
-        onApply={({ sort, flags }) => {
+        games={merged}
+        value={{ sort: gamesSort, group: gamesGroup, flags: gameFlags }}
+        userId={userId}
+        isOwnProfile={isOwnProfile}
+        onApply={({ sort, group, flags }) => {
           setGamesSort(sort)
+          setGamesGroup(validSort(GAME_GROUPS, group, 'none'))
           setGameFlags(validFlags(flags))
           setCount(GAMES_PAGE)
         }}
@@ -1350,6 +1428,7 @@ function AchievementsPage() {
       allSort: 'rarest',
       allCount: UNLOCKS_PAGE,
       gamesSort: 'recent',
+      gamesGroup: 'none',
       gameFlags: NO_FLAGS,
       insightsYear: null,
       count: GAMES_PAGE,
@@ -1441,6 +1520,7 @@ function AchievementsPage() {
               onRetryShowcase={() => setShowcaseRetry((n) => n + 1)}
               onOpenItem={setSelected}
               initialSort={restored?.gamesSort}
+              initialGroup={restored?.gamesGroup}
               initialFlags={restored?.gameFlags}
               initialCount={restored?.count}
               initialInsightsYear={restored?.insightsYear}

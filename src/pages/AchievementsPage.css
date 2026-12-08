@@ -549,6 +549,53 @@
   color: var(--accent-review);
 }
 
+/* A pinned game: a 14px pin before the title. */
+.ach-page__pin {
+  display: inline-block;
+  flex: none;
+  margin-right: var(--space-4);
+  vertical-align: -2px;
+  color: var(--text-tertiary);
+}
+
+/* Going for 100%: a small tag after the progress text. */
+.ach-page__goal-tag {
+  display: inline-block;
+  margin-left: var(--space-8);
+  padding: calc(var(--space-2) / 2) calc(var(--space-8) - var(--space-2) / 2);
+  border-radius: calc(var(--space-8) - var(--space-2) / 2);
+  background: color-mix(in srgb, var(--accent-review) 14%, transparent);
+  font-size: 11px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1.3;
+  color: var(--accent-review);
+  vertical-align: 1px;
+}
+
+/* Your own hidden games: dimmed, with a muted "Hidden". */
+.ach-page__game--hidden {
+  opacity: 0.55;
+}
+
+.ach-page__game-hidden {
+  color: var(--text-tertiary);
+}
+
+/* Group label inside the Games box (Group by Year played / Progress). */
+.ach-page__group {
+  margin: 0;
+  padding: calc(var(--space-12) + var(--space-2)) calc(var(--space-12) + var(--space-2))
+    calc(var(--space-4) + var(--space-2));
+  font-size: 13px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1.3;
+  color: var(--text-secondary);
+}
+
+.ach-page__group:not(:first-child) {
+  border-top: 1px solid var(--border-subtle);
+}
+
 .ach-page__game-bar {
   display: block;
   height: 4px;

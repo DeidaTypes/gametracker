@@ -108,6 +108,65 @@
   color: var(--text-secondary);
 }
 
+/* ---- Goal row: 52 high, a review-green tint over the surface ---- */
+
+.ach-game__goal {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--space-8) + var(--space-2));
+  box-sizing: border-box;
+  min-height: 52px;
+  padding: 0 var(--space-4) 0 calc(var(--space-12) + var(--space-2));
+  border: 1px solid color-mix(in srgb, var(--accent-review) 30%, transparent);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--accent-review) 10%, var(--bg-surface));
+  font-size: 14px;
+}
+
+.ach-game__goal-icon {
+  flex: none;
+  color: var(--accent-review);
+}
+
+.ach-game__goal-text {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-secondary);
+}
+
+.ach-game__goal-text b {
+  font-weight: var(--font-weight-bold);
+  color: var(--text-primary);
+}
+
+/* ---- Hidden from your profile (owner only) ---- */
+
+.ach-game__hidden {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--text-secondary);
+}
+
+.ach-game__hidden svg {
+  flex: none;
+}
+
+/* ---- Log session beside Game page: equal widths ---- */
+
+.ach-game__actions {
+  display: flex;
+  gap: var(--space-8);
+}
+
+.ach-game__actions > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
 /* ---- Next up ---- */
 
 .ach-game__block {

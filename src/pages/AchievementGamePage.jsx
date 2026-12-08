@@ -1,17 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { LuChevronLeft, LuChevronRight } from 'react-icons/lu'
-import { Gamepad2 } from 'lucide-react'
+import { Eye, EyeOff, Gamepad2, MoreVertical, Pin, Plus, Target } from 'lucide-react'
 import { runAfterSlide } from '../motion/xMotion'
 import useAchievementsViewState from '../hooks/useAchievementsViewState'
 import {
   getCoversByIgdbIdsCached,
   getPlatformGameAchievementsCached,
+  getPlatformGamePrefsCached,
   getPlatformGamesCached,
   peekPlatformCover,
   peekPlatformGameAchievements,
+  peekPlatformGamePrefs,
   peekPlatformGames,
+  setPlatformGamePref,
 } from '../services/platformService'
+import { logSession } from '../services/sessionService'
 import {
   ACHIEVEMENT_PROVIDERS,
   PLATFORM_NAMES,
@@ -20,11 +24,18 @@ import {
   formatHours,
   formatLastPlayed,
   gameProgress,
+  goalLine,
   nextUp,
 } from '../utils/platformDisplay'
-import { AchButton, AchChip, AchIconButton, AchSegment } from '../components/AchUi'
+import { hapticImpact, hapticSuccess } from '../utils/haptics'
+import { AchButton, AchChip, AchIconButton, AchSegment, AchTextAction } from '../components/AchUi'
 import AchievementRow from '../components/AchievementRow'
 import AchievementDetailModal from '../components/AchievementDetailModal'
+import AchievementGoalModal from '../components/AchievementGoalModal'
+import MenuSheet from '../components/MenuSheet'
+import { useConfirmSheet } from '../components/ConfirmSheet'
+import LogSheet from '../components/home/LogSheet'
+import { showToast } from '../components/Toast'
 import InlineErrorBanner from '../components/InlineErrorBanner'
 import Skeleton from '../components/Skeleton'
 import { Arrive } from '../components/motion/ContentSwap'
@@ -37,6 +48,14 @@ const LOAD_ERROR = "Couldn't load. Tap to retry."
 
 const TAB_OPTIONS = ['unlocked', 'locked']
 const CHIP_OPTIONS = ['all', 'rare']
+
+const SAVE_ERROR = "Couldn't save. Try again."
+const NO_PREF = { goal: false, goalDate: null, pinned: false, hidden: false }
+
+/** This game's choices from the player's choices map (all off when it has no entry). */
+function prefOf(map, provider, gameId) {
+  return map?.get(`${provider}:${gameId}`) || NO_PREF
+}
 
 function decode(value) {
   try {
@@ -160,7 +179,7 @@ function AchievementGamePage() {
   const provider = params.provider
   const gameId = decode(params.gameId)
   const validProvider = ACHIEVEMENT_PROVIDERS.includes(provider)
-  const { userId, resolving } = useRouteUserWithCache(
+  const { userId, isOwnProfile, resolving } = useRouteUserWithCache(
     (id) =>
       validProvider &&
       Boolean(gameId) &&
@@ -205,6 +224,21 @@ function AchievementGamePage() {
   const [sentinel, setSentinel] = useState(null)
   const shown = useRef(data)
   shown.current = data
+
+  // This game's choices (goal, pin, hide), seeded from the cache's peek so a
+  // back navigation paints them at once. Everyone reads them (a visitor sees
+  // the goal); only the owner writes them.
+  const [prefsState, setPrefsState] = useState(() => {
+    const warm = userId && validProvider ? peekPlatformGamePrefs(userId) : undefined
+    return warm
+      ? { userId, pref: prefOf(warm, provider, gameId) }
+      : { userId: null, pref: NO_PREF }
+  })
+  const writes = useRef(0)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [goalOpen, setGoalOpen] = useState(false)
+  const [logOpen, setLogOpen] = useState(false)
+  const [confirm, confirmSheet] = useConfirmSheet()
 
   useEffect(() => {
     if (!validProvider || !userId || !gameId) return undefined
@@ -253,6 +287,126 @@ function AchievementGamePage() {
       alive = false
     }
   }, [userId, provider, gameId, validProvider, key, retry])
+
+  useEffect(() => {
+    if (!validProvider || !userId || !gameId) return undefined
+    let alive = true
+    const painted = peekPlatformGamePrefs(userId) !== undefined
+    getPlatformGamePrefsCached(userId)
+      .then((map) => {
+        // A save in flight owns the screen; its own result is the truth.
+        if (!alive || writes.current > 0) return
+        const pref = prefOf(map, provider, gameId)
+        runAfterSlide(
+          () => {
+            if (!alive || writes.current > 0) return
+            setPrefsState((prev) =>
+              prev.userId === userId && sameData(prev.pref, pref) ? prev : { userId, pref },
+            )
+          },
+          { placeholder: !painted },
+        )
+      })
+      .catch((err) => {
+        console.error('[achievements] game prefs failed:', err)
+      })
+    return () => {
+      alive = false
+    }
+  }, [userId, provider, gameId, validProvider])
+
+  const prefsReady = prefsState.userId === userId && Boolean(userId)
+  const pref = prefsReady ? prefsState.pref : NO_PREF
+  const prefRef = useRef(pref)
+  prefRef.current = pref
+
+  // Optimistic: the screen changes at once; on a failed write only the keys
+  // this change touched go back, with a toast.
+  const writePref = useCallback(
+    async (patch) => {
+      if (!userId) return
+      const before = prefRef.current
+      const keys = Object.keys(patch)
+      setPrefsState({ userId, pref: { ...before, ...patch } })
+      writes.current += 1
+      try {
+        await setPlatformGamePref(provider, gameId, patch)
+        // Refresh the cached read so a later Back paints the saved values.
+        getPlatformGamePrefsCached(userId, { force: true }).catch(() => {})
+      } catch (err) {
+        console.error('[achievements] game pref save failed:', err)
+        setPrefsState((prev) => ({
+          userId,
+          pref: {
+            ...prev.pref,
+            ...Object.fromEntries(keys.map((k) => [k, before[k]])),
+          },
+        }))
+        showToast(SAVE_ERROR, 'error')
+      } finally {
+        writes.current -= 1
+      }
+    },
+    [userId, provider, gameId],
+  )
+
+  const toggleGoal = () => {
+    hapticImpact('Light')
+    // Turning the goal off drops its date too.
+    writePref(pref.goal ? { goal: false, goalDate: null } : { goal: true })
+  }
+
+  const togglePin = () => {
+    hapticImpact('Light')
+    writePref({ pinned: !pref.pinned })
+  }
+
+  const toggleHidden = async () => {
+    if (!pref.hidden) {
+      const ok = await confirm({
+        title: 'Hide this game?',
+        message: "Other people won't see this game or its achievements. You still will.",
+        confirmLabel: 'Hide',
+      })
+      if (!ok) return
+    }
+    hapticImpact('Light')
+    writePref({ hidden: !pref.hidden })
+  }
+
+  // Logs a session the way GameSessions' "Log a session" does: the same
+  // logSession write, success haptic and toast (with XP refs), error toast
+  // with Retry.
+  const handleLogSubmit = useCallback(({ game: targetGame, hours, notes, mood }) => {
+    logSession({
+      gameId: targetGame.id,
+      hours,
+      notes,
+      mood,
+      gameTitle: targetGame.title,
+      gameImage: targetGame.image,
+    }).then((result) => {
+      if (result) {
+        hapticSuccess()
+        showToast(`Logged ${hours}h`, 'success', null, null, null, {
+          image: targetGame.image || null,
+          sub: targetGame.title,
+          tone: 'saved',
+          xp: [
+            { source: 'session', ref: String(result.sessionRow.id) },
+            ...(result.journalEntry?.id
+              ? [{ source: 'journal', ref: String(result.journalEntry.id) }]
+              : []),
+          ],
+        })
+      } else {
+        showToast("Couldn't log your session", 'error', 5000, {
+          label: 'Retry',
+          onClick: () => handleLogSubmit({ game: targetGame, hours, notes, mood }),
+        }, null, { sub: targetGame.title })
+      }
+    })
+  }, [])
 
   const unavailable = !validProvider || (!resolving && !userId)
   const loaded = data.key === key
@@ -304,6 +458,7 @@ function AchievementGamePage() {
   const subtitle = !unavailable && game ? `${platformName}${hours ? ` · ${hours} played` : ''}` : null
 
   const progress = gameProgress(game)
+  const goalText = goalLine(pref.goalDate)
   let emptyLine = 'Nothing here yet'
   if (tab === 'locked' && lockedCount === 0 && progress.unlocked < progress.total) {
     emptyLine = "This platform doesn't list the locked ones for this game."
@@ -312,6 +467,29 @@ function AchievementGamePage() {
   const coverId = game?.igdbGameId ?? null
   const coverUrl = coverId && cover.id === coverId ? cover.url : null
   const coverLoading = Boolean(coverId) && cover.id !== coverId
+
+  // Owner only: the "..." menu and everything it opens.
+  const canManage = isOwnProfile && Boolean(game) && !missing && !failed
+  const menuItems = [
+    {
+      icon: <Target aria-hidden="true" />,
+      label: pref.goal ? 'Stop going for 100%' : 'Going for 100%',
+      onClick: toggleGoal,
+    },
+    {
+      icon: <Pin aria-hidden="true" />,
+      label: pref.pinned ? 'Unpin' : 'Pin to top',
+      onClick: togglePin,
+    },
+    {
+      icon: pref.hidden ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />,
+      label: pref.hidden ? 'Show on my profile' : 'Hide from my profile',
+      onClick: toggleHidden,
+    },
+  ]
+  const logGame = game?.igdbGameId
+    ? { id: game.igdbGameId, title: game.title, image: coverUrl }
+    : null
 
   let content
   if (missing) {
@@ -327,14 +505,57 @@ function AchievementGamePage() {
       <div className="ach-game">
         <Hero game={game} cover={coverUrl} coverLoading={coverLoading} />
 
+        {pref.goal ? (
+          <div className="ach-game__goal">
+            <Target className="ach-game__goal-icon" size={18} aria-hidden="true" />
+            {progress.complete ? (
+              <span className="ach-game__goal-text">
+                <b>100% complete</b>
+              </span>
+            ) : (
+              <>
+                <span className="ach-game__goal-text">
+                  <b>Going for 100%</b>
+                  {goalText ? <span>{` · ${goalText}`}</span> : null}
+                </span>
+                {isOwnProfile ? (
+                  <AchTextAction onClick={() => setGoalOpen(true)}>Edit</AchTextAction>
+                ) : null}
+              </>
+            )}
+          </div>
+        ) : null}
+
+        {isOwnProfile && pref.hidden ? (
+          <p className="ach-game__hidden">
+            <EyeOff size={14} aria-hidden="true" />
+            <span>Hidden from your profile</span>
+          </p>
+        ) : null}
+
         {game.igdbGameId ? (
-          <AchButton
-            fullWidth
-            iconAfter={<LuChevronRight />}
-            onClick={() => navigate(`/game/${game.igdbGameId}`)}
-          >
-            Game page
-          </AchButton>
+          isOwnProfile ? (
+            <div className="ach-game__actions">
+              <AchButton fullWidth icon={<Plus />} onClick={() => setLogOpen(true)}>
+                Log session
+              </AchButton>
+              <AchButton
+                fullWidth
+                iconAfter={<LuChevronRight />}
+                onClick={() => navigate(`/game/${game.igdbGameId}`)}
+              >
+                Game page
+              </AchButton>
+            </div>
+          ) : (
+            <AchButton
+              fullWidth
+              iconAfter={<LuChevronRight />}
+              onClick={() => navigate(`/game/${game.igdbGameId}`)}
+            >
+              Game page
+            </AchButton>
+          )
         ) : null}
 
         {upNext.length > 0 ? (
@@ -416,7 +637,16 @@ function AchievementGamePage() {
             <p className="ach-page__subtitle ach-game__subtitle text-caption">{subtitle}</p>
           ) : null}
         </div>
-        <span className="ach-page__spacer" aria-hidden="true" />
+        {canManage ? (
+          <AchIconButton
+            label="More"
+            icon={<MoreVertical aria-hidden="true" />}
+            disabled={!prefsReady}
+            onClick={() => setMenuOpen(true)}
+          />
+        ) : (
+          <span className="ach-page__spacer" aria-hidden="true" />
+        )}
       </header>
 
       <div className="ach-page__body">
@@ -430,6 +660,32 @@ function AchievementGamePage() {
         isOpen={!!selected}
         onClose={() => setSelected(null)}
       />
+
+      {canManage ? (
+        <>
+          <MenuSheet
+            isOpen={menuOpen}
+            onClose={() => setMenuOpen(false)}
+            title={game.title || 'Game'}
+            items={menuItems}
+          />
+          <AchievementGoalModal
+            isOpen={goalOpen}
+            onClose={() => setGoalOpen(false)}
+            goalDate={pref.goalDate}
+            onSave={(goalDate) => writePref({ goalDate })}
+          />
+          {logGame ? (
+            <LogSheet
+              isOpen={logOpen}
+              onClose={() => setLogOpen(false)}
+              game={logGame}
+              onLogIt={handleLogSubmit}
+            />
+          ) : null}
+          {confirmSheet}
+        </>
+      ) : null}
     </div>
   )
 }
