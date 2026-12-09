@@ -8,6 +8,7 @@ import {
   openIdLoginUrl,
   pickIgdbMatches,
   readOpenIdReturn,
+  steamAchievementOutcome,
   steamLevelFrom,
 } from './steam.js'
 
@@ -243,5 +244,61 @@ describe('steamLevelFrom', () => {
     assert.equal(steamLevelFrom({ response: { player_level: '' } }), null)
     assert.equal(steamLevelFrom({ response: { player_level: null } }), null)
     assert.equal(steamLevelFrom({ response: { player_level: 3.5 } }), null)
+  })
+})
+
+describe('steamAchievementOutcome', () => {
+  const stats = (playerstats) => ({ playerstats })
+
+  it('200 with an achievements array is ok', () => {
+    assert.equal(steamAchievementOutcome(200, stats({ achievements: [{ apiname: 'A' }] })), 'ok')
+    assert.equal(steamAchievementOutcome(200, stats({ achievements: [] })), 'ok')
+  })
+
+  it('200 without achievements is none', () => {
+    assert.equal(steamAchievementOutcome(200, stats({ success: true })), 'none')
+    assert.equal(steamAchievementOutcome(200, {}), 'none')
+    assert.equal(steamAchievementOutcome(200, stats({ achievements: 'x' })), 'none')
+  })
+
+  it('400 "no stats" is none', () => {
+    assert.equal(steamAchievementOutcome(400, stats({ error: 'Requested app has no stats', success: false })), 'none')
+  })
+
+  it('401/403 saying the profile is not public is private', () => {
+    assert.equal(steamAchievementOutcome(403, stats({ error: 'Profile is not public', success: false })), 'private')
+    assert.equal(steamAchievementOutcome(401, stats({ error: 'Profile is private' })), 'private')
+  })
+
+  it('a 403 with any other error is none, not private', () => {
+    assert.equal(steamAchievementOutcome(403, stats({ error: 'Forbidden for this app' })), 'none')
+    assert.equal(steamAchievementOutcome(403, stats({ error: 'Requested app has no stats' })), 'none')
+    assert.equal(steamAchievementOutcome(403, {}), 'none')
+  })
+
+  it('any other 4xx is none', () => {
+    assert.equal(steamAchievementOutcome(400, stats({ error: 'Something else' })), 'none')
+    assert.equal(steamAchievementOutcome(404, null), 'none')
+    assert.equal(steamAchievementOutcome(418, {}), 'none')
+  })
+
+  it('429, 5xx and no response are retry', () => {
+    assert.equal(steamAchievementOutcome(429, null), 'retry')
+    assert.equal(steamAchievementOutcome(500, null), 'retry')
+    assert.equal(steamAchievementOutcome(503, stats({ error: 'Profile is not public' })), 'retry')
+    assert.equal(steamAchievementOutcome(undefined, null), 'retry')
+    assert.equal(steamAchievementOutcome(null, {}), 'retry')
+    assert.equal(steamAchievementOutcome(0, null), 'retry')
+    assert.equal(steamAchievementOutcome('abc', null), 'retry')
+  })
+
+  it('survives odd bodies', () => {
+    assert.equal(steamAchievementOutcome(200, null), 'none')
+    assert.equal(steamAchievementOutcome(200, 'oops'), 'none')
+    assert.equal(steamAchievementOutcome(403, null), 'none')
+    assert.equal(steamAchievementOutcome(403, 'Profile is not public'), 'none')
+    assert.equal(steamAchievementOutcome(400, 42), 'none')
+    assert.equal(steamAchievementOutcome(403, stats({ error: 7 })), 'none')
+    assert.equal(steamAchievementOutcome(200, { playerstats: null }), 'none')
   })
 })

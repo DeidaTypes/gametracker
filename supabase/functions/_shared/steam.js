@@ -159,3 +159,28 @@ export function steamLevelFrom(data) {
   const level = Number(raw)
   return Number.isInteger(level) && level >= 0 ? level : null
 }
+
+/**
+ * What one GetPlayerAchievements answer means for that one app:
+ *   'ok'      200 with an achievements array
+ *   'none'    nothing to read for this app (no stats, no achievements, or the
+ *             app was refused); write it empty and move on
+ *   'private' Steam says the PROFILE is not public (401/403 whose
+ *             playerstats.error says so)
+ *   'retry'   429, 5xx or no usable response; try again later
+ * A 403 alone is not "private": only Steam's own error text says that.
+ */
+export function steamAchievementOutcome(status, body) {
+  const code = Number(status)
+  if (status == null || !Number.isInteger(code)) return 'retry'
+  if (code === 429 || code >= 500) return 'retry'
+
+  const stats = body && typeof body === 'object' ? body.playerstats : null
+  const error = stats && typeof stats.error === 'string' ? stats.error : ''
+
+  if (code === 200) return Array.isArray(stats?.achievements) ? 'ok' : 'none'
+  if (code === 400 && /no stats/i.test(error)) return 'none'
+  if ((code === 401 || code === 403) && /not public|private/i.test(error)) return 'private'
+  if (code >= 400) return 'none'
+  return 'retry'
+}

@@ -46,7 +46,7 @@
 // token or the NPSSO, or anything from OpenXBL (URLs carry xuids).
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { changedApps, pickIgdbMatches, steamLevelFrom } from '../_shared/steam.js'
+import { changedApps, pickIgdbMatches, steamAchievementOutcome, steamLevelFrom } from '../_shared/steam.js'
 import {
   changedTitles,
   gradeFromType,
@@ -123,6 +123,7 @@ const HOUR = 60 * MINUTE
 const OK_INTERVAL_MS = 24 * HOUR
 const PRIVATE_INTERVAL_MS = 24 * HOUR
 const PRIVATE_FIRST_INTERVAL_MS = 1 * HOUR
+const STEAM_RETRY_RUN_MS = 10 * MINUTE
 const ERROR_BACKOFF_MS = 30 * MINUTE
 const ERROR_BACKOFF_MAX_MS = 6 * HOUR
 const ERROR_AFTER_ATTEMPTS = 5
@@ -428,19 +429,41 @@ async function syncSteamUser(db: any, row: any, deadline: number): Promise<strin
     }
 
     const processed: number[] = []
+    let retryLater = false
     while (state.pending.length && Date.now() < deadline) {
       const appid = state.pending[0]
       const game = byApp.get(appid)
       if (!(await stillLinked(db, userId, steamId))) return 'unlinked'
 
-      const ach = await steam('ISteamUserStats/GetPlayerAchievements/v1', { steamid: steamId, appid, l: 'english' })
-      if (ach.status === 403) return await markPrivate(db, userId, state)
-      const list = ach.status === 200 && Array.isArray(ach.data?.playerstats?.achievements)
-        ? ach.data.playerstats.achievements
-        : []
-      if (ach.status !== 200 && !/no stats/i.test(String(ach.data?.playerstats?.error || ''))) {
-        console.error('[platform-sync] GetPlayerAchievements status', ach.status, 'app', appid)
+      // One app's answer never says more than that app, except Steam's own
+      // "Profile is not public". No response at all counts as retry.
+      let ach: { status: number; data: any } | null = null
+      try {
+        ach = await steam('ISteamUserStats/GetPlayerAchievements/v1', { steamid: steamId, appid, l: 'english' })
+      } catch (err) {
+        if (!(err instanceof SteamError)) throw err
       }
+      let outcome = steamAchievementOutcome(ach?.status, ach?.data)
+      if (outcome === 'retry') {
+        console.error('[platform-sync] steam app', appid, 'will retry: status', ach?.status ?? 'none')
+        retryLater = true
+        break
+      }
+      if (outcome === 'private') {
+        // GetOwnedGames already showed a public library, so this only stops
+        // the sync when nothing has been saved yet and this is the first app.
+        const { count, error: countErr } = await db.from('platform_titles')
+          .select('external_game_id', { count: 'exact', head: true })
+          .eq('user_id', userId).eq('provider', 'steam')
+        if (countErr) throw new Error(`title count: ${countErr.message}`)
+        if (processed.length === 0 && !count) return await markPrivate(db, userId, state)
+        outcome = 'none'
+      }
+      if (outcome === 'none') {
+        const errText = String(ach?.data?.playerstats?.error || '').slice(0, 200)
+        console.log(`[platform-sync] steam app ${appid} skipped: status ${ach?.status} ${errText}`.trimEnd())
+      }
+      const list = outcome === 'ok' ? ach!.data.playerstats.achievements : []
 
       const unlocks = list
         .filter((a: any) => Number(a?.achieved) === 1 && Number(a?.unlocktime) > 0 && typeof a?.apiname === 'string')
@@ -484,6 +507,18 @@ async function syncSteamUser(db: any, row: any, deadline: number): Promise<strin
 
     if (processed.length && (await stillLinked(db, userId, steamId))) {
       await mapToIgdb(db, userId, processed.filter((id) => !igdbByApp.has(String(id))))
+    }
+
+    if (retryLater) {
+      // Not an error unless it keeps happening: attempts counts runs in a row
+      // that made no progress. Status goes back to what it was before this run.
+      const attempts = processed.length ? 0 : (Number(row.attempts) || 0) + 1
+      const { data: account } = await db.from('platform_accounts').select('last_synced_at')
+        .eq('user_id', userId).eq('provider', 'steam').maybeSingle()
+      const status = attempts >= ERROR_AFTER_ATTEMPTS ? 'error' : (account?.last_synced_at ? 'ok' : 'pending')
+      await setAccount(db, userId, { sync_status: status })
+      await setQueue(db, userId, { state, attempts, next_run_at: iso(Date.now() + STEAM_RETRY_RUN_MS) })
+      return 'retry'
     }
 
     if (state.pending.length === 0) {
