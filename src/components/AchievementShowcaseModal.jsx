@@ -1,36 +1,32 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, Reorder, motion, useDragControls } from 'motion/react'
-import { Equal, X } from 'lucide-react'
+import { Equal, Plus, X } from 'lucide-react'
 import CenteredModal from './CenteredModal'
 import AchievementRow from './AchievementRow'
 import InlineErrorBanner from './InlineErrorBanner'
 import { AchievementIcon } from './AchievementDetailModal'
-import { AchButton, AchIconButton, AchSegment, AchTextAction } from './AchUi'
+import { AchButton, AchIconButton, AchTextAction } from './AchUi'
 import { showToast } from './Toast'
 import { useMotionPreference } from '../hooks/useMotionPreference'
 import { contentSwap } from '../motion/xMotion'
 import {
   getPlatformUnlocksCached,
   peekPlatformUnlocks,
-  saveAchievementPagePrefs,
   setPlatformShowcase,
 } from '../services/platformService'
+import { PLATFORM_NAMES, showcaseFor } from '../utils/platformDisplay'
 import '../pages/qa/qaComposerModal.css'
 import './AchievementShowcaseModal.css'
 
 const SHOWCASE_MAX = 3
 const PAGE = 30
-// The owner's unlocks across every platform (no provider), rarest first.
-const FIRST_PAGE = { sort: 'rarest', limit: PAGE, offset: 0 }
 const SAVE_ERROR = "Couldn't save. Try again."
 const LOAD_ERROR = "Couldn't load. Tap to retry."
+// The order the server hands pins back in: by provider, then slot.
+const SERVER_ORDER = ['psn', 'steam', 'xbox']
 
-const SHOWCASE_MODES = [
-  { id: 'picks', label: 'My picks' },
-  { id: 'rarest', label: 'Rarest, automatic' },
-]
-
-const noop = () => {}
+/** The owner's unlocks on one platform, rarest first (a sort, not a pick). */
+const firstPage = (provider) => ({ provider, sort: 'rarest', limit: PAGE, offset: 0 })
 
 function pickKey(item) {
   return `${item.provider}:${item.gameId}:${item.achievementId}`
@@ -41,7 +37,7 @@ function sameOrder(a, b) {
 }
 
 /** A filled slot. The grip is the only drag start (dragListener is off). */
-function FilledSlot({ item, index, onChange, onRemove, onMove, reduced }) {
+function FilledSlot({ item, index, onRemove, onMove, reduced }) {
   const controls = useDragControls()
   return (
     <Reorder.Item
@@ -70,20 +66,20 @@ function FilledSlot({ item, index, onChange, onRemove, onMove, reduced }) {
         <span className="ach-show__name">{item.name}</span>
         {item.gameTitle ? <span className="ach-show__game">{item.gameTitle}</span> : null}
       </span>
-      <AchTextAction onClick={() => onChange(index)}>Change</AchTextAction>
-      <AchIconButton label="Remove" icon={<X />} onClick={() => onRemove(index)} />
+      <AchIconButton label={`Remove ${item.name}`} icon={<X />} onClick={() => onRemove(index)} />
     </Reorder.Item>
   )
 }
 
 /**
- * Step 2: the owner's unlocks, rarest first, 30 at a time, across every
- * platform. Already picked ones are dimmed and cannot be tapped. The first
- * page starts from its peek, so it is on screen at once when it is cached.
+ * Step 2: the owner's unlocks on this platform, rarest first, 30 at a time.
+ * Ones already pinned are left out. The first page starts from its peek, so it
+ * is on screen at once when it is cached.
  */
-function PickList({ userId, taken, onPick }) {
+function PickList({ userId, provider, taken, onPick }) {
+  const first = firstPage(provider)
   const [list, setList] = useState(() => {
-    const warm = peekPlatformUnlocks(userId, FIRST_PAGE)
+    const warm = peekPlatformUnlocks(userId, first)
     return warm
       ? { items: warm, done: warm.length < PAGE, loaded: true, error: false }
       : { items: [], done: false, loaded: false, error: false }
@@ -96,7 +92,7 @@ function PickList({ userId, taken, onPick }) {
 
   useEffect(() => {
     let alive = true
-    getPlatformUnlocksCached(userId, FIRST_PAGE, { force: retry > 0 })
+    getPlatformUnlocksCached(userId, firstPage(provider), { force: retry > 0 })
       .then((items) => {
         if (!alive) return
         // Pages already scrolled in stay; only the first page is replaced.
@@ -113,13 +109,13 @@ function PickList({ userId, taken, onPick }) {
     return () => {
       alive = false
     }
-  }, [userId, retry])
+  }, [userId, provider, retry])
 
   const more = useCallback(() => {
     if (loadingMore.current || list.done || !list.loaded) return
     loadingMore.current = true
     const offset = countRef.current
-    getPlatformUnlocksCached(userId, { ...FIRST_PAGE, offset })
+    getPlatformUnlocksCached(userId, { ...firstPage(provider), offset })
       .then((page) => {
         setList((prev) =>
           prev.items.length !== offset
@@ -131,7 +127,7 @@ function PickList({ userId, taken, onPick }) {
       .finally(() => {
         loadingMore.current = false
       })
-  }, [userId, list.done, list.loaded])
+  }, [userId, provider, list.done, list.loaded])
 
   // The popup body scrolls, so it is the observer's root. A new observer per
   // page fires once, which keeps loading while the end is still in view.
@@ -147,32 +143,21 @@ function PickList({ userId, taken, onPick }) {
     return () => observer.disconnect()
   }, [sentinel, more, list.items.length])
 
+  const open = list.items.filter((item) => !taken.has(pickKey(item)))
+
   if (list.error && !list.loaded) {
     return <InlineErrorBanner message={LOAD_ERROR} onRetry={() => setRetry((n) => n + 1)} />
   }
-  if (list.loaded && list.items.length === 0) {
+  if (list.loaded && list.done && open.length === 0) {
     return <p className="ach-show__note">Nothing to pick yet</p>
   }
   return (
     <div className="ach-show__list" aria-busy={!list.loaded}>
-      {list.items.map((item) => {
-        const key = pickKey(item)
-        const isTaken = taken.has(key)
-        return (
-          <div
-            key={key}
-            className={`ach-show__pick${isTaken ? ' ach-show__pick--taken' : ''}`}
-            aria-disabled={isTaken ? true : undefined}
-            inert={isTaken ? '' : undefined}
-          >
-            <AchievementRow
-              item={item}
-              sub={item.gameTitle ?? ''}
-              onOpen={isTaken ? noop : onPick}
-            />
-          </div>
-        )
-      })}
+      {open.map((item) => (
+        <div key={pickKey(item)} className="ach-show__pick">
+          <AchievementRow item={item} sub={item.gameTitle ?? ''} onOpen={onPick} />
+        </div>
+      ))}
       {!list.done && list.loaded ? (
         <div ref={setSentinel} className="ach-show__sentinel" aria-hidden="true" />
       ) : null}
@@ -181,25 +166,25 @@ function PickList({ userId, taken, onPick }) {
 }
 
 /**
- * The Showcase popup. Step 1: what the Showcase shows, and (for My picks) up
- * to three slots to reorder, change or remove. Step 2 (after Add or Change,
- * in-page state): the owner's unlocks to pick from; the top bar's left button
- * becomes Back. Cancel (or the backdrop) discards; Save and Done save.
+ * The Showcase popup for ONE platform. Step 1: that platform's pins (up to
+ * three) to reorder or remove, one Add row, and one Save. Step 2 (after Add,
+ * in-page state): that platform's unlocks to pick from; the top bar's left
+ * button becomes Back. Cancel (or the backdrop) discards. Nothing is ever
+ * picked for the player.
  *
  * Props:
  *   isOpen, onClose
  *   userId        the owner
- *   picks         the saved picks, in slot order
- *   sections      [{ id, on }] as applied now (the prefs save needs them)
- *   showcaseMode  'picks' | 'rarest' as applied now
- *   onSaved       ({ picks?, prefs? }) => void, once for what has been saved
+ *   provider      'steam' | 'psn' | 'xbox', the platform this popup edits
+ *   picks         every saved pin (all platforms); this popup shows its own
+ *   onSaved       ({ picks }) => void, with every platform's pins as saved
  */
-function AchievementShowcaseModal({ isOpen, onClose, userId, picks, sections, showcaseMode, onSaved }) {
+function AchievementShowcaseModal({ isOpen, onClose, userId, provider, picks, onSaved }) {
   const { reduced } = useMotionPreference()
-  const [mode, setMode] = useState(showcaseMode)
-  const [slots, setSlots] = useState(picks)
+  // Only this platform's pins; with no platform there is nothing to edit.
+  const own = provider ? showcaseFor(picks, provider) : []
+  const [slots, setSlots] = useState(own)
   const [step, setStep] = useState('slots')
-  const [target, setTarget] = useState(0)
   const [saving, setSaving] = useState(false)
   const listRef = useRef(null)
   const refocus = useRef(null)
@@ -209,10 +194,8 @@ function AchievementShowcaseModal({ isOpen, onClose, userId, picks, sections, sh
   if (isOpen !== wasOpen) {
     setWasOpen(isOpen)
     if (isOpen) {
-      setMode(showcaseMode)
-      setSlots(picks)
+      setSlots(own)
       setStep('slots')
-      setTarget(0)
       setSaving(false)
     }
   }
@@ -224,15 +207,8 @@ function AchievementShowcaseModal({ isOpen, onClose, userId, picks, sections, sh
     refocus.current = null
   }, [slots])
 
-  const startPick = (index) => {
-    setTarget(index)
-    setStep('pick')
-  }
-
   const choose = (item) => {
-    setSlots((prev) =>
-      target < prev.length ? prev.map((p, i) => (i === target ? item : p)) : [...prev, item],
-    )
+    setSlots((prev) => (prev.length >= SHOWCASE_MAX ? prev : [...prev, item]))
     setStep('slots')
   }
 
@@ -252,24 +228,18 @@ function AchievementShowcaseModal({ isOpen, onClose, userId, picks, sections, sh
 
   const save = async () => {
     if (saving) return
+    if (sameOrder(slots, own)) {
+      onClose()
+      return
+    }
     setSaving(true)
-    const picksChanged = mode === 'picks' && !sameOrder(slots, picks)
-    const modeChanged = mode !== showcaseMode
     try {
-      if (picksChanged) {
-        await setPlatformShowcase(
-          slots.map(({ provider, gameId, achievementId }) => ({ provider, gameId, achievementId })),
-        )
-        onSaved({ picks: slots })
-      }
-      if (modeChanged) {
-        const prefs = {
-          sections: sections.map(({ id, on }) => ({ id, on })),
-          showcaseMode: mode,
-        }
-        await saveAchievementPagePrefs(prefs)
-        onSaved({ prefs })
-      }
+      await setPlatformShowcase(
+        provider,
+        slots.map(({ provider: p, gameId, achievementId }) => ({ provider: p, gameId, achievementId })),
+      )
+      const others = (Array.isArray(picks) ? picks : []).filter((pick) => pick.provider !== provider)
+      onSaved({ picks: showcaseFor([...others, ...slots], 'all', SERVER_ORDER) })
     } catch (err) {
       console.error('[achievements] showcase save failed:', err)
       showToast(SAVE_ERROR, 'error')
@@ -281,7 +251,9 @@ function AchievementShowcaseModal({ isOpen, onClose, userId, picks, sections, sh
   }
 
   const taken = new Set(slots.map(pickKey))
-  const empties = Math.max(0, SHOWCASE_MAX - slots.length)
+  const left = Math.max(0, SHOWCASE_MAX - slots.length)
+  const name = PLATFORM_NAMES[provider] || ''
+  const addLabel = provider === 'psn' ? 'Add a trophy' : 'Add an achievement'
 
   return (
     <CenteredModal isOpen={isOpen} onClose={onClose} ariaLabel="Showcase" maxWidth={400} grab={false}>
@@ -294,65 +266,52 @@ function AchievementShowcaseModal({ isOpen, onClose, userId, picks, sections, sh
           )}
         </span>
         <span className="qa-cmp-topbar-title">Showcase</span>
-        <span className="ach-show__bar-slot ach-show__bar-slot--end">
-          <AchTextAction disabled={saving} onClick={save}>
-            Done
-          </AchTextAction>
-        </span>
+        <span className="ach-show__bar-slot ach-show__bar-slot--end" aria-hidden="true" />
       </div>
 
       <AnimatePresence mode="wait" initial={false}>
         <motion.div key={step} className="cm-scroll ach-show" {...contentSwap(reduced)}>
           {step === 'pick' ? (
-            <PickList userId={userId} taken={taken} onPick={choose} />
+            <PickList key={provider} userId={userId} provider={provider} taken={taken} onPick={choose} />
           ) : (
             <>
-              <AchSegment
-                options={SHOWCASE_MODES}
-                value={mode}
-                onChange={setMode}
-                ariaLabel="Showcase shows"
-              />
-
-              {mode === 'picks' ? (
-                <>
-                  <p className="ach-show__label" id="ach-show-slots">
-                    {slots.length > 1 ? 'Slots · drag to reorder' : 'Slots'}
-                  </p>
-                  <Reorder.Group
-                    ref={listRef}
-                    axis="y"
-                    values={slots}
-                    onReorder={setSlots}
-                    className="ach-show__slots"
-                    aria-labelledby="ach-show-slots"
-                  >
-                    {slots.map((item, index) => (
-                      <FilledSlot
-                        key={pickKey(item)}
-                        item={item}
-                        index={index}
-                        onChange={startPick}
-                        onRemove={remove}
-                        onMove={move}
-                        reduced={reduced}
-                      />
-                    ))}
-                  </Reorder.Group>
-                  {Array.from({ length: empties }, (_, i) => (
-                    <div key={`empty-${i}`} className="ach-show__empty">
-                      <AchButton
-                        fullWidth
-                        aria-label={`Add to slot ${slots.length + i + 1}`}
-                        onClick={() => startPick(slots.length)}
-                      >
-                        Add
-                      </AchButton>
-                    </div>
-                  ))}
-                </>
+              <p className="ach-show__cap">
+                <span>
+                  <b>{name}</b> showcase
+                </span>
+                <span>
+                  {slots.length} of {SHOWCASE_MAX}
+                </span>
+              </p>
+              <Reorder.Group
+                ref={listRef}
+                axis="y"
+                values={slots}
+                onReorder={setSlots}
+                className="ach-show__slots"
+                aria-label={`${name} showcase`}
+              >
+                {slots.map((item, index) => (
+                  <FilledSlot
+                    key={pickKey(item)}
+                    item={item}
+                    index={index}
+                    onRemove={remove}
+                    onMove={move}
+                    reduced={reduced}
+                  />
+                ))}
+              </Reorder.Group>
+              {left > 0 ? (
+                <button type="button" className="ach-show__add" onClick={() => setStep('pick')}>
+                  <span className="ach-show__add-box" aria-hidden="true">
+                    <Plus size={16} />
+                  </span>
+                  <span className="ach-show__add-label">{addLabel}</span>
+                  <span className="ach-show__add-left">{left} left</span>
+                </button>
               ) : (
-                <p className="ach-show__note">Your three rarest, kept up to date</p>
+                <p className="ach-show__note">Showcase is full. Remove one to add another.</p>
               )}
 
               <AchButton variant="primary" fullWidth disabled={saving} onClick={save}>

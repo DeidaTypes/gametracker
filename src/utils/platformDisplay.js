@@ -315,6 +315,30 @@ export function itemKey(item) {
 }
 
 /**
+ * One platform's pins in slot order, or every pin for the All tab.
+ *
+ * `picks` is the saved showcase (rows come ordered by provider, then slot).
+ * A provider id keeps only that platform's picks, in the order given. 'all' or
+ * null keeps every pick, platforms in the order of `providers` (picks from a
+ * platform not in that array follow, in the order given), slots in order
+ * inside each platform. Without `providers` the order given is kept. Returns a
+ * new array and never picks anything by itself.
+ */
+export function showcaseFor(picks, provider, providers) {
+  const list = Array.isArray(picks) ? picks.filter(Boolean) : []
+  if (provider && provider !== 'all') return list.filter((pick) => pick.provider === provider)
+  if (!Array.isArray(providers)) return list
+  const rank = (pick) => {
+    const at = providers.indexOf(pick.provider)
+    return at < 0 ? providers.length : at
+  }
+  return list
+    .map((pick, index) => ({ pick, index }))
+    .sort((a, b) => rank(a.pick) - rank(b.pick) || a.index - b.index)
+    .map(({ pick }) => pick)
+}
+
+/**
  * One game's list for a tab ('unlocked' | 'locked') and chip ('all' | 'rare' |
  * 'notes'). 'rare' keeps rare, very rare and ultra rare (an unknown percent is
  * not rare). 'notes' keeps items whose itemKey is in `noteKeys` (a Set; no Set

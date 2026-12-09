@@ -514,8 +514,8 @@ export async function disconnectPlatform(provider) {
 // Readers have a cached version and a peek (same rules as "Cached reads"
 // above). Every writer marks the keys it changes stale and calls emitChanged.
 
-const SHOWCASE_MODES = new Set(['rarest', 'picks'])
 const SHOWCASE_MAX = 3
+const SHOWCASE_PROVIDERS = new Set(['steam', 'psn', 'xbox'])
 const VIEW_NAME_MAX = 40
 const VIEWS_MAX = 10
 const GAME_PREFS_COLUMNS = 'provider, external_game_id, goal, goal_date, pinned, hidden'
@@ -548,51 +548,49 @@ function cleanSections(sections) {
 }
 
 /**
- * A player's page layout. No row = no saved layout (sections []) and the
- * default showcase mode.
+ * A player's page layout. No row = no saved layout (sections []). The old
+ * showcase mode column still exists on the server; the app no longer reads it.
  *
  * @param {string} userId
- * @returns {Promise<{ sections: Array<{ id: string, on: boolean }>, showcaseMode: 'rarest'|'picks' }>}
+ * @returns {Promise<{ sections: Array<{ id: string, on: boolean }> }>}
  */
 export async function getAchievementPagePrefs(userId) {
-  if (!userId) return { sections: [], showcaseMode: 'rarest' }
+  if (!userId) return { sections: [] }
   const { data, error } = await supabase
     .from('platform_page_prefs')
-    .select('sections, showcase_mode')
+    .select('sections')
     .eq('user_id', userId)
     .maybeSingle()
   if (error) throw error
-  return {
-    sections: cleanSections(data?.sections),
-    showcaseMode: SHOWCASE_MODES.has(data?.showcase_mode) ? data.showcase_mode : 'rarest',
-  }
+  return { sections: cleanSections(data?.sections) }
 }
 
 /**
- * Save the signed-in user's page layout (their own row only).
- * Throws Error('bad_sections') or Error('bad_showcase_mode') on bad input.
+ * Save the signed-in user's page layout (their own row only). The showcase
+ * mode column is always written as 'picks': nothing on the page is automatic.
+ * Throws Error('bad_sections') on bad input.
  *
- * @param {{ sections: Array<{ id: string, on: boolean }>, showcaseMode: 'rarest'|'picks' }} prefs
+ * @param {{ sections: Array<{ id: string, on: boolean }> }} prefs
  */
-export async function saveAchievementPagePrefs({ sections, showcaseMode } = {}) {
+export async function saveAchievementPagePrefs({ sections } = {}) {
   if (!Array.isArray(sections) || cleanSections(sections).length !== sections.length) {
     throw new Error('bad_sections')
   }
-  if (!SHOWCASE_MODES.has(showcaseMode)) throw new Error('bad_showcase_mode')
   const userId = await requireUserId()
 
   const { error } = await supabase.from('platform_page_prefs').upsert(
-    { user_id: userId, sections: cleanSections(sections), showcase_mode: showcaseMode },
+    { user_id: userId, sections: cleanSections(sections), showcase_mode: 'picks' },
     { onConflict: 'user_id' },
   )
   if (error) throw error
   invalidateSWRPrefix(pagePrefsKey(userId))
   emitChanged(null)
-  return { sections: cleanSections(sections), showcaseMode }
+  return { sections: cleanSections(sections) }
 }
 
 /**
- * The picked showcase, in slot order. Same shape as getPlatformUnlocks plus slot.
+ * The picked showcase: every platform's pins, ordered by provider and then
+ * slot. Same shape as getPlatformUnlocks plus slot. Never an automatic pick.
  *
  * @param {string} userId
  */
@@ -604,29 +602,35 @@ export async function getPlatformShowcase(userId) {
 }
 
 /**
- * Replace the showcase with up to 3 of the caller's own unlocks, in slot
- * order. [] clears it. The server refuses anything that is not the caller's
- * unlock and keeps the old showcase in that case (the error is thrown).
- * Throws Error('bad_showcase') for malformed input.
+ * Replace ONE platform's showcase with up to 3 of the caller's own unlocks on
+ * it, in slot order. [] clears that platform; the others are not touched. The
+ * server refuses anything that is not the caller's unlock and keeps the old
+ * pins in that case (the error is thrown).
+ * Throws Error('bad_showcase') for a provider other than steam, psn or xbox,
+ * an item that is not on that provider, more than 3 items or malformed input.
  *
+ * @param {'steam'|'psn'|'xbox'} provider
  * @param {Array<{ provider: string, gameId: string, achievementId: string }>} items
  * @returns {Promise<number>} how many are saved
  */
-export async function setPlatformShowcase(items) {
+export async function setPlatformShowcase(provider, items) {
+  if (!SHOWCASE_PROVIDERS.has(provider)) throw new Error('bad_showcase')
   if (!Array.isArray(items) || items.length > SHOWCASE_MAX) throw new Error('bad_showcase')
   const clean = items.map((item) => {
-    const provider = item?.provider
     const gameId = item?.gameId
     const achievementId = item?.achievementId
     const idOk = (v) => (typeof v === 'string' && v !== '') || Number.isFinite(v)
-    if (typeof provider !== 'string' || !provider || !idOk(gameId) || !idOk(achievementId)) {
+    if (item?.provider !== provider || !idOk(gameId) || !idOk(achievementId)) {
       throw new Error('bad_showcase')
     }
-    return { provider, gameId: String(gameId), achievementId: String(achievementId) }
+    return { gameId: String(gameId), achievementId: String(achievementId) }
   })
   const userId = await requireUserId()
 
-  const { data, error } = await supabase.rpc('set_platform_showcase', { p_items: clean })
+  const { data, error } = await supabase.rpc('set_platform_showcase', {
+    p_provider: provider,
+    p_items: clean,
+  })
   if (error) throw error
   invalidateSWRPrefix(showcaseKey(userId))
   emitChanged(null)
@@ -877,7 +881,7 @@ export async function deleteSavedView(id) {
 }
 
 export function getAchievementPagePrefsCached(userId, { force = false } = {}) {
-  if (!userId) return Promise.resolve({ sections: [], showcaseMode: 'rarest' })
+  if (!userId) return Promise.resolve({ sections: [] })
   return readThrough(pagePrefsKey(userId), () => getAchievementPagePrefs(userId), { force })
 }
 

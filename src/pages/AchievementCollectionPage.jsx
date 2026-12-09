@@ -154,9 +154,17 @@ function AchievementCollectionPage() {
   // popup's action tiles (nothing is read for a visitor).
   const marks = useAchievementMarks(userId, isOwnProfile)
   const showcaseState = useShowcaseState(userId, isOwnProfile)
+  // The Showcase popup edits one platform; the platform is kept while it fades out.
   const [showcaseOpen, setShowcaseOpen] = useState(false)
+  const [showcaseProvider, setShowcaseProvider] = useState(null)
   const showcaseCtx = useMemo(
-    () => ({ ...showcaseState, onEdit: () => setShowcaseOpen(true) }),
+    () => ({
+      ...showcaseState,
+      onEdit: (provider) => {
+        setShowcaseProvider(provider)
+        setShowcaseOpen(true)
+      },
+    }),
     [showcaseState],
   )
 
@@ -552,9 +560,8 @@ function AchievementCollectionPage() {
           isOpen={showcaseOpen}
           onClose={() => setShowcaseOpen(false)}
           userId={userId}
+          provider={showcaseProvider}
           picks={showcaseState.picks}
-          sections={showcaseState.sections}
-          showcaseMode={showcaseState.showcaseMode}
           onSaved={showcaseState.onSaved}
         />
       ) : null}

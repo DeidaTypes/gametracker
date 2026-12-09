@@ -223,9 +223,17 @@ function AchievementGamePage() {
   // the "Your note" marks and chip.
   const marks = useAchievementMarks(userId, isOwnProfile)
   const showcaseState = useShowcaseState(userId, isOwnProfile)
+  // The Showcase popup edits one platform; the platform is kept while it fades out.
   const [showcaseOpen, setShowcaseOpen] = useState(false)
+  const [showcaseProvider, setShowcaseProvider] = useState(null)
   const showcaseCtx = useMemo(
-    () => ({ ...showcaseState, onEdit: () => setShowcaseOpen(true) }),
+    () => ({
+      ...showcaseState,
+      onEdit: (provider) => {
+        setShowcaseProvider(provider)
+        setShowcaseOpen(true)
+      },
+    }),
     [showcaseState],
   )
   const noteKeys = useMemo(() => new Set(marks.notes ? marks.notes.keys() : []), [marks.notes])
@@ -920,9 +928,8 @@ function AchievementGamePage() {
           isOpen={showcaseOpen}
           onClose={() => setShowcaseOpen(false)}
           userId={userId}
+          provider={showcaseProvider}
           picks={showcaseState.picks}
-          sections={showcaseState.sections}
-          showcaseMode={showcaseState.showcaseMode}
           onSaved={showcaseState.onSaved}
         />
       ) : null}

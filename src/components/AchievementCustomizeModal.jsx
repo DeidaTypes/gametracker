@@ -3,7 +3,7 @@ import { Reorder, useDragControls } from 'motion/react'
 import { Equal } from 'lucide-react'
 import CenteredModal from './CenteredModal'
 import IOSSwitch from './IOSSwitch'
-import { AchButton, AchIconButton, AchSegment, AchTextAction } from './AchUi'
+import { AchButton, AchIconButton, AchTextAction } from './AchUi'
 import { showToast } from './Toast'
 import { useMotionPreference } from '../hooks/useMotionPreference'
 import { saveAchievementPagePrefs } from '../services/platformService'
@@ -18,11 +18,6 @@ const SECTION_NAMES = {
   rarest: 'Rarest',
   games: 'Games',
 }
-
-const SHOWCASE_MODES = [
-  { id: 'picks', label: 'My picks' },
-  { id: 'rarest', label: 'Rarest, automatic' },
-]
 
 const SAVE_ERROR = "Couldn't save. Try again."
 
@@ -67,21 +62,18 @@ function SectionRow({ id, on, onToggle, onMove, reduced }) {
 }
 
 /**
- * The Customize popup: which sections the page shows, in what order, and what
- * the Showcase shows. Cancel (or the backdrop) discards; Save and Done both
- * save and close. A failed save keeps the popup open and says so.
+ * The Customize popup: which sections the page shows, and in what order.
+ * Cancel (or the backdrop) discards; Save and Done both save and close. A failed save keeps the popup open and says so.
  *
  * Props:
  *   isOpen, onClose
  *   sections      [{ id, on }] as applied now (already normalized)
- *   showcaseMode  'picks' | 'rarest' as applied now
- *   onSaved       ({ prefs: { sections, showcaseMode } }) => void
+ *   onSaved       ({ prefs: { sections } }) => void
  */
-function AchievementCustomizeModal({ isOpen, onClose, sections, showcaseMode, onSaved }) {
+function AchievementCustomizeModal({ isOpen, onClose, sections, onSaved }) {
   const { reduced } = useMotionPreference()
   const [order, setOrder] = useState(() => sections.map((s) => s.id))
   const [enabled, setEnabled] = useState(() => Object.fromEntries(sections.map((s) => [s.id, s.on])))
-  const [mode, setMode] = useState(showcaseMode)
   const [saving, setSaving] = useState(false)
   const listRef = useRef(null)
   const refocus = useRef(null)
@@ -93,7 +85,6 @@ function AchievementCustomizeModal({ isOpen, onClose, sections, showcaseMode, on
     if (isOpen) {
       setOrder(sections.map((s) => s.id))
       setEnabled(Object.fromEntries(sections.map((s) => [s.id, s.on])))
-      setMode(showcaseMode)
       setSaving(false)
     }
   }
@@ -125,7 +116,6 @@ function AchievementCustomizeModal({ isOpen, onClose, sections, showcaseMode, on
     setSaving(true)
     const next = {
       sections: order.map((id) => ({ id, on: id === 'games' ? true : enabled[id] === true })),
-      showcaseMode: mode,
     }
     try {
       await saveAchievementPagePrefs(next)
@@ -178,17 +168,15 @@ function AchievementCustomizeModal({ isOpen, onClose, sections, showcaseMode, on
           ))}
         </Reorder.Group>
 
-        <p className="ach-cust__label" id="ach-cust-mode">
-          Showcase shows
-        </p>
-        <AchSegment
-          options={SHOWCASE_MODES}
-          value={mode}
-          onChange={setMode}
-          ariaLabel="Showcase shows"
-        />
-
-        <AchButton variant="primary" fullWidth disabled={saving} onClick={save}>
+        {/* The popup's CSS file is not part of this change, so the gap the
+            removed segment used to leave is a token inline. */}
+        <AchButton
+          variant="primary"
+          fullWidth
+          disabled={saving}
+          onClick={save}
+          style={{ marginTop: 'calc(var(--space-16) + var(--space-2))' }}
+        >
           Save
         </AchButton>
       </div>

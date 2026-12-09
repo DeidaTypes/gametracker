@@ -1,9 +1,10 @@
 /* ============================================================
-   Achievements Showcase popup (what the Showcase shows, three slots,
-   and the picker). Every control is an AchUi kit component; this
-   file only lays them out. The top bar comes from qaComposerModal.css.
-   Off-grid sizes the design asks for (18, 52) are calc() over the
-   --space-* tokens.
+   Achievements Showcase popup (one platform's pins, one Add row, one
+   Save, and the picker). Every control is an AchUi kit component except
+   the Add row, which is a list row that carries the kit's pressed,
+   focus and Reduce Motion states itself. This file lays them out. The
+   top bar comes from qaComposerModal.css. Off-grid sizes the design asks
+   for (18, 34, 52) are calc() over the --space-* tokens.
    ============================================================ */
 
 .ach-show {
@@ -14,13 +15,21 @@
   text-align: left;
 }
 
-.ach-show__label {
-  margin: calc(var(--space-16) + var(--space-2)) 0 var(--space-4);
+.ach-show__cap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  margin: 0 0 var(--space-8);
   font-family: var(--font-body);
   font-size: 13px;
-  font-weight: var(--font-weight-bold);
   line-height: 1.3;
   color: var(--text-secondary);
+}
+
+.ach-show__cap b {
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
 }
 
 .ach-show__note {
@@ -31,7 +40,7 @@
   color: var(--text-secondary);
 }
 
-/* The primary button sits below whatever the mode shows. */
+/* The primary button sits below the pins and the Add row. */
 .ach-show > .ach-ui-btn--primary {
   margin-top: calc(var(--space-16) + var(--space-2));
 }
@@ -104,20 +113,64 @@
   text-overflow: ellipsis;
 }
 
-.ach-show__empty {
+/* The one Add row: a dashed 34 box with a plus, the label, "n left" at the
+   right. A 52 high list row; its top rule only shows under a pin. */
+.ach-show__add {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
+  gap: calc(var(--space-8) + var(--space-4));
+  width: 100%;
   min-height: calc(var(--space-48) + var(--space-4));
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: var(--font-weight-semibold);
+  text-align: left;
+  color: var(--accent);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity var(--motion-seg-out) var(--ease-fade);
 }
 
-.ach-show__slots + .ach-show__empty,
-.ach-show__empty + .ach-show__empty,
-.ach-show__slot + .ach-show__empty {
+.ach-show__slots:not(:empty) + .ach-show__add {
   border-top: 1px solid var(--border-subtle);
 }
 
-.ach-show__slots:empty + .ach-show__empty {
-  border-top: 0;
+.ach-show__add:active {
+  opacity: 0.7;
+}
+
+.ach-show__add:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ach-show__add-box {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--space-32) + var(--space-2));
+  height: calc(var(--space-32) + var(--space-2));
+  margin-left: calc(var(--space-32) + var(--space-4));
+  border: 1px dashed var(--border-strong);
+  border-radius: calc(var(--radius-md) - var(--space-2));
+}
+
+.ach-show__add-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.ach-show__add-left {
+  flex: none;
+  font-size: 13px;
+  font-weight: var(--font-weight-medium);
+  color: var(--text-secondary);
 }
 
 /* ---- Step 2: the unlocks to pick from ---- */
@@ -133,12 +186,6 @@
   border-top: 1px solid var(--border-subtle);
 }
 
-/* Picked already: dimmed like any disabled control, and not tappable. */
-.ach-show__pick--taken {
-  opacity: 0.4;
-  pointer-events: none;
-}
-
 .ach-show__sentinel {
   height: 1px;
 }
@@ -152,4 +199,14 @@
 
 .ach-show__bar-slot--end {
   justify-content: flex-end;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ach-show__add {
+    transition: none;
+  }
+}
+
+body[data-reduce-motion='true'] .ach-show__add {
+  transition: none;
 }

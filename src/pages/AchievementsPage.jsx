@@ -43,6 +43,7 @@ import {
   pageGrid,
   rarityParts,
   rarityTier,
+  showcaseFor,
   sortGames,
   withGamePrefs,
 } from '../utils/platformDisplay'
@@ -251,7 +252,20 @@ function cachedUnlocks(userId, sort, target) {
   return { items, done }
 }
 
-function AllTab({ rows, userId, notes, onSelectTab, onOpenItem, initialSort, initialCount, onViewChange }) {
+function AllTab({
+  rows,
+  userId,
+  notes,
+  showcase,
+  showcaseOn,
+  isOwnProfile,
+  onRetryShowcase,
+  onSelectTab,
+  onOpenItem,
+  initialSort,
+  initialCount,
+  onViewChange,
+}) {
   const [sort, setSort] = useState(() => validSort(UNLOCK_SORTS, initialSort, 'rarest'))
   const [sortOpen, setSortOpen] = useState(false)
   const [retry, setRetry] = useState(0)
@@ -271,6 +285,16 @@ function AllTab({ rows, userId, notes, onSelectTab, onOpenItem, initialSort, ini
   listRef.current = list
 
   const total = rows.reduce((sum, row) => sum + unlockedOf(row), 0)
+
+  // Every pin on a linked platform, platform by platform; none are added for the player.
+  const picks = showcase.userId === userId ? showcase : null
+  const pins = useMemo(() => {
+    const providers = rows.map((row) => row.provider)
+    const linked = (picks && !picks.error ? picks.items : []).filter((pick) =>
+      providers.includes(pick.provider),
+    )
+    return showcaseFor(linked, 'all', providers)
+  }, [rows, picks])
 
   useEffect(() => {
     onViewChange({ allSort: sort })
@@ -348,6 +372,18 @@ function AllTab({ rows, userId, notes, onSelectTab, onOpenItem, initialSort, ini
 
   return (
     <>
+      {showcaseOn ? (
+        <ShowcaseSection
+          picks={picks}
+          pins={pins}
+          labeled
+          provider="all"
+          isOwnProfile={isOwnProfile}
+          onRetry={onRetryShowcase}
+          onOpenItem={onOpenItem}
+        />
+      ) : null}
+
       <div className="ach-page__summary">
         <p className="ach-page__summary-total">
           <b>{formatCount(total)}</b>
@@ -393,6 +429,107 @@ function AllTab({ rows, userId, notes, onSelectTab, onOpenItem, initialSort, ini
           onClick: () => setSort(s.id),
         }))}
       />
+    </>
+  )
+}
+
+// ── Showcase (the owner's pins; nothing here is ever picked automatically) ──
+
+/** Per-platform wording: "trophies" on PlayStation, "achievements" elsewhere. */
+function pinNoun(provider) {
+  return provider === 'psn' ? 'trophies' : 'achievements'
+}
+
+/**
+ * The Showcase section of a tab. `pins` are the cards to show; `labeled` puts
+ * the platform under each card (the All tab). `picks` is the page's showcase
+ * state ({ userId, items, error }) or null before it is read.
+ *
+ *   pins, no error   header (+ Edit for the owner when `onEdit` is given) and cards
+ *   no pins, owner   one dashed row; `onEdit` makes it the tap target that opens
+ *                    the popup, without it the row is quiet text (All tab)
+ *   no pins, visitor nothing at all
+ */
+function ShowcaseSection({
+  picks,
+  pins,
+  labeled,
+  provider,
+  isOwnProfile,
+  canEdit,
+  onEdit,
+  onRetry,
+  onOpenItem,
+}) {
+  const loaded = picks !== null && !picks.error
+  const header = (
+    <div className="ach-page__section">
+      <h2 className="ach-page__section-title">Showcase</h2>
+      {isOwnProfile && pins.length > 0 && onEdit ? (
+        <AchTextAction disabled={!canEdit} onClick={onEdit}>
+          Edit
+        </AchTextAction>
+      ) : null}
+    </div>
+  )
+  if (picks && picks.error) {
+    return (
+      <>
+        {header}
+        <div className="ach-page__inline">
+          <InlineErrorBanner message={LOAD_ERROR} onRetry={onRetry} />
+        </div>
+      </>
+    )
+  }
+  if (loaded && pins.length === 0) {
+    if (!isOwnProfile) return null
+    const name = PLATFORM_NAMES[provider] || provider
+    const text = onEdit
+      ? `Pin up to ${SHOWCASE_COUNT} ${name} ${pinNoun(provider)}. Only you see this row.`
+      : 'Pin from any platform tab.'
+    const body = (
+      <>
+        <span className="ach-page__pin-empty-icon" aria-hidden="true">
+          <Pin size={18} />
+        </span>
+        <span className="ach-page__pin-empty-text">
+          <b>Nothing pinned yet</b>
+          <span>{text}</span>
+        </span>
+        {onEdit ? <span className="ach-page__pin-empty-add">Add</span> : null}
+      </>
+    )
+    return (
+      <>
+        <div className="ach-page__section">
+          <h2 className="ach-page__section-title">Showcase</h2>
+        </div>
+        {onEdit ? (
+          <button type="button" className="ach-page__pin-empty" disabled={!canEdit} onClick={onEdit}>
+            {body}
+          </button>
+        ) : (
+          <div className="ach-page__pin-empty ach-page__pin-empty--quiet">{body}</div>
+        )}
+      </>
+    )
+  }
+  return (
+    <>
+      {header}
+      <Arrive ready={loaded} placeholder={<RareSkeletons count={SHOWCASE_COUNT} />}>
+        <div className="ach-page__rare">
+          {pins.map((item) => (
+            <RareCard
+              key={`${item.provider}:${item.gameId}:${item.achievementId}`}
+              item={item}
+              onOpen={onOpenItem}
+              platform={labeled ? PLATFORM_NAMES[item.provider] || item.provider : undefined}
+            />
+          ))}
+        </div>
+      </Arrive>
     </>
   )
 }
@@ -488,8 +625,11 @@ function RareSkeletons({ count = RARE_COUNT }) {
   )
 }
 
-/** One achievement card in a horizontal row (Showcase and Rarest share it). */
-function RareCard({ item, onOpen }) {
+/**
+ * One achievement card in a horizontal row (Showcase and Rarest share it).
+ * `platform` (the All tab's Showcase) adds a small platform label under it.
+ */
+function RareCard({ item, onOpen, platform }) {
   return (
     <button type="button" className="ach-page__rcard" onClick={() => onOpen(item)}>
       <AchievementIcon iconUrl={item.iconUrl} size={28} radius={8} trophySize={16} />
@@ -500,6 +640,7 @@ function RareCard({ item, onOpen }) {
           {RARITY_LABEL[rarityTier(item.percent)]} · {formatPercent(item.percent)}
         </span>
       ) : null}
+      {platform ? <span className="ach-page__rcard-platform">{platform}</span> : null}
     </button>
   )
 }
@@ -854,6 +995,8 @@ function GameRow({ game, cover, onOpen }) {
   const total = Number(game.total) || 0
   const unlocked = Number(game.unlocked) || 0
   const hasAchievements = total > 0
+  // An unknown total (0) with unlocks still reads as a count, never a percent.
+  const unknownTotal = !hasAchievements && unlocked > 0
   const complete = hasAchievements && unlocked === total
   const pct = hasAchievements ? Math.min(100, Math.floor((unlocked / total) * 100)) : 0
   const hours = formatHours(game.minutes)
@@ -885,6 +1028,8 @@ function GameRow({ game, cover, onOpen }) {
               {formatCount(unlocked)} of {formatCount(total)} · {pct}%
               {complete ? <b className="ach-page__done"> · Completed</b> : null}
             </>
+          ) : unknownTotal ? (
+            `${formatCount(unlocked)} unlocked`
           ) : (
             'No achievements'
           )}
@@ -1102,63 +1247,20 @@ function PlatformTab({
 
   // ── The sections below Identity and the headline, in the owner's order ──
 
-  // Showcase: the owner's picks (same on every tab), or this tab's rarest three.
-  const picksMode = layout.showcaseMode === 'picks'
+  // Showcase: only what the owner pinned on THIS platform; never an automatic pick.
   const picks = showcase.userId === userId ? showcase : null
-  const showcaseHeader = (
-    <div className="ach-page__section">
-      <h2 className="ach-page__section-title">Showcase</h2>
-      {isOwnProfile ? (
-        <AchTextAction disabled={!canEditShowcase} onClick={onEditShowcase}>
-          Edit
-        </AchTextAction>
-      ) : null}
-    </div>
+  const showcaseBlock = (
+    <ShowcaseSection
+      picks={picks}
+      pins={picks && !picks.error ? showcaseFor(picks.items, provider) : []}
+      provider={provider}
+      isOwnProfile={isOwnProfile}
+      canEdit={canEditShowcase}
+      onEdit={() => onEditShowcase(provider)}
+      onRetry={onRetryShowcase}
+      onOpenItem={onOpenItem}
+    />
   )
-  let showcaseBlock = null
-  if (picksMode) {
-    const picksLoaded = picks !== null && !picks.error
-    const empty = picksLoaded && picks.items.length === 0
-    if (!empty || isOwnProfile) {
-      showcaseBlock = (
-        <>
-          {showcaseHeader}
-          {picks && picks.error ? (
-            <div className="ach-page__inline">
-              <InlineErrorBanner message={LOAD_ERROR} onRetry={onRetryShowcase} />
-            </div>
-          ) : empty ? (
-            <p className="ach-page__hint">Pick up to three to show off</p>
-          ) : (
-            <Arrive ready={picksLoaded} placeholder={<RareSkeletons count={SHOWCASE_COUNT} />}>
-              <div className="ach-page__rare">
-                {(picksLoaded ? picks.items : []).map((item) => (
-                  <RareCard
-                    key={`${item.provider}:${item.gameId}:${item.achievementId}`}
-                    item={item}
-                    onOpen={onOpenItem}
-                  />
-                ))}
-              </div>
-            </Arrive>
-          )}
-        </>
-      )
-    }
-  } else if (!rareReady || rare.items.length > 0) {
-    showcaseBlock = (
-      <>
-        {showcaseHeader}
-        <Arrive ready={rareReady} placeholder={<RareSkeletons count={SHOWCASE_COUNT} />}>
-          <div className="ach-page__rare">
-            {rare.items.slice(0, SHOWCASE_COUNT).map((item) => (
-              <RareCard key={`${item.gameId}:${item.achievementId}`} item={item} onOpen={onOpenItem} />
-            ))}
-          </div>
-        </Arrive>
-      </>
-    )
-  }
 
   const insightsBlock = (
     <InsightsSection
@@ -1382,7 +1484,9 @@ function AchievementsPage() {
   const [picked, setPicked] = useState(() => (typeof saved?.tab === 'string' ? saved.tab : null))
   const [selected, setSelected] = useState(null)
   const [customizeOpen, setCustomizeOpen] = useState(false)
+  // The Showcase popup edits one platform; it is kept while the popup fades out.
   const [showcaseOpen, setShowcaseOpen] = useState(false)
+  const [showcaseProvider, setShowcaseProvider] = useState(null)
   // The owner's notes and tracked achievements (peek-seeded; nothing is read
   // for a visitor).
   const marks = useAchievementMarks(userId, isOwnProfile)
@@ -1437,14 +1541,15 @@ function AchievementsPage() {
     () => ({
       ready: prefsKnown,
       sections: normalizeSections(prefsLoaded ? prefsState.value?.sections : []),
-      showcaseMode: prefsLoaded && prefsState.value?.showcaseMode === 'picks' ? 'picks' : 'rarest',
     }),
     [prefsKnown, prefsLoaded, prefsState.value],
   )
+  // The Showcase section's switch in Customize also hides it on the All tab.
+  const showcaseOn = layout.sections.find((section) => section.id === 'showcase')?.on !== false
 
-  // The owner's picked showcase, the same on every platform tab. The owner
-  // always loads it (the Edit popup needs it); a visitor only in picks mode.
-  const needShowcase = Boolean(userId) && (isOwnProfile || layout.showcaseMode === 'picks')
+  // Every platform's pins (each tab shows its own, All shows them all). The
+  // owner and a visitor read the same thing: only what was pinned.
+  const needShowcase = Boolean(userId)
   const [showcase, setShowcase] = useState(() => {
     const warm = userId ? peekPlatformShowcase(userId) : undefined
     return warm ? { userId, items: warm, error: false } : { userId: null, items: [], error: false }
@@ -1500,17 +1605,18 @@ function AchievementsPage() {
     [userId],
   )
 
-  // What the popup's Pin tile needs, and how it opens the Showcase popup.
+  // What the popup's Pin tile needs, and how it opens a platform's Showcase popup.
   const showcaseCtx = useMemo(
     () => ({
-      ready: prefsLoaded && showcaseLoaded,
+      ready: showcaseLoaded,
       picks: showcase.userId === userId ? showcase.items : [],
-      sections: layout.sections,
-      showcaseMode: layout.showcaseMode,
       onSaved: handleSaved,
-      onEdit: () => setShowcaseOpen(true),
+      onEdit: (provider) => {
+        setShowcaseProvider(provider)
+        setShowcaseOpen(true)
+      },
     }),
-    [prefsLoaded, showcaseLoaded, showcase, userId, layout, handleSaved],
+    [showcaseLoaded, showcase, userId, handleSaved],
   )
 
   // Scroll offset: App.jsx already puts .main-content back on a back navigation
@@ -1671,6 +1777,10 @@ function AchievementsPage() {
               rows={visibleRows}
               userId={userId}
               notes={marks.notes}
+              showcase={showcase}
+              showcaseOn={showcaseOn}
+              isOwnProfile={isOwnProfile}
+              onRetryShowcase={() => setShowcaseRetry((n) => n + 1)}
               onSelectTab={pick}
               onOpenItem={setSelected}
               initialSort={restored?.allSort}
@@ -1687,8 +1797,11 @@ function AchievementsPage() {
               tracked={marks.tracked}
               collections={collections}
               onNewCollection={() => setCollectionOpen(true)}
-              canEditShowcase={prefsLoaded && showcaseLoaded}
-              onEditShowcase={() => setShowcaseOpen(true)}
+              canEditShowcase={showcaseLoaded}
+              onEditShowcase={(provider) => {
+                setShowcaseProvider(provider)
+                setShowcaseOpen(true)
+              }}
               onRetryShowcase={() => setShowcaseRetry((n) => n + 1)}
               onOpenItem={setSelected}
               initialSort={restored?.gamesSort}
@@ -1742,16 +1855,14 @@ function AchievementsPage() {
             isOpen={customizeOpen}
             onClose={() => setCustomizeOpen(false)}
             sections={layout.sections}
-            showcaseMode={layout.showcaseMode}
             onSaved={handleSaved}
           />
           <AchievementShowcaseModal
             isOpen={showcaseOpen}
             onClose={() => setShowcaseOpen(false)}
             userId={userId}
+            provider={showcaseProvider}
             picks={showcase.userId === userId ? showcase.items : []}
-            sections={layout.sections}
-            showcaseMode={layout.showcaseMode}
             onSaved={handleSaved}
           />
           <AchievementCollectionModal

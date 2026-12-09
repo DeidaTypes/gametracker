@@ -29,6 +29,7 @@ import {
   goalLine,
   validViewConfig,
   itemKey,
+  showcaseFor,
   buildTimeline,
   compareAchievements,
   askTitle,
@@ -900,4 +901,44 @@ test('askTitle', () => {
   assert.equal(askTitle(undefined), '')
   assert.equal(askTitle(42), '')
   assert.equal(askTitle({}), '')
+})
+
+test('showcaseFor', () => {
+  const pick = (provider, achievementId, slot) => ({ provider, gameId: 'g', achievementId, slot })
+  // the server hands rows back ordered by provider, then slot
+  const picks = [
+    pick('psn', 'p1', 1),
+    pick('steam', 's1', 1),
+    pick('steam', 's2', 2),
+    pick('xbox', 'x1', 1),
+    pick('xbox', 'x2', 2),
+    pick('xbox', 'x3', 3),
+  ]
+  const ids = (list) => list.map((p) => p.achievementId)
+
+  // one platform: only its picks, in slot order
+  assert.deepEqual(ids(showcaseFor(picks, 'xbox')), ['x1', 'x2', 'x3'])
+  assert.deepEqual(ids(showcaseFor(picks, 'psn')), ['p1'])
+  // a platform with no pins shows nothing (never a fallback)
+  assert.deepEqual(showcaseFor([pick('xbox', 'x1', 1)], 'steam'), [])
+  // 'all' and null: every pick, platforms in the providers order, slots inside
+  assert.deepEqual(ids(showcaseFor(picks, 'all', ['xbox', 'psn', 'steam'])), [
+    'x1', 'x2', 'x3', 'p1', 's1', 's2',
+  ])
+  assert.deepEqual(ids(showcaseFor(picks, null, ['steam', 'xbox', 'psn'])), [
+    's1', 's2', 'x1', 'x2', 'x3', 'p1',
+  ])
+  // a platform missing from providers follows the others
+  assert.deepEqual(ids(showcaseFor(picks, 'all', ['xbox'])), ['x1', 'x2', 'x3', 'p1', 's1', 's2'])
+  // no providers: the order given
+  assert.deepEqual(ids(showcaseFor(picks, 'all')), ['p1', 's1', 's2', 'x1', 'x2', 'x3'])
+  // slot order inside a platform is kept even when the input is mixed
+  const mixed = [pick('xbox', 'x1', 1), pick('psn', 'p1', 1), pick('xbox', 'x2', 2)]
+  assert.deepEqual(ids(showcaseFor(mixed, 'all', ['psn', 'xbox'])), ['p1', 'x1', 'x2'])
+  // bad input is an empty list, and the input is never changed
+  assert.deepEqual(showcaseFor(undefined, 'xbox'), [])
+  assert.deepEqual(showcaseFor(null, 'all', ['xbox']), [])
+  const before = picks.slice()
+  showcaseFor(picks, 'all', ['xbox', 'psn', 'steam'])
+  assert.deepEqual(picks, before)
 })

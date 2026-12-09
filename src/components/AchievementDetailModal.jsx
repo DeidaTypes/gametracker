@@ -18,15 +18,12 @@ import { getProfile } from '../services/profileService'
 import {
   getCoversByIgdbIdsCached,
   peekPlatformCover,
-  getAchievementPagePrefsCached,
   getPlatformNotesCached,
   getPlatformShowcaseCached,
   getPlatformTrackedCached,
-  peekAchievementPagePrefs,
   peekPlatformNotes,
   peekPlatformShowcase,
   peekPlatformTracked,
-  saveAchievementPagePrefs,
   savePlatformNote,
   setPlatformShowcase,
   trackAchievement,
@@ -39,8 +36,8 @@ import {
   askTitle,
   formatPercent,
   itemKey,
-  normalizeSections,
   rarityTier,
+  showcaseFor,
 } from '../utils/platformDisplay'
 import '../pages/qa/qaComposerModal.css'
 import './AchievementDetailModal.css'
@@ -97,8 +94,10 @@ function formatUnlocked(iso) {
 
 const SAVE_ERROR = "Couldn't save. Try again."
 const SHOWCASE_MAX = 3
+// The order the server hands pins back in: by provider, then slot.
+const SERVER_ORDER = ['psn', 'steam', 'xbox']
 const EMPTY_MARKS = { userId: null, notes: undefined, tracked: undefined }
-const EMPTY_SHOWCASE = { userId: null, picks: undefined, prefs: undefined }
+const EMPTY_SHOWCASE = { userId: null, picks: undefined }
 const noop = () => {}
 
 /** The three fields that name one achievement, as the services take them. */
@@ -259,67 +258,61 @@ export function useAchievementMarks(userId, enabled) {
 }
 
 /**
- * The owner's Showcase picks and page layout, for a screen that has no
+ * The owner's Showcase picks (every platform's), for a screen that has no
  * Showcase state of its own (the game screen). Same shape the popup's
- * `showcase` prop takes, without onEdit. `onSaved({ picks?, prefs? })` has the
+ * `showcase` prop takes, without onEdit. `onSaved({ picks })` has the
  * signature of the Achievements page's handleSaved.
  */
 export function useShowcaseState(userId, enabled) {
   const on = Boolean(userId) && enabled
   const [data, setData] = useState(() =>
-    on
-      ? { userId, picks: peekPlatformShowcase(userId), prefs: peekAchievementPagePrefs(userId) }
-      : EMPTY_SHOWCASE,
+    on ? { userId, picks: peekPlatformShowcase(userId) } : EMPTY_SHOWCASE,
   )
   const current = on && data.userId === userId ? data : EMPTY_SHOWCASE
 
   useEffect(() => {
     if (!on) return undefined
     let alive = true
-    const read = (cached, field, painted) =>
-      cached(userId)
-        .then((value) => {
-          if (!alive) return
-          runAfterSlide(
-            () => {
-              if (!alive) return
-              setData((prev) => {
-                const base = prev.userId === userId ? prev : { ...EMPTY_SHOWCASE, userId }
-                return base === prev && sameValue(base[field], value) ? prev : { ...base, [field]: value }
-              })
-            },
-            { placeholder: !painted },
-          )
-        })
-        .catch((err) => console.error(`[achievements] ${field} failed:`, err))
-    read(getPlatformShowcaseCached, 'picks', peekPlatformShowcase(userId) !== undefined)
-    read(getAchievementPagePrefsCached, 'prefs', peekAchievementPagePrefs(userId) !== undefined)
+    const painted = peekPlatformShowcase(userId) !== undefined
+    getPlatformShowcaseCached(userId)
+      .then((value) => {
+        if (!alive) return
+        runAfterSlide(
+          () => {
+            if (!alive) return
+            setData((prev) => {
+              const base = prev.userId === userId ? prev : { ...EMPTY_SHOWCASE, userId }
+              return base === prev && sameValue(base.picks, value) ? prev : { ...base, picks: value }
+            })
+          },
+          { placeholder: !painted },
+        )
+      })
+      .catch((err) => console.error('[achievements] picks failed:', err))
     return () => {
       alive = false
     }
   }, [on, userId])
 
   const onSaved = useCallback(
-    ({ picks, prefs }) => {
+    ({ picks }) => {
+      if (!picks) return
       setData((prev) => {
         const base = prev.userId === userId ? prev : { ...EMPTY_SHOWCASE, userId }
-        return { ...base, ...(picks ? { picks } : null), ...(prefs ? { prefs } : null) }
+        return { ...base, picks }
       })
-      if (picks) getPlatformShowcaseCached(userId, { force: true }).catch(noop)
-      if (prefs) getAchievementPagePrefsCached(userId, { force: true }).catch(noop)
+      getPlatformShowcaseCached(userId, { force: true }).catch(noop)
     },
     [userId],
   )
 
   return useMemo(
     () => ({
-      ready: current.picks !== undefined && current.prefs !== undefined,
+      ready: current.picks !== undefined,
       picks: current.picks || [],
-      sections: normalizeSections(current.prefs?.sections),
-      showcaseMode: current.prefs?.showcaseMode === 'picks' ? 'picks' : 'rarest',
       onSaved,
     }),
-    [current.picks, current.prefs, onSaved],
+    [current.picks, onSaved],
   )
 }
 
@@ -333,8 +326,8 @@ export function useShowcaseState(userId, enabled) {
  * `canAct` is true only when the viewer is looking at their own achievements.
  * Then `marks` (useAchievementMarks) and `showcase` drive the action tiles and
  * the note block:
- *   showcase  { ready, picks, sections, showcaseMode, onSaved({ picks?, prefs? }),
- *               onEdit() }  - the Showcase state, and how to open its popup.
+ *   showcase  { ready, picks, onSaved({ picks }), onEdit(provider) }  - every
+ *               platform's pins, and how to open that platform's Showcase popup.
  */
 function AchievementDetailModal({ item, isOpen, onClose, gamePath, canAct = false, marks, showcase }) {
   const navigate = useNavigate()
@@ -462,46 +455,37 @@ function AchievementDetailModal({ item, isOpen, onClose, gamePath, canAct = fals
     marks.setTracked(shown, !tracking)
   }
 
-  // Adds the achievement to the Showcase picks (and turns the Showcase to
-  // "My picks"), or takes it off. The tile changes at once; a failed save puts
-  // the picks back and says so.
+  // Adds the achievement to ITS platform's Showcase (up to three), or takes it
+  // off. The tile changes at once; a failed save puts the picks back and says
+  // so. A platform that already has three is not saved and says it is full.
   const togglePin = async () => {
     if (!showcase?.ready || pinBusy.current) return
-    if (!pinned && picks.length >= SHOWCASE_MAX) {
-      showToast('Your Showcase is full', 'info', null, {
+    const provider = shown.provider
+    const platform = PLATFORM_NAMES[provider] || provider
+    const before = showcase.picks
+    const own = showcaseFor(before, provider)
+    if (!pinned && own.length >= SHOWCASE_MAX) {
+      showToast(`${platform} showcase is full`, 'info', null, {
         label: 'Edit',
         onClick: () => {
           onClose()
-          showcase.onEdit?.()
+          showcase.onEdit?.(provider)
         },
       })
       return
     }
     hapticImpact('Light')
     pinBusy.current = true
-    const before = showcase.picks
-    const nextPicks = pinned
-      ? before.filter((pick) => itemKey(pick) !== key)
-      : [...before, shown]
-    const needsMode = !pinned && showcase.showcaseMode !== 'picks'
+    const nextOwn = pinned ? own.filter((pick) => itemKey(pick) !== key) : [...own, shown]
+    const nextPicks = showcaseFor(
+      [...before.filter((pick) => pick.provider !== provider), ...nextOwn],
+      'all',
+      SERVER_ORDER,
+    )
     setPending({ picks: nextPicks })
     try {
-      await setPlatformShowcase(nextPicks.map(itemRef))
-      let prefs = null
-      if (needsMode) {
-        prefs = {
-          sections: showcase.sections.map(({ id, on }) => ({ id, on })),
-          showcaseMode: 'picks',
-        }
-        try {
-          await saveAchievementPagePrefs(prefs)
-        } catch (err) {
-          // The picks were saved but the mode was not: put the picks back too.
-          await setPlatformShowcase(before.map(itemRef)).catch(noop)
-          throw err
-        }
-      }
-      showcase.onSaved({ picks: nextPicks, ...(prefs ? { prefs } : null) })
+      await setPlatformShowcase(provider, nextOwn.map(itemRef))
+      showcase.onSaved({ picks: nextPicks })
     } catch (err) {
       console.error('[achievements] pin failed:', err)
       showToast(SAVE_ERROR, 'error')
