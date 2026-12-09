@@ -143,6 +143,14 @@
   height: var(--ppc-ring-outer);
 }
 
+.ppc__avatar-ringed {
+  position: relative;
+  flex: none;
+  width: var(--ppc-avatar-photo);
+  height: var(--ppc-avatar-photo);
+  line-height: 0;
+}
+
 .ppc__avatar {
   display: block;
   padding: 0;

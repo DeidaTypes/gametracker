@@ -248,6 +248,7 @@ export default function ProfilePlayerCard({
     barRef,
     frostRef,
     nameRef,
+    nameUnderSafeArea: isOwnProfile,
   })
 
   const nameText = displayName || 'You'
@@ -336,17 +337,22 @@ export default function ProfilePlayerCard({
         <div className="ppc__identity">
           <div
             className="ppc__avatar-wrap"
-            style={{ '--ppc-ring-outer': `${ringOuter}px` }}
+            style={{
+              '--ppc-ring-outer': `${ringOuter}px`,
+              '--ppc-avatar-photo': `${avatarPhotoSize}px`,
+            }}
           >
-            {avatarBlock}
-            {level != null && progress != null && (
-              <LevelRing
-                level={level}
-                progress={progress.fraction}
-                photoSize={avatarPhotoSize}
-                glint
-              />
-            )}
+            <div className="ppc__avatar-ringed">
+              {avatarBlock}
+              {level != null && progress != null && (
+                <LevelRing
+                  level={level}
+                  progress={progress.fraction}
+                  photoSize={avatarPhotoSize}
+                  glint
+                />
+              )}
+            </div>
             {level != null && (
               <button
                 type="button"

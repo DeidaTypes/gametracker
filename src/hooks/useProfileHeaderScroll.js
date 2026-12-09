@@ -35,6 +35,7 @@ export function useProfileHeaderScroll({
   barRef,
   frostRef,
   nameRef,
+  nameUnderSafeArea = false,
 }) {
   const [solid, setSolid] = useState(false)
   const [named, setNamed] = useState(false)
@@ -55,6 +56,13 @@ export function useProfileHeaderScroll({
     let frame = 0
     let nameObserver = null
     let barHeight = bar.offsetHeight
+    let nameInset = barHeight
+
+    const readNameInset = () => {
+      if (!nameUnderSafeArea) return barHeight
+      const pt = parseFloat(getComputedStyle(bar).paddingTop) || 0
+      return Math.max(1, pt)
+    }
 
     const write = () => {
       const y = scrollTop.current
@@ -87,7 +95,7 @@ export function useProfileHeaderScroll({
 
     const connectName = (inset) => {
       nameObserver?.disconnect()
-      barHeight = inset
+      nameInset = inset
       if (!name || inset <= 0) return
       nameObserver = new IntersectionObserver(
         (entries) => {
@@ -109,13 +117,17 @@ export function useProfileHeaderScroll({
       nameObserver.observe(name)
     }
 
-    connectName(barHeight)
+    connectName(readNameInset())
 
     const ro = new ResizeObserver((entries) => {
       for (const entry of entries) {
         if (entry.target === bar) {
           const next = borderBlock(entry, bar)
-          if (Math.abs(next - barHeight) >= 0.5) connectName(next)
+          if (Math.abs(next - barHeight) >= 0.5) {
+            barHeight = next
+            const nextNameInset = readNameInset()
+            if (Math.abs(nextNameInset - nameInset) >= 0.5) connectName(nextNameInset)
+          }
         }
       }
       if (isLive(bar)) schedule()
@@ -136,7 +148,7 @@ export function useProfileHeaderScroll({
       frost.style.opacity = ''
     }
     // barRef/frostRef/nameRef are stable ref objects.
-  }, [barRef, frostRef, nameRef])
+  }, [barRef, frostRef, nameRef, nameUnderSafeArea])
 
   return { solid, named }
 }
