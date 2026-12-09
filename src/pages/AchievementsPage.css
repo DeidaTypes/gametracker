@@ -1030,3 +1030,22 @@ body[data-reduce-motion='true'] button.ach-page__pin-empty {
 body[data-reduce-motion='true'] .ach-page__ccard {
   transition: none;
 }
+
+/* ---- All games page: the search field and the count bar ----
+   Mockup .srchw / .allbar (6 / 20 / 14 / 10 px) rounded onto the 4px grid.
+   The View action is AchTextAction, which is already 44pt tall. */
+
+.ach-games__search {
+  display: flex;
+  margin: var(--space-8) var(--page-padding) 0;
+}
+
+.ach-games__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-16);
+  margin: var(--space-16) var(--page-padding) var(--space-8);
+  font-size: 14px;
+  color: var(--text-secondary);
+}

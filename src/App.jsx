@@ -104,6 +104,8 @@ const GamePosts = React.lazy(() => import('./pages/GamePosts'))
 const SettingsConnected = React.lazy(() => import('./pages/SettingsConnected'))
 // One game's achievements for one player. Lazy here for the same reason.
 const AchievementGamePage = React.lazy(() => import('./pages/AchievementGamePage'))
+// One platform's full games list. Lazy for the same reason.
+const AchievementGamesPage = React.lazy(() => import('./pages/AchievementGamesPage'))
 // One game compared with someone you follow. Lazy for the same reason.
 const AchievementComparePage = React.lazy(() => import('./pages/AchievementComparePage'))
 // One collection of achievements. Lazy for the same reason.
@@ -1678,6 +1680,16 @@ function AppContent() {
               }
             />
             <Route
+              path="/user/:username/achievements/:provider/games"
+              element={
+                <RequireAuth>
+                  <ErrorBoundary>
+                    <PageTransition swipeBack><LazyScreen><AchievementGamesPage /></LazyScreen></PageTransition>
+                  </ErrorBoundary>
+                </RequireAuth>
+              }
+            />
+            <Route
               path="/user/:username/achievements/:provider/:gameId"
               element={
                 <RequireAuth>
@@ -1791,6 +1803,16 @@ function AppContent() {
                 <RequireAuth>
                   <ErrorBoundary>
                     <PageTransition swipeBack><LazyScreen><AchievementCollectionPage /></LazyScreen></PageTransition>
+                  </ErrorBoundary>
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/user/id/:userId/achievements/:provider/games"
+              element={
+                <RequireAuth>
+                  <ErrorBoundary>
+                    <PageTransition swipeBack><LazyScreen><AchievementGamesPage /></LazyScreen></PageTransition>
                   </ErrorBoundary>
                 </RequireAuth>
               }

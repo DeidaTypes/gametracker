@@ -71,7 +71,7 @@ import '../components/ProfileAchievementsCard.css'
 import './AchievementsPage.css'
 
 const UNLOCKS_PAGE = 50
-const GAMES_PAGE = 60
+export const GAMES_PAGE = 60
 const RARE_COUNT = 5
 const SHOWCASE_COUNT = 3
 const HUNTING_COUNT = 5
@@ -92,7 +92,7 @@ const MONTH_NAMES = [
   'December',
 ]
 const MONTH_LETTERS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D']
-const LOAD_ERROR = "Couldn't load. Tap to retry."
+export const LOAD_ERROR = "Couldn't load. Tap to retry."
 
 const UNLOCK_SORTS = [
   { id: 'rarest', label: 'Rarest first' },
@@ -100,10 +100,10 @@ const UNLOCK_SORTS = [
   { id: 'game', label: 'By game' },
 ]
 
-const NO_FLAGS = { inProgress: false, complete: false, thisYear: false, goal: false, hidden: false }
+export const NO_FLAGS = { inProgress: false, complete: false, thisYear: false, goal: false, hidden: false }
 
 /** Saved filter flags as a full { inProgress, complete, thisYear, goal, hidden } object. */
-function validFlags(saved) {
+export function validFlags(saved) {
   const out = { ...NO_FLAGS }
   Object.keys(NO_FLAGS).forEach((id) => {
     out[id] = saved?.[id] === true
@@ -121,12 +121,12 @@ function httpsOrNull(url) {
 }
 
 /** The app's one scroller (see App.jsx). */
-function mainScrollTop() {
+export function mainScrollTop() {
   return document.querySelector('.main-content')?.scrollTop ?? 0
 }
 
 /** A saved sort id, or the default when it is missing or no longer offered. */
-function validSort(list, id, fallback) {
+export function validSort(list, id, fallback) {
   return list.some((s) => s.id === id) ? id : fallback
 }
 
@@ -134,7 +134,7 @@ function validSort(list, id, fallback) {
  * The Games list as it is drawn: grouped (one unlabeled group when grouping is
  * off), cut to the first `count` games across the groups.
  */
-function displayGroups(sorted, group, count) {
+export function displayGroups(sorted, group, count) {
   const out = []
   let left = count
   for (const part of groupGames(sorted, group)) {
@@ -1053,7 +1053,7 @@ function HuntingSection({ tracked, provider, onOpenItem }) {
   )
 }
 
-function GameRowSkeletons() {
+export function GameRowSkeletons() {
   return (
     <div className="ach-page__box" aria-hidden="true">
       {Array.from({ length: 4 }, (_, i) => (
@@ -1069,7 +1069,7 @@ function GameRowSkeletons() {
   )
 }
 
-function GameRow({ game, cover, onOpen }) {
+export function GameRow({ game, cover, onOpen }) {
   const total = Number(game.total) || 0
   const unlocked = Number(game.unlocked) || 0
   const hasAchievements = total > 0
