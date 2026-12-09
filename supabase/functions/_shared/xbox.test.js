@@ -28,6 +28,7 @@ import {
   x360AchievementsPath,
   xboxAuthUrl,
   xboxSignature,
+  xboxTitleCounts,
   XBL_APP_BASE,
   XBL_BASE,
   XBOX_PLATFORMS,
@@ -734,5 +735,46 @@ describe('what one refresh pass costs', () => {
     assert.equal(cost(list, { ...seenAll, 1: 'old' }, fresh), 2)
     const many = Array.from({ length: 60 }, (_, i) => ({ id: String(100 + i), lastPlayedAt: null, currentGamerscore: i, legacy: false }))
     assert.equal(cost(many, {}, fresh), 1 + 3)
+  })
+})
+
+describe('xboxTitleCounts', () => {
+  const rows = (n, unlocked) => Array.from({ length: n }, (_, i) => ({ achievementId: String(i), unlocked: i < unlocked }))
+
+  it('a modern title (list total 0) takes its total from the rows: 28 of 43', () => {
+    assert.deepEqual(xboxTitleCounts(rows(43, 28), 0, 0), { unlocked: 28, total: 43 })
+    assert.deepEqual(xboxTitleCounts(rows(43, 28), 6, 0), { unlocked: 28, total: 43 })
+  })
+
+  it('a legacy title whose list total is right keeps it', () => {
+    assert.deepEqual(xboxTitleCounts(rows(12, 5), 5, 12), { unlocked: 5, total: 12 })
+    // the list knows of more achievements than the read returned
+    assert.deepEqual(xboxTitleCounts(rows(10, 5), 5, 12), { unlocked: 5, total: 12 })
+  })
+
+  it('an empty read keeps the list numbers and never invents a total', () => {
+    assert.deepEqual(xboxTitleCounts([], 6, 0), { unlocked: 6, total: 0 })
+    assert.deepEqual(xboxTitleCounts([], 6, 20), { unlocked: 6, total: 20 })
+    assert.deepEqual(xboxTitleCounts([], 0, 0), { unlocked: 0, total: 0 })
+    assert.deepEqual(xboxTitleCounts(null, 3, 0), { unlocked: 3, total: 0 })
+  })
+
+  it('bad input gives whole, non-negative numbers', () => {
+    assert.deepEqual(xboxTitleCounts(null, null, null), { unlocked: 0, total: 0 })
+    assert.deepEqual(xboxTitleCounts('rows', 'x', undefined), { unlocked: 0, total: 0 })
+    assert.deepEqual(xboxTitleCounts([], '7', '9'), { unlocked: 7, total: 9 })
+    assert.deepEqual(xboxTitleCounts([], -4, -1), { unlocked: 0, total: 0 })
+    assert.deepEqual(xboxTitleCounts([], 2.9, 5.7), { unlocked: 2, total: 5 })
+    assert.deepEqual(xboxTitleCounts(rows(4, 1), 'a', 'b'), { unlocked: 1, total: 4 })
+  })
+
+  it('unlocked is never above a known total', () => {
+    assert.deepEqual(xboxTitleCounts([], 50, 20), { unlocked: 20, total: 20 })
+    assert.deepEqual(xboxTitleCounts(rows(5, 5), 99, 3), { unlocked: 5, total: 5 })
+    for (const [n, u, lu, lt] of [[0, 0, 9, 4], [3, 3, 0, 0], [8, 2, 100, 1], [1, 1, 1, 1]]) {
+      const c = xboxTitleCounts(rows(n, u), lu, lt)
+      assert.ok(Number.isInteger(c.unlocked) && Number.isInteger(c.total) && c.unlocked >= 0 && c.total >= 0)
+      if (c.total > 0) assert.ok(c.unlocked <= c.total)
+    }
   })
 })

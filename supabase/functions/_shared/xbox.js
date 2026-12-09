@@ -288,6 +288,30 @@ export function achievementsFrom(content, legacy) {
 }
 
 /**
+ * The achievement counts for one title row.
+ *   rows = what achievementsFrom returned for the title (may be empty).
+ *   listUnlocked / listTotal = currentAchievements / totalAchievements from
+ *   the title list. Xbox reports totalAchievements 0 for Xbox One and Series
+ *   titles, so the list total cannot be trusted on its own.
+ * rows not empty: total = max(rows.length, listTotal), unlocked = how many
+ *   rows are unlocked, capped at total.
+ * rows empty: the list's own numbers. A total of 0 with unlocked above 0 means
+ *   "total unknown"; it is never raised to match unlocked.
+ * Whole, never negative; unlocked never above total once total is known (> 0).
+ */
+export function xboxTitleCounts(rows, listUnlocked, listTotal) {
+  const list = Array.isArray(rows) ? rows : []
+  if (list.length === 0) {
+    const unlocked = whole(listUnlocked)
+    const total = whole(listTotal)
+    return { unlocked: total > 0 ? Math.min(unlocked, total) : unlocked, total }
+  }
+  const total = Math.max(list.length, whole(listTotal))
+  const done = list.filter((r) => r?.unlocked === true).length
+  return { unlocked: Math.min(total, done), total }
+}
+
+/**
  * titleId (string) -> whole minutes of MinutesPlayed from a /player/stats
  * answer: statlistscollection[].stats[] { name, titleid, value } (top level,
  * or inside groups[]). Empty Map when the shape is unknown.

@@ -93,6 +93,7 @@ import {
   titlesPath,
   x360AchievementsPath,
   xboxSignature,
+  xboxTitleCounts,
 } from '../_shared/xbox.js'
 
 // ── Config ──────────────────────────────────────────────────────────────────
@@ -1014,22 +1015,30 @@ async function syncXboxUser(db: any, row: any, deadline: number, run: { halted: 
       if (!(await stillLinked(db, userId, xuid, 'xbox'))) return 'unlinked'
 
       let rows: any[]
+      const readCodes: number[] = []
       if (!legacy) {
         const res = await xblFetch(modernAchievementsPath(xuid, id))
+        readCodes.push(res.code)
         if (res.code === 403) return await markPrivate(db, userId, state, 'xbox')
         xboxReadOk(res, 'achievements')
         rows = res.code === 200 ? achievementsFrom(res.content, false) : []
       } else {
         const first = await xblFetch(legacyAchievementsPath(xuid, id))
+        readCodes.push(first.code)
         if (first.code === 403) return await markPrivate(db, userId, state, 'xbox')
         xboxReadOk(first, 'achievements')
         rows = first.code === 200 ? achievementsFrom(first.content, true) : []
         if (rows.length === 0) {
           const second = await xblFetch(x360AchievementsPath(xuid, id))
+          readCodes.push(second.code)
           if (second.code === 403) return await markPrivate(db, userId, state, 'xbox')
           xboxReadOk(second, 'achievements')
           rows = second.code === 200 ? achievementsFrom(second.content, true) : []
         }
+      }
+
+      if (rows.length === 0 && Number(meta[3]) > 0) {
+        console.warn(`[platform-sync] xbox title ${id}: empty achievement read, list says ${Number(meta[3])} unlocked; path=${legacy ? 'legacy' : 'modern'} codes=${readCodes.join(',')}`)
       }
 
       const now = new Date().toISOString()
@@ -1060,14 +1069,16 @@ async function syncXboxUser(db: any, row: any, deadline: number, run: { halted: 
           unlocked_at: a.unlockedAt,
         }))
 
-      // The counts are Xbox's own, from the title list. Playtime is left out
+      // The counts come from the achievements just read; the title list's own
+      // numbers only fill in when the read was empty. Playtime is left out
       // (not nulled) when unknown, so an earlier value survives.
+      const counts = xboxTitleCounts(rows, meta[3], meta[4])
       const titleRow: Record<string, unknown> = {
         user_id: userId,
         provider: 'xbox',
         external_game_id: id,
-        unlocked: Number(meta[3]) || 0,
-        total: Number(meta[4]) || 0,
+        unlocked: counts.unlocked,
+        total: counts.total,
         last_played_at: typeof meta[0] === 'string' ? meta[0] : null,
         updated_at: now,
       }
