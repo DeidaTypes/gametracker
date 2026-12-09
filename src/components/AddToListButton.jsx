@@ -16,6 +16,7 @@ import {
 import { COVER_FALLBACK } from '../utils/coverFallback'
 import { hapticImpact, hapticSuccess } from '../utils/haptics'
 import { shareContent } from '../utils/share'
+import { siteLink } from '../config/site'
 import StatusChip, { STATUS_META } from './StatusChip'
 import './AddToListButton.css'
 
@@ -152,11 +153,18 @@ function AddToListButton({ game, variant, fabStyle, forceOpen, onForceClose, onL
     window.dispatchEvent(new Event('libraryUpdated'))
   }
 
-  // Games have no landing page, so this shares the title as text. (The old
-  // code shared window.location.href, which is capacitor://localhost inside
-  // the native app.)
+  // Same public game link as the game page's Share menu.
   const handleShare = async () => {
-    await shareContent({ title: game.title, text: game.title })
+    if (!game) return
+    await shareContent({
+      title: game.title,
+      text: game.title,
+      url: siteLink('game', game?.id, {
+        title: game.title,
+        subtitle: [game.year, game.developers?.[0]].filter(Boolean).join(' \u00b7 '),
+        covers: [game.image],
+      }),
+    })
   }
 
   if (!game) return null

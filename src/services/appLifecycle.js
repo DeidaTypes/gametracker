@@ -69,6 +69,10 @@ function handleBackground() {
  *   u/<username>   → /user/<username>
  *   g/<gameId>     → /game/<gameId>
  *   p/<postId>     → /post/<postId>
+ *   a/<username>   → /user/<username>/achievements
+ *     ?pv=&gm=     → /user/<username>/achievements/<pv>/<gm>
+ *     ?cl=         → /user/<username>/achievements/collection/<cl>
+ *     A missing or invalid pv/gm/cl pair stays on the Achievements page.
  *
  * Anything else (including the older checkpoint://qa/q/<id> shape) is passed
  * through unchanged.
@@ -82,10 +86,37 @@ const SHORT_LINK_ROUTES = Object.freeze({
   p: '/post',
 })
 
+const ACHIEVEMENT_PROVIDERS = new Set(['steam', 'xbox', 'psn'])
+const ACHIEVEMENT_ID_OK = /^[A-Za-z0-9._~-]{1,64}$/
+
+function achievementTarget(username, rest) {
+  const hashAt = rest.indexOf('#')
+  const beforeHash = hashAt >= 0 ? rest.slice(0, hashAt) : rest
+  const hash = hashAt >= 0 ? rest.slice(hashAt) : ''
+  const qAt = beforeHash.indexOf('?')
+  const query = qAt >= 0 ? beforeHash.slice(qAt + 1) : ''
+  const params = new URLSearchParams(query)
+  const pv = params.get('pv')
+  const gm = params.get('gm')
+  const cl = params.get('cl')
+  const pvOk = ACHIEVEMENT_PROVIDERS.has(pv)
+  const gmOk = typeof gm === 'string' && ACHIEVEMENT_ID_OK.test(gm)
+  const clOk = typeof cl === 'string' && ACHIEVEMENT_ID_OK.test(cl)
+
+  let route = `/user/${username}/achievements`
+  if (pvOk && gmOk) {
+    route = `/user/${username}/achievements/${pv}/${encodeURIComponent(gm)}`
+  } else if (clOk) {
+    route = `/user/${username}/achievements/collection/${encodeURIComponent(cl)}`
+  }
+  return `${route}${hash}`
+}
+
 export function expandShortLinkPath(path) {
-  const match = /^\/([rlqugp])\/([^/?#]+)(.*)$/.exec(path || '')
+  const match = /^\/([rlqugpa])\/([^/?#]+)(.*)$/.exec(path || '')
   if (!match) return path
   const [, key, id, rest] = match
+  if (key === 'a') return achievementTarget(id, rest)
   return `${SHORT_LINK_ROUTES[key]}/${id}${rest}`
 }
 
@@ -108,16 +139,18 @@ export function pathFromAppUrl(parsed) {
   const pathname = parsed.pathname || ''
   const tail = `${parsed.search || ''}${parsed.hash || ''}`
 
+  // The query rides inside the path so a/<username>?pv=&gm= can become a
+  // route. Other short links keep their query as the regex's trailing rest.
   if (protocol === 'http:' || protocol === 'https:' || protocol === 'capacitor:') {
-    return expandShortLinkPath(`${pathname || '/'}`) + tail
+    return expandShortLinkPath(`${pathname || '/'}${tail}`)
   }
 
   if (!host || host === 'localhost') {
-    return expandShortLinkPath(`${pathname || '/'}`) + tail
+    return expandShortLinkPath(`${pathname || '/'}${tail}`)
   }
 
   const rest = pathname === '/' ? '' : pathname
-  return expandShortLinkPath(`/${host}${rest}`) + tail
+  return expandShortLinkPath(`/${host}${rest}${tail}`)
 }
 
 // A deep link can arrive (cold start) before App.jsx has mounted its

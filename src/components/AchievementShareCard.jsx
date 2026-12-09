@@ -137,9 +137,27 @@ export default AchievementShareCard
  *   percent, unlockedAt, gameTitle, provider)
  * @param {{ coverUrl?: string|null, username?: string|null }} [options]
  *   coverUrl: the matched game's cover (omitted when the game has none);
- *   username: the player's handle, for the footer's profile link.
+ *   username: the player's handle, for the footer's achievements link.
  * @returns {Promise<{ method: string, dataUrl: string }>}
  */
+function achievementShareLink(item, username) {
+  const who = typeof username === 'string' ? username.trim() : ''
+  const kind = item?.provider === 'psn' ? 'Trophy' : 'Achievement'
+  const gameTitle = item?.gameTitle || ''
+  const unlockedOn = formatUnlockedOn(item?.unlockedAt)
+  const tier = rarityTier(item?.percent ?? null)
+  const rarityLine = tier ? `${RARITY_LABEL[tier]} \u00b7 ${formatPercent(item.percent)} of players` : ''
+  return siteLink('achievements', who, {
+    title: item?.name || '',
+    kicker: gameTitle ? `${kind} \u00b7 ${gameTitle}` : kind,
+    subtitle: who ? (unlockedOn ? `${who} unlocked this on ${unlockedOn}` : `${who} unlocked this`) : '',
+    pill: rarityLine,
+    icon: tier === 'very' || tier === 'ultra' ? 'gem' : 'tro',
+    provider: item?.provider,
+    gameId: item?.gameId,
+  })
+}
+
 export async function shareAchievement(item, { coverUrl = null, username = null } = {}) {
   const { toPng } = await import('html-to-image')
   const [icon, cover] = await Promise.all([
@@ -147,7 +165,7 @@ export async function shareAchievement(item, { coverUrl = null, username = null 
     usableImage(bigCover(coverUrl)),
   ])
   const data = buildAchievementShareData(item, { coverUrl: cover, iconUrl: icon })
-  const deepLinkUrl = siteLink('profile', username)
+  const deepLinkUrl = achievementShareLink(item, username)
   const qrDataUrl = deepLinkUrl ? await buildQrDataUrl(deepLinkUrl) : null
 
   const host = document.createElement('div')

@@ -16,8 +16,9 @@
  */
 
 import { imageIdFromCoverUrl } from '../services/igdbImage'
+import { getThemeSettings, resolveThemeId } from '../services/themeService'
 
-const env = import.meta.env
+const env = import.meta.env ?? {}
 
 function clean(value) {
   return typeof value === 'string' ? value.trim() : ''
@@ -66,8 +67,8 @@ export const SHARE_LINKS_ENABLED = Boolean(SITE_URL)
 
 /**
  * One short path segment per shareable thing. The same segments are used by
- * the web landing pages (/web/r, /l, /q, /u, /p) and by the checkpoint:// deep
- * links, and appLifecycle.js maps them onto app routes.
+ * the web landing pages (/web/r, /l, /q, /u, /g, /p, /a) and by the
+ * checkpoint:// deep links, and appLifecycle.js maps them onto app routes.
  */
 const LINK_SEGMENT = Object.freeze({
   review: 'r',
@@ -76,12 +77,65 @@ const LINK_SEGMENT = Object.freeze({
   profile: 'u',
   game: 'g',
   post: 'p',
+  achievements: 'a',
 })
 
 const MAX_LINK_TITLE = 100
 const MAX_LINK_SUBTITLE = 120
+const MAX_LINK_KICKER = 60
+const MAX_LINK_PILL = 40
 const MAX_LINK_COVERS = 3
 const COVER_ID_OK = /^[A-Za-z0-9]{1,40}$/
+const THEME_OK = /^[a-z]{1,20}$/
+const RING_OK = /^\d{1,3}$/
+const APP_ID_OK = /^[A-Za-z0-9._~-]{1,64}$/
+const ICONS = new Set(['tro', 'gem', 'ring'])
+const PLATFORMS = new Set(['steam', 'xbox', 'psn'])
+
+/**
+ * Same text cleaning as the website's preview (web/api/page.js): control
+ * characters become spaces, then trim, then the length cap, then trim again.
+ */
+function cleanText(value, max) {
+  if (typeof value !== 'string') return ''
+  // eslint-disable-next-line no-control-regex
+  return value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max).trim()
+}
+
+function choice(value, allowed) {
+  return typeof value === 'string' && allowed.has(value) ? value : ''
+}
+
+function exactId(value) {
+  if (value == null || value === '') return ''
+  const raw = String(value).trim()
+  return APP_ID_OK.test(raw) ? raw : ''
+}
+
+/** 1–3 digits, or '' . A finite number is stringified; anything else is dropped. */
+function linkRing(value) {
+  const raw = typeof value === 'number' && Number.isFinite(value) ? String(value) : value
+  return typeof raw === 'string' && RING_OK.test(raw) ? raw : ''
+}
+
+/**
+ * The theme actually on screen. Match iPhone uses the light or dark pick,
+ * so a "match system" device sends that resolved id, not the words "system".
+ */
+function currentThemeId() {
+  let prefersDark = true
+  try {
+    prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches
+  } catch {
+    prefersDark = true
+  }
+  try {
+    const id = resolveThemeId(getThemeSettings(), prefersDark)
+    return THEME_OK.test(id) ? id : 'navy'
+  } catch {
+    return 'navy'
+  }
+}
 
 /** IGDB image ids for ?c=: accepts raw ids or IGDB cover URLs, skips the rest. */
 function linkCoverIds(covers) {
@@ -103,38 +157,74 @@ function linkCoverIds(covers) {
  * Everything in the query is optional and is all the website ever knows about
  * what was shared (it never fetches anything): ?t= names it on the landing
  * page and in the link preview, ?s= is the preview's one line, ?c= is up to
- * three IGDB cover ids for the preview picture.
+ * three IGDB cover ids for the preview picture. ?th= is the sharer's resolved
+ * theme. ?kw= is the kind line, ?i= the art icon (tro, gem, ring), ?n= ring
+ * digits, ?pl= the pill. Achievement links also keep ?pv=, ?gm= and ?cl= so
+ * the app can open that game or collection.
  *
- * @param {'review'|'list'|'question'|'profile'|'game'|'post'} kind
- * @param {string} id   review / list / question / game / post id, or the profile username
- * @param {{ title?: string, subtitle?: string, covers?: string[] }} [opts]
- *   covers: IGDB image ids or IGDB cover URLs
+ * @param {'review'|'list'|'question'|'profile'|'game'|'post'|'achievements'} kind
+ * @param {string} id   review / list / question / game / post id, or a username
+ * @param {{ title?: string, subtitle?: string, covers?: string[], kicker?: string, icon?: 'tro'|'gem'|'ring', number?: string|number, pill?: string, provider?: string, gameId?: string, collectionId?: string }} [opts]
+ *   covers: IGDB image ids or IGDB cover URLs.
+ *   provider, gameId and collectionId are kept only for achievements.
  * @returns {string}
  */
-export function siteLink(kind, id, { title, subtitle, covers } = {}) {
+export function siteLink(kind, id, {
+  title,
+  subtitle,
+  covers,
+  kicker,
+  icon,
+  number,
+  pill,
+  provider,
+  gameId,
+  collectionId,
+} = {}) {
+  const origin = readSiteUrl()
   const segment = LINK_SEGMENT[kind]
   const value = id == null ? '' : String(id).trim()
-  if (!SITE_URL || !segment || !value) return ''
-  const base = `${SITE_URL}/${segment}/${encodeURIComponent(value)}`
-  const label = clean(title).slice(0, MAX_LINK_TITLE)
-  const line = clean(subtitle).slice(0, MAX_LINK_SUBTITLE)
+  if (!origin || !segment || !value) return ''
+  const base = `${origin}/${segment}/${encodeURIComponent(value)}`
+  const label = cleanText(title, MAX_LINK_TITLE)
+  const line = cleanText(subtitle, MAX_LINK_SUBTITLE)
+  const kindWord = cleanText(kicker, MAX_LINK_KICKER)
+  const pillText = cleanText(pill, MAX_LINK_PILL)
+  const iconId = choice(icon, ICONS)
+  const ring = linkRing(number)
   const coverIds = linkCoverIds(covers)
+  const themeId = currentThemeId()
   const query = [
     label && `t=${encodeURIComponent(label)}`,
     line && `s=${encodeURIComponent(line)}`,
     coverIds.length > 0 && `c=${coverIds.join(',')}`,
-  ].filter(Boolean)
-  return query.length ? `${base}?${query.join('&')}` : base
+    themeId && `th=${encodeURIComponent(themeId)}`,
+    iconId && `i=${iconId}`,
+    ring && `n=${ring}`,
+    pillText && `pl=${encodeURIComponent(pillText)}`,
+    kindWord && `kw=${encodeURIComponent(kindWord)}`,
+  ]
+  if (kind === 'achievements') {
+    const platform = choice(provider, PLATFORMS)
+    const game = exactId(gameId)
+    const collection = exactId(collectionId)
+    if (platform) query.push(`pv=${platform}`)
+    if (game) query.push(`gm=${encodeURIComponent(game)}`)
+    if (collection) query.push(`cl=${encodeURIComponent(collection)}`)
+  }
+  const parts = query.filter(Boolean)
+  return parts.length ? `${base}?${parts.join('&')}` : base
 }
 
 /**
  * Link to the site root. Used for invites, which carry ?ref=<userId>.
- * '' when SITE_URL is not set.
+ * '' when SITE_URL is not set. Invites never carry ?th= — the preview is Navy.
  */
 export function siteRootLink(params) {
-  if (!SITE_URL) return ''
+  const origin = readSiteUrl()
+  if (!origin) return ''
   const query = params ? new URLSearchParams(params).toString() : ''
-  return query ? `${SITE_URL}/?${query}` : SITE_URL
+  return query ? `${origin}/?${query}` : origin
 }
 
 /** mailto: link to support, or '' when SUPPORT_EMAIL is not set. */

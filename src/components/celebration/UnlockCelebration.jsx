@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom'
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react'
 import { Flame } from 'lucide-react'
 import { shareContent } from '../../utils/share'
-import { SITE_URL } from '../../config/site'
+import { SITE_URL, siteLink } from '../../config/site'
+import { getProfile } from '../../services/profileService'
 import { hapticSuccess } from '../../utils/haptics'
 import './UnlockCelebration.css'
 
@@ -55,11 +56,21 @@ export default function UnlockCelebration({
   }, [open, onDismiss])
 
   const handleShare = async () => {
+    const shareLabel = shareTitle || title
+    let username = ''
+    try {
+      const name = getProfile()?.username
+      username = typeof name === 'string' ? name.trim() : ''
+    } catch {
+      username = ''
+    }
+    const profileUrl = username ? siteLink('profile', username, { title: shareLabel }) : ''
     await shareContent({
-      title: shareTitle || title,
+      title: shareLabel,
       text: shareText || description,
-      // Site root when configured; otherwise the text goes out on its own.
-      url: shareUrl || SITE_URL,
+      // The viewer's profile when they have a username. The site root only
+      // when they don't. A caller-supplied shareUrl still wins.
+      url: shareUrl || profileUrl || SITE_URL,
       dialogTitle: 'Share',
     })
   }
