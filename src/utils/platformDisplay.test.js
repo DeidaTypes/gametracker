@@ -458,18 +458,21 @@ test('filterGames goal and hidden flags', () => {
 })
 
 test('SECTION_IDS and DEFAULT_SECTIONS', () => {
-  assert.deepEqual(SECTION_IDS, ['showcase', 'insights', 'hunting', 'collections', 'rarest', 'games'])
+  assert.deepEqual(SECTION_IDS, ['showcase', 'games', 'hunting', 'collections', 'insights'])
   assert.deepEqual(DEFAULT_SECTIONS, [
     { id: 'showcase', on: true },
-    { id: 'insights', on: true },
+    { id: 'games', on: true },
     { id: 'hunting', on: true },
     { id: 'collections', on: true },
-    { id: 'rarest', on: false },
-    { id: 'games', on: true },
+    { id: 'insights', on: true },
   ])
 })
 
 test('normalizeSections', () => {
+  const NEW_ORDER = ['showcase', 'games', 'hunting', 'collections', 'insights']
+  const ids = (list) => list.map((s) => s.id)
+
+  // empty and odd input -> defaults (as new objects)
   assert.deepEqual(normalizeSections([]), DEFAULT_SECTIONS)
   assert.deepEqual(normalizeSections(null), DEFAULT_SECTIONS)
   assert.deepEqual(normalizeSections(undefined), DEFAULT_SECTIONS)
@@ -477,65 +480,68 @@ test('normalizeSections', () => {
   assert.deepEqual(normalizeSections({ id: 'games' }), DEFAULT_SECTIONS)
   assert.notEqual(normalizeSections([])[0], DEFAULT_SECTIONS[0], 'new objects')
 
-  // a layout saved before hunting and collections existed: both go before rarest
+  // an old layout (still has rarest) -> the new order, each saved on/off kept
   assert.deepEqual(
     normalizeSections([
       { id: 'games', on: true },
       { id: 'rarest', on: true },
       { id: 'insights', on: false },
-      { id: 'showcase', on: true },
-    ]),
-    [
-      { id: 'games', on: true },
+      { id: 'showcase', on: false },
       { id: 'hunting', on: true },
-      { id: 'collections', on: true },
-      { id: 'rarest', on: true },
-      { id: 'insights', on: false },
-      { id: 'showcase', on: true },
-    ],
-  )
-  assert.deepEqual(
-    normalizeSections([
-      { id: 'showcase', on: true },
-      { id: 'insights', on: false },
-      { id: 'rarest', on: true },
-      { id: 'games', on: true },
-    ]),
-    [
-      { id: 'showcase', on: true },
-      { id: 'insights', on: false },
-      { id: 'hunting', on: true },
-      { id: 'collections', on: true },
-      { id: 'rarest', on: true },
-      { id: 'games', on: true },
-    ],
-  )
-  // no rarest saved: before games; rarest itself still lands after, as before
-  assert.deepEqual(
-    normalizeSections([
-      { id: 'showcase', on: true },
-      { id: 'insights', on: true },
-      { id: 'games', on: true },
-    ]).map((s) => s.id),
-    ['showcase', 'insights', 'hunting', 'collections', 'games', 'rarest'],
-  )
-  // a saved on value for a new id is kept where it sits
-  assert.deepEqual(
-    normalizeSections([{ id: 'collections', on: false }, { id: 'hunting', on: true }]).slice(0, 2),
-    [
       { id: 'collections', on: false },
+    ]),
+    [
+      { id: 'showcase', on: false },
+      { id: 'games', on: true },
       { id: 'hunting', on: true },
+      { id: 'collections', on: false },
+      { id: 'insights', on: false },
     ],
   )
-  // saved order kept, other missing appended in default order with default on
+  // an old layout missing some sections: those take their default on
   assert.deepEqual(normalizeSections([{ id: 'rarest', on: true }, { id: 'showcase', on: false }]), [
+    { id: 'showcase', on: false },
+    { id: 'games', on: true },
     { id: 'hunting', on: true },
     { id: 'collections', on: true },
-    { id: 'rarest', on: true },
-    { id: 'showcase', on: false },
     { id: 'insights', on: true },
-    { id: 'games', on: true },
   ])
+  // an old layout with games switched off still gets games on
+  assert.equal(
+    normalizeSections([{ id: 'rarest', on: false }, { id: 'games', on: false }]).find((s) => s.id === 'games').on,
+    true,
+  )
+
+  // a new layout keeps its saved order and on/off
+  assert.deepEqual(
+    normalizeSections([
+      { id: 'insights', on: false },
+      { id: 'games', on: true },
+      { id: 'collections', on: true },
+      { id: 'showcase', on: true },
+      { id: 'hunting', on: false },
+    ]),
+    [
+      { id: 'insights', on: false },
+      { id: 'games', on: true },
+      { id: 'collections', on: true },
+      { id: 'showcase', on: true },
+      { id: 'hunting', on: false },
+    ],
+  )
+  // missing ids are added after, in default order, with default on
+  assert.deepEqual(normalizeSections([{ id: 'insights', on: false }, { id: 'showcase', on: true }]), [
+    { id: 'insights', on: false },
+    { id: 'showcase', on: true },
+    { id: 'games', on: true },
+    { id: 'hunting', on: true },
+    { id: 'collections', on: true },
+  ])
+  // games is forced on, wherever it sits
+  assert.deepEqual(
+    normalizeSections([{ id: 'hunting', on: false }, { id: 'games', on: false }]).find((s) => s.id === 'games'),
+    { id: 'games', on: true },
+  )
   // unknown and duplicate ids dropped (first wins)
   assert.deepEqual(
     normalizeSections([
@@ -547,28 +553,22 @@ test('normalizeSections', () => {
     [
       { id: 'insights', on: false },
       { id: 'showcase', on: true },
+      { id: 'games', on: true },
       { id: 'hunting', on: true },
       { id: 'collections', on: true },
-      { id: 'rarest', on: false },
-      { id: 'games', on: true },
     ],
   )
-  // games is forced on, wherever it sits
-  assert.deepEqual(normalizeSections([{ id: 'games', on: false }]).find((s) => s.id === 'games'), {
-    id: 'games',
-    on: true,
-  })
-  assert.equal(normalizeSections([{ id: 'games', on: false }])[0].id, 'hunting')
   // malformed items and a non-boolean on
-  const messy = normalizeSections([null, 7, 'x', {}, { id: 5 }, { id: 'rarest', on: 'yes' }, { id: 'insights' }])
+  const messy = normalizeSections([null, 7, 'x', {}, { id: 5 }, { id: 'insights', on: 'yes' }, { id: 'hunting' }])
   assert.deepEqual(messy, [
-    { id: 'hunting', on: true },
-    { id: 'collections', on: true },
-    { id: 'rarest', on: false },
     { id: 'insights', on: true },
+    { id: 'hunting', on: true },
     { id: 'showcase', on: true },
     { id: 'games', on: true },
+    { id: 'collections', on: true },
   ])
+  // nothing but the section ids come back, rarest never
+  assert.deepEqual(ids(normalizeSections([{ id: 'rarest', on: true }])), NEW_ORDER)
   // saved input is not mutated
   const saved = [{ id: 'games', on: false }]
   normalizeSections(saved)

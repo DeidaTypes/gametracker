@@ -1,7 +1,7 @@
 import React, { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { LuChevronLeft } from 'react-icons/lu'
-import { Gamepad2, Pin, Plus, SlidersHorizontal } from 'lucide-react'
+import { ChevronRight, Gamepad2, Pin, Plus, SlidersHorizontal } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { useProfileRouteUser } from '../hooks/useProfileRouteUser'
 import { getProfile } from '../services/profileService'
@@ -72,6 +72,8 @@ import './AchievementsPage.css'
 
 const UNLOCKS_PAGE = 50
 export const GAMES_PAGE = 60
+/** Rows in the Games box on a platform tab; the rest are behind See all. */
+const GAMES_BOX = 10
 const RARE_COUNT = 5
 const SHOWCASE_COUNT = 3
 const HUNTING_COUNT = 5
@@ -1149,7 +1151,6 @@ function PlatformTab({
   initialSort,
   initialGroup,
   initialFlags,
-  initialCount,
   initialInsightsYear,
   onViewChange,
 }) {
@@ -1162,18 +1163,10 @@ function PlatformTab({
   const [gamesGroup, setGamesGroup] = useState(() => validSort(GAME_GROUPS, initialGroup, 'none'))
   const [gameFlags, setGameFlags] = useState(() => validFlags(initialFlags))
   const [viewOpen, setViewOpen] = useState(false)
-  const [count, setCount] = useState(() =>
-    Number.isFinite(initialCount) && initialCount > GAMES_PAGE ? Math.floor(initialCount) : GAMES_PAGE,
-  )
   const key = `${userId}:${provider}:${retry}`
 
   // Everything the cache already holds is on the first render, so a remount
-  // (back navigation) paints the full list at its restored size, no skeleton.
-  const rareOptions = { provider, sort: 'rarest', limit: RARE_COUNT }
-  const [rare, setRare] = useState(() => {
-    const warm = peekPlatformUnlocks(userId, rareOptions)
-    return warm ? { key, items: warm } : { key: '', items: [] }
-  })
+  // (back navigation) paints the box right away, no skeleton.
   const [games, setGames] = useState(() => {
     const warm = peekPlatformGames(userId, provider)
     return warm ? { key, items: warm, error: false } : { key: '', items: [], error: false }
@@ -1185,16 +1178,15 @@ function PlatformTab({
     const warm = peekPlatformGames(userId, provider)
     if (!warm) return new Map()
     const merged = withGamePrefs(warm, peekPlatformGamePrefs(userId), provider)
-    const ids = displayGroups(sortGames(filterGames(merged, gameFlags), gamesSort), gamesGroup, count)
+    const ids = displayGroups(sortGames(filterGames(merged, gameFlags), gamesSort), gamesGroup, GAMES_BOX)
       .flatMap((part) => part.items)
       .map((g) => g.igdbGameId)
     return peekPlatformCovers(ids)
   })
-  const [sentinel, setSentinel] = useState(null)
   const requested = useRef(new Set())
   const mounted = useRef(true)
-  const shown = useRef({ rare, games })
-  shown.current = { rare, games }
+  const shown = useRef({ games })
+  shown.current = { games }
 
   useEffect(() => {
     mounted.current = true
@@ -1206,22 +1198,6 @@ function PlatformTab({
   useEffect(() => {
     let alive = true
     const force = retry > 0
-    getPlatformUnlocksCached(userId, rareOptions, { force })
-      .then((items) => {
-        if (!alive) return
-        runAfterSlide(
-          () => {
-            if (!alive) return
-            setRare((prev) => (prev.key === key && sameData(prev.items, items) ? prev : { key, items }))
-          },
-          { placeholder: shown.current.rare.key !== key },
-        )
-      })
-      .catch((err) => {
-        console.error('[achievements] rarest failed:', err)
-        // A shelf already on screen stays as it is.
-        if (alive) setRare((prev) => (prev.key === key ? prev : { key, items: [] }))
-      })
     getPlatformGamesCached(userId, provider, { force })
       .then((items) => {
         if (!alive) return
@@ -1284,8 +1260,8 @@ function PlatformTab({
     [merged, gameFlags, gamesSort],
   )
   const groups = useMemo(
-    () => displayGroups(sorted, gamesGroup, count),
-    [sorted, gamesGroup, count],
+    () => displayGroups(sorted, gamesGroup, GAMES_BOX),
+    [sorted, gamesGroup],
   )
   const visibleGames = useMemo(() => groups.flatMap((part) => part.items), [groups])
 
@@ -1308,15 +1284,9 @@ function PlatformTab({
   }, [visibleGames])
 
   useEffect(() => {
-    onViewChange({ gamesSort, gamesGroup, gameFlags, count })
-  }, [gamesSort, gamesGroup, gameFlags, count, onViewChange])
+    onViewChange({ gamesSort, gamesGroup, gameFlags })
+  }, [gamesSort, gamesGroup, gameFlags, onViewChange])
 
-  const showMore = useCallback(() => {
-    setCount((n) => n + GAMES_PAGE)
-  }, [])
-  useNearView(sentinel, showMore)
-
-  const rareReady = rare.key === key
   const gamesReady = games.key === key && prefsMap !== undefined
   const hasGames = gamesReady && !games.error && games.items.length > 0
   const filterCount = Object.values(gameFlags).filter(Boolean).length
@@ -1363,21 +1333,14 @@ function PlatformTab({
     />
   )
 
-  const rarestBlock =
-    !rareReady || rare.items.length > 0 ? (
-      <>
-        <div className="ach-page__section">
-          <h2 className="ach-page__section-title">Rarest</h2>
-        </div>
-        <Arrive ready={rareReady} placeholder={<RareSkeletons />}>
-          <div className="ach-page__rare">
-            {rare.items.map((item) => (
-              <RareCard key={`${item.gameId}:${item.achievementId}`} item={item} onOpen={onOpenItem} />
-            ))}
-          </div>
-        </Arrive>
-      </>
-    ) : null
+  // See all: the same view carries over to the All games page. Where this page
+  // is scrolled is recorded first, so Back lands on the same spot and tab.
+  const openAllGames = () => {
+    onViewChange({ scrollTop: mainScrollTop() })
+    navigate(`${location.pathname.replace(/\/+$/, '')}/${provider}/games`, {
+      state: { view: { sort: gamesSort, group: gamesGroup, flags: gameFlags } },
+    })
+  }
 
   const gamesBlock =
       gamesReady && !games.error && games.items.length === 0 ? null : (
@@ -1401,7 +1364,6 @@ function PlatformTab({
                     <AchTextAction
                       onClick={() => {
                         setGameFlags(NO_FLAGS)
-                        setCount(GAMES_PAGE)
                       }}
                     >
                       Clear
@@ -1428,8 +1390,11 @@ function PlatformTab({
                     ))}
                   </Fragment>
                 ))}
-                {count < sorted.length ? (
-                  <div ref={setSentinel} className="ach-page__sentinel" aria-hidden="true" />
+                {sorted.length > GAMES_BOX ? (
+                  <button type="button" className="ach-page__seeall" onClick={openAllGames}>
+                    <span>See all {formatCount(sorted.length)} games</span>
+                    <ChevronRight size={16} aria-hidden="true" />
+                  </button>
                 ) : null}
               </div>
             </Arrive>
@@ -1447,7 +1412,6 @@ function PlatformTab({
     insights: insightsBlock,
     hunting: huntingBlock,
     collections: collectionsBlock,
-    rarest: rarestBlock,
     games: gamesBlock,
   }
 
@@ -1475,7 +1439,6 @@ function PlatformTab({
           setGamesSort(sort)
           setGamesGroup(validSort(GAME_GROUPS, group, 'none'))
           setGameFlags(validFlags(flags))
-          setCount(GAMES_PAGE)
         }}
       />
     </>
@@ -1747,7 +1710,6 @@ function AchievementsPage() {
       gamesGroup: 'none',
       gameFlags: NO_FLAGS,
       insightsYear: null,
-      count: GAMES_PAGE,
     })
   }
 
@@ -1852,7 +1814,6 @@ function AchievementsPage() {
               initialSort={restored?.gamesSort}
               initialGroup={restored?.gamesGroup}
               initialFlags={restored?.gameFlags}
-              initialCount={restored?.count}
               initialInsightsYear={restored?.insightsYear}
               onViewChange={save}
             />

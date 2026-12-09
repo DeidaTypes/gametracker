@@ -1049,3 +1049,36 @@ body[data-reduce-motion='true'] .ach-page__ccard {
   font-size: 14px;
   color: var(--text-secondary);
 }
+
+/* ---- Games: the See all row, the last line of the box ----
+   Left padding lines up with the game title text: the row's own side padding,
+   its 40 wide cover and the gap after it. */
+
+.ach-page__seeall {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 calc(var(--space-12) + var(--space-2))
+    0 calc(var(--space-12) + var(--space-2) + 40px + var(--space-12));
+  border: none;
+  border-top: 1px solid var(--border-subtle);
+  background: none;
+  color: var(--accent);
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: var(--font-weight-semibold);
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ach-page__seeall > svg {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--text-secondary);
+}
+
+.ach-page__seeall:active {
+  opacity: 0.7;
+}

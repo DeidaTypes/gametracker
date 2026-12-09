@@ -434,51 +434,43 @@ export function gameProgress(game) {
 
 // ── Page layout ──────────────────────────────────────────────────────────────
 
-export const SECTION_IDS = ['showcase', 'insights', 'hunting', 'collections', 'rarest', 'games']
+export const SECTION_IDS = ['showcase', 'games', 'hunting', 'collections', 'insights']
 
 export const DEFAULT_SECTIONS = [
   { id: 'showcase', on: true },
-  { id: 'insights', on: true },
+  { id: 'games', on: true },
   { id: 'hunting', on: true },
   { id: 'collections', on: true },
-  { id: 'rarest', on: false },
-  { id: 'games', on: true },
+  { id: 'insights', on: true },
 ]
 
-// Sections added after layouts were first saved. A saved layout without them
-// gets them in front of 'rarest' (or 'games' when 'rarest' is absent).
-const ADDED_SECTION_IDS = new Set(['hunting', 'collections'])
-
 /**
- * A saved layout, made safe to render: known ids in saved order, unknown and
- * duplicate ids dropped, missing ids added with their default on value, and
- * games always on. Hunting and collections go before 'rarest' (or before
- * 'games' when 'rarest' is absent); any other missing id is appended in
- * default order. Always returns a new array of new { id, on } objects,
- * whatever it is given.
+ * A saved layout, made safe to render. Known ids in saved order, unknown and
+ * duplicate ids dropped, missing ids added in default order with their default
+ * on value, and games always on. A layout that still has the old 'rarest'
+ * section was saved before the games-first order: it gets the new default
+ * order, keeping each section's saved on/off. Always returns a new array of
+ * new { id, on } objects, whatever it is given.
  */
 export function normalizeSections(saved) {
   const defaults = new Map(DEFAULT_SECTIONS.map((section) => [section.id, section.on]))
+  const list = Array.isArray(saved) ? saved : []
   const seen = new Set()
   const out = []
-  for (const item of Array.isArray(saved) ? saved : []) {
+  for (const item of list) {
     const id = item?.id
     if (typeof id !== 'string' || !defaults.has(id) || seen.has(id)) continue
     seen.add(id)
     out.push({ id, on: typeof item.on === 'boolean' ? item.on : defaults.get(id) })
   }
+  const beforeGamesFirst = list.some((item) => item?.id === 'rarest')
+  const ordered = beforeGamesFirst ? [] : out
+  const kept = new Map(out.map((section) => [section.id, section.on]))
   for (const section of DEFAULT_SECTIONS) {
-    if (seen.has(section.id)) continue
-    const entry = { id: section.id, on: section.on }
-    let at = -1
-    if (ADDED_SECTION_IDS.has(section.id)) {
-      at = out.findIndex((existing) => existing.id === 'rarest')
-      if (at < 0) at = out.findIndex((existing) => existing.id === 'games')
-    }
-    if (at < 0) out.push(entry)
-    else out.splice(at, 0, entry)
+    if (beforeGamesFirst) ordered.push({ id: section.id, on: kept.has(section.id) ? kept.get(section.id) : section.on })
+    else if (!seen.has(section.id)) ordered.push({ id: section.id, on: section.on })
   }
-  return out.map((section) => (section.id === 'games' ? { ...section, on: true } : section))
+  return ordered.map((section) => (section.id === 'games' ? { ...section, on: true } : section))
 }
 
 // ── Game choices ─────────────────────────────────────────────────────────────
