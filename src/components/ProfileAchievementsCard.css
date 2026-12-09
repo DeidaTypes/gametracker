@@ -8,6 +8,26 @@
 .profile-home__section.ach-card {
   gap: 0;
   overflow: hidden;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity var(--motion-reduced-fade) var(--ease-fade);
+}
+
+/* Pressed: same dim as the profile's tappable stats (ProfilePlayerCard.css
+   .ppc__num--tappable:active, 0.6). A press on a button inside the card (tile,
+   legend, footer, header) does not dim the card; only a press on the card does. */
+.profile-home__section.ach-card:active:not(:has(button:active)) {
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .profile-home__section.ach-card {
+    transition: none;
+  }
+}
+
+[data-reduce-motion='true'] .profile-home__section.ach-card {
+  transition: none;
 }
 
 .ach-card__header {
@@ -248,9 +268,9 @@
   color: var(--text-tertiary);
 }
 
-/* ---- Rarest ---- */
+/* ---- Pins ---- */
 
-.ach-card__rarest {
+.ach-card__pins {
   margin-top: calc(var(--space-12) + var(--space-2));
 }
 
@@ -295,7 +315,9 @@
   line-height: 1.25;
 }
 
-.ach-card__tile-sk {
-  min-height: 96px;
-  border-radius: var(--radius-md);
+/* Own profile, nothing pinned: one quiet line. */
+.ach-card__hint {
+  margin: calc(var(--space-12) + var(--space-2)) 0 0;
+  font-size: 13px;
+  color: var(--text-secondary);
 }

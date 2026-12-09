@@ -1,10 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { LuChevronRight } from 'react-icons/lu'
-import { Arrive } from './motion/ContentSwap'
-import Skeleton from './Skeleton'
 import AchievementDetailModal, { AchievementIcon, rarityClass } from './AchievementDetailModal'
 import { PLATFORM_ICONS } from './platformIcons'
-import { getPlatformUnlocks } from '../services/platformService'
+import { runAfterSlide } from '../motion/xMotion'
+import { getPlatformShowcaseCached, peekPlatformShowcase } from '../services/platformService'
 import {
   ACHIEVEMENT_PROVIDERS,
   PLATFORM_NAMES,
@@ -12,10 +11,19 @@ import {
   formatCount,
   formatPercent,
   headline,
+  profilePins,
 } from '../utils/platformDisplay'
 import './ProfileAchievementsCard.css'
 
-const RAREST_COUNT = 3
+/** True when two read results hold the same data. */
+function sameValue(a, b) {
+  if (a === b) return true
+  try {
+    return JSON.stringify(a) === JSON.stringify(b)
+  } catch {
+    return false
+  }
+}
 
 function unlockedOf(row) {
   const n = Number(row?.unlocked)
@@ -61,26 +69,22 @@ export function AchievementSplit({ rows, onSelect }) {
   )
 }
 
-function RarestSkeleton() {
-  return (
-    <div className="ach-card__grid" aria-hidden="true">
-      {Array.from({ length: RAREST_COUNT }, (_, i) => (
-        <Skeleton key={i} className="ach-card__tile-sk" />
-      ))}
-    </div>
-  )
-}
-
 /**
  * Profile Home: the Achievements card. All platforms shows the split bar;
- * a chosen platform shows its headline and details. Either way, the three
- * rarest unlocks sit underneath.
+ * a chosen platform shows its headline and details. Either way, up to three
+ * of the player's pins sit underneath (never an automatic pick). The whole
+ * card opens Achievements; buttons inside keep their own action.
  *
  * Renders nothing when no platform is readable or nothing has unlocked.
  *
- * @param {{ userId: string|null, rows: object[], onOpen: (tab: string) => void }} props
+ * @param {{
+ *   userId: string|null,
+ *   rows: object[],
+ *   onOpen: (tab: string) => void,
+ *   isOwnProfile?: boolean,
+ * }} props
  */
-function ProfileAchievementsCard({ userId, rows, onOpen }) {
+function ProfileAchievementsCard({ userId, rows, onOpen, isOwnProfile = false }) {
   const visible = useMemo(
     () =>
       (rows || []).filter(
@@ -91,36 +95,62 @@ function ProfileAchievementsCard({ userId, rows, onOpen }) {
   const total = visible.reduce((sum, row) => sum + unlockedOf(row), 0)
   const main = visible.find((row) => row.isMain) || null
   const mainProvider = main ? main.provider : null
+  const providerKey = visible.map((row) => row.provider).join(',')
+  const providers = useMemo(() => (providerKey ? providerKey.split(',') : []), [providerKey])
   const shown = visible.length > 0 && total > 0
 
-  const [rarest, setRarest] = useState({ key: '', items: [], loading: true })
+  // First paint comes from the cache when it is warm; the cached reader then refreshes it.
+  const [showcase, setShowcase] = useState(() => {
+    const warm = userId ? peekPlatformShowcase(userId) : undefined
+    return warm ? { userId, picks: warm } : { userId: null, picks: null }
+  })
   const [selected, setSelected] = useState(null)
-
-  const fetchKey = `${userId || ''}:${mainProvider || 'all'}:${total}`
 
   useEffect(() => {
     if (!shown || !userId) return undefined
     let alive = true
-    getPlatformUnlocks(userId, { provider: mainProvider, sort: 'rarest', limit: RAREST_COUNT })
-      .then((items) => {
-        if (alive) setRarest({ key: fetchKey, items, loading: false })
-      })
-      .catch((err) => {
-        console.error('[achievements] rarest failed:', err)
-        if (alive) setRarest({ key: fetchKey, items: [], loading: false })
-      })
+    const load = () => {
+      const painted = peekPlatformShowcase(userId) !== undefined
+      getPlatformShowcaseCached(userId)
+        .then((picks) => {
+          if (!alive) return
+          runAfterSlide(
+            () => {
+              if (!alive) return
+              setShowcase((prev) =>
+                prev.userId === userId && sameValue(prev.picks, picks) ? prev : { userId, picks },
+              )
+            },
+            { placeholder: !painted },
+          )
+        })
+        .catch((err) => {
+          console.error('[achievements] pins failed:', err)
+        })
+    }
+    load()
+    // Pinning or unpinning anywhere refreshes the tiles.
+    window.addEventListener('platforms:changed', load)
     return () => {
       alive = false
+      window.removeEventListener('platforms:changed', load)
     }
-  }, [shown, userId, mainProvider, fetchKey])
+  }, [shown, userId])
 
   if (!shown) return null
 
-  // Results for another user / platform never show under this one.
-  const loading = rarest.key !== fetchKey || rarest.loading
-  const tiles = loading ? [] : rarest.items
+  // Pins of another user never show under this one. Warm cache wins over nothing.
+  const warmPicks = showcase.userId === userId ? showcase.picks : peekPlatformShowcase(userId)
+  const loaded = Array.isArray(warmPicks)
+  const tiles = loaded ? profilePins(warmPicks, mainProvider, providers) : []
 
   const open = (tab) => onOpen?.(tab)
+  // Tapping the card itself opens Achievements; a tap that began on a button or
+  // link (tiles, legend, footer, header) keeps that control's own action.
+  const openFromCard = (event) => {
+    if (event.target instanceof Element && event.target.closest('button, a')) return
+    open(main ? main.provider : 'all')
+  }
   const others = main ? visible.filter((row) => row.provider !== main.provider) : []
 
   let countText
@@ -199,59 +229,60 @@ function ProfileAchievementsCard({ userId, rows, onOpen }) {
     ) : null
 
   return (
-    <section
-      className="profile-home__section profile-home__section--card ach-card"
-      aria-label="Achievements"
-    >
-      <div className="ach-card__header">
-        <h2 className="ach-card__title">Achievements</h2>
-        <button
-          type="button"
-          className="ach-card__count"
-          onClick={() => open(main ? main.provider : 'all')}
-        >
-          <span>{countText}</span>
-          <LuChevronRight size={16} aria-hidden="true" />
-        </button>
-      </div>
+    <>
+      <section
+        className="profile-home__section profile-home__section--card ach-card"
+        aria-label="Achievements"
+        onClick={openFromCard}
+      >
+        <div className="ach-card__header">
+          <h2 className="ach-card__title">Achievements</h2>
+          <button
+            type="button"
+            className="ach-card__count"
+            onClick={() => open(main ? main.provider : 'all')}
+          >
+            <span>{countText}</span>
+            <LuChevronRight size={16} aria-hidden="true" />
+          </button>
+        </div>
 
-      {body}
+        {body}
 
-      {loading || tiles.length > 0 ? (
-        <Arrive
-          ready={!loading}
-          placeholder={<RarestSkeleton />}
-          className="ach-card__rarest"
-        >
-          <div className="ach-card__grid">
-            {tiles.map((item) => (
-              <button
-                key={`${item.provider}:${item.gameId}:${item.achievementId}`}
-                type="button"
-                className="ach-card__tile"
-                onClick={() => setSelected(item)}
-              >
-                <AchievementIcon iconUrl={item.iconUrl} size={28} radius={8} trophySize={16} />
-                <span className="ach-card__tile-name">{item.name}</span>
-                {item.percent !== null ? (
-                  <span className={`ach-card__tile-pct ${rarityClass(item.percent)}`}>
-                    {formatPercent(item.percent)}
-                  </span>
-                ) : null}
-              </button>
-            ))}
+        {tiles.length > 0 ? (
+          <div className="ach-card__pins">
+            <div className="ach-card__grid">
+              {tiles.map((item) => (
+                <button
+                  key={`${item.provider}:${item.gameId}:${item.achievementId}`}
+                  type="button"
+                  className="ach-card__tile"
+                  onClick={() => setSelected(item)}
+                >
+                  <AchievementIcon iconUrl={item.iconUrl} size={28} radius={8} trophySize={16} />
+                  <span className="ach-card__tile-name">{item.name}</span>
+                  {item.percent !== null ? (
+                    <span className={`ach-card__tile-pct ${rarityClass(item.percent)}`}>
+                      {formatPercent(item.percent)}
+                    </span>
+                  ) : null}
+                </button>
+              ))}
+            </div>
           </div>
-        </Arrive>
-      ) : null}
+        ) : loaded && isOwnProfile ? (
+          <p className="ach-card__hint">Pin achievements to show them here</p>
+        ) : null}
 
-      {footer}
+        {footer}
+      </section>
 
       <AchievementDetailModal
         item={selected}
         isOpen={!!selected}
         onClose={() => setSelected(null)}
       />
-    </section>
+    </>
   )
 }
 

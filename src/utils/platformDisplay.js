@@ -339,6 +339,37 @@ export function showcaseFor(picks, provider, providers) {
 }
 
 /**
+ * The pins the profile Achievements card shows: up to 3, never an automatic
+ * pick. A `mainProvider` keeps only that platform's pins, in slot order (the
+ * slot order). Null ("All") takes slot 1 of each platform in the order of
+ * `providers`, then slot 2 of each, then slot 3, until there are 3. A platform
+ * missing from `providers` is skipped. Bad input gives []. New array.
+ */
+export function profilePins(picks, mainProvider, providers) {
+  if (!Array.isArray(picks) || !Array.isArray(providers)) return []
+  const slotOf = (pick, index) => (Number.isFinite(Number(pick.slot)) ? Number(pick.slot) : index)
+  const laneOf = (provider) =>
+    picks
+      .map((pick, index) => ({ pick, index }))
+      .filter(({ pick }) => pick && pick.provider === provider)
+      .sort((a, b) => slotOf(a.pick, a.index) - slotOf(b.pick, b.index) || a.index - b.index)
+      .map(({ pick }) => pick)
+  if (mainProvider) {
+    return providers.includes(mainProvider) ? laneOf(mainProvider).slice(0, 3) : []
+  }
+  const lanes = providers
+    .filter((provider, at) => providers.indexOf(provider) === at)
+    .map(laneOf)
+  const out = []
+  for (let round = 0; round < 3 && out.length < 3; round += 1) {
+    for (const lane of lanes) {
+      if (out.length < 3 && lane[round]) out.push(lane[round])
+    }
+  }
+  return out
+}
+
+/**
  * One platform's collections, or every collection for the All tab. A provider
  * id keeps only the collections made on that platform; 'all' or null keeps
  * them all. The order given is kept. Returns a new array.

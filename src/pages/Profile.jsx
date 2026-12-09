@@ -2101,6 +2101,7 @@ function Profile() {
       userId={targetUserId}
       rows={platformSummary}
       onOpen={openAchievements}
+      isOwnProfile={isOwnProfile}
     />
   )
 

@@ -30,6 +30,7 @@ import {
   validViewConfig,
   itemKey,
   showcaseFor,
+  profilePins,
   collectionsFor,
   achievementNoun,
   buildTimeline,
@@ -942,6 +943,49 @@ test('showcaseFor', () => {
   assert.deepEqual(showcaseFor(null, 'all', ['xbox']), [])
   const before = picks.slice()
   showcaseFor(picks, 'all', ['xbox', 'psn', 'steam'])
+  assert.deepEqual(picks, before)
+})
+
+test('profilePins', () => {
+  const pick = (provider, achievementId, slot) => ({ provider, gameId: 'g', achievementId, slot })
+  const ids = (list) => list.map((p) => p.achievementId)
+  const picks = [
+    pick('psn', 'p1', 1),
+    pick('steam', 's1', 1),
+    pick('steam', 's2', 2),
+    pick('steam', 's3', 3),
+    pick('xbox', 'x1', 1),
+    pick('xbox', 'x2', 2),
+  ]
+  const all = ['steam', 'xbox', 'psn']
+
+  // one platform: its pins in slot order, up to 3
+  assert.deepEqual(ids(profilePins(picks, 'steam', all)), ['s1', 's2', 's3'])
+  assert.deepEqual(ids(profilePins(picks, 'psn', all)), ['p1'])
+  assert.deepEqual(
+    ids(profilePins([pick('xbox', 'x2', 2), pick('xbox', 'x1', 1)], 'xbox', all)),
+    ['x1', 'x2'],
+  )
+  // a platform with no pins, or not in providers, shows nothing (never a fallback)
+  assert.deepEqual(profilePins([pick('xbox', 'x1', 1)], 'steam', all), [])
+  assert.deepEqual(profilePins(picks, 'steam', ['xbox', 'psn']), [])
+  // All: slot 1 of each platform in providers order, then slot 2, then slot 3
+  assert.deepEqual(ids(profilePins(picks, null, all)), ['s1', 'x1', 'p1'])
+  assert.deepEqual(ids(profilePins(picks, null, ['psn', 'xbox', 'steam'])), ['p1', 'x1', 's1'])
+  assert.deepEqual(ids(profilePins(picks, null, ['steam', 'xbox'])), ['s1', 'x1', 's2'])
+  assert.deepEqual(ids(profilePins(picks, null, ['xbox', 'steam'])), ['x1', 's1', 'x2'])
+  assert.deepEqual(ids(profilePins(picks, null, ['steam'])), ['s1', 's2', 's3'])
+  // platforms not in providers are skipped
+  assert.deepEqual(ids(profilePins(picks, null, ['psn'])), ['p1'])
+  // fewer than 3 pins: just those
+  assert.deepEqual(ids(profilePins([pick('xbox', 'x1', 1)], null, all)), ['x1'])
+  // bad input is [], and the input is never changed
+  assert.deepEqual(profilePins(undefined, null, all), [])
+  assert.deepEqual(profilePins(picks, null, undefined), [])
+  assert.deepEqual(profilePins(null, 'steam', all), [])
+  assert.deepEqual(profilePins([null, undefined], null, all), [])
+  const before = picks.slice()
+  profilePins(picks, null, all)
   assert.deepEqual(picks, before)
 })
 
