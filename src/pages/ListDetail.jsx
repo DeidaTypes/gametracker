@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
-import { createPortal } from 'react-dom'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { useAutoAnimateMotion, useMotionPreference } from '../hooks/useMotionPreference'
 import {
@@ -7,6 +6,7 @@ import {
   LuShare2,
   LuMaximize2,
   LuPencil,
+  LuPlus,
   LuUsers,
   LuPin,
   LuPinOff,
@@ -21,7 +21,6 @@ import { HiDotsVertical, HiPlus } from 'react-icons/hi'
 import {
   ChevronLeft,
   ChevronDown,
-  Plus,
   MoreHorizontal,
   PlayCircle,
   CheckCircle2,
@@ -165,6 +164,8 @@ function ListDetailEmpty({ listId, isTracker, onAddGames, onFindGames }) {
         icon={List}
         title="No games in this list."
         body="Games added to this list will appear here."
+        cta={!isTracker && onAddGames ? 'Add games' : undefined}
+        onCta={!isTracker && onAddGames ? onAddGames : undefined}
       />
     </div>
   )
@@ -928,9 +929,9 @@ function ListDetail() {
   // visibility rule it always had: custom, public list, viewer signed in.
   // Owner also keeps Pin/Unpin + Duplicate (unchanged handlers, still
   // reachable) alongside Edit details / Manage collaborators / Delete
-  // list. "Add games" is intentionally NOT in this menu — it already
-  // lives in the header + button. "Reorder" is intentionally not in this
-  // menu either — it's been replaced by the long-press drag-to-reorder
+  // list. "Add games" is the first owner item — same handler as the
+  // header + button (setShowAddGames). "Reorder" is intentionally not in
+  // this menu — it's been replaced by the long-press drag-to-reorder
   // interaction directly on the grid (see handleCoverPointerDown below).
   // Non-owner sees Save / Share / Report.
 
@@ -942,6 +943,7 @@ function ListDetail() {
 
   const actionSheetItems = isOwner
     ? [
+        { icon: <LuPlus size={18} />, label: 'Add games', onClick: () => setShowAddGames(true) },
         ...shareItem,
         { icon: <LuMaximize2 size={18} />, label: 'Clear mode', onClick: () => setIsClearMode(true) },
         { icon: <LuPencil size={18} />, label: 'Edit details', onClick: openDescEdit },
@@ -1062,7 +1064,6 @@ function ListDetail() {
     .filter(Boolean)
     .join(' \u00b7 ')
   const shareCovers = games.map((g) => g.image || g.coverUrl)
-  const showFab = isOwner
   const sortLabel = LIBRARY_SORTS.find((s) => s.key === sortKey)?.label || 'Recent'
 
   // ── Render ────────────────────────────────────────────────────────────────
@@ -1251,11 +1252,7 @@ function ListDetail() {
 
   // ── Custom lists — mockup D: compact nav, optional description, grid ─────
   return (
-    <div
-      className={`list-detail-page list-detail-page--custom content-fade-in${
-        showFab ? ' list-detail-page--fab' : ''
-      }`}
-    >
+    <div className="list-detail-page list-detail-page--custom content-fade-in">
       <header className="ld-header" ref={headerBarRef}>
         <button
           type="button"
@@ -1285,6 +1282,16 @@ function ListDetail() {
               aria-label="Edit list"
             >
               <Pencil size={14} strokeWidth={2.5} aria-hidden="true" />
+            </button>
+          )}
+          {isOwner && (
+            <button
+              type="button"
+              className="list-detail-header-icon-btn"
+              onClick={() => setShowAddGames(true)}
+              aria-label="Add games"
+            >
+              <HiPlus size={20} aria-hidden="true" />
             </button>
           )}
           <button
@@ -1457,7 +1464,11 @@ function ListDetail() {
             </>
           )
         ) : (
-          <ListDetailEmpty listId={listId} isTracker={isTracker} />
+          <ListDetailEmpty
+            listId={listId}
+            isTracker={isTracker}
+            onAddGames={isOwner ? () => setShowAddGames(true) : undefined}
+          />
         )}
 
         {/* Slide-up trash target — mounted (via portal) only while this
@@ -1571,22 +1582,6 @@ function ListDetail() {
         viewKey={viewKey}
         onViewSelect={handleViewSelect}
       />
-
-      {showFab &&
-        createPortal(
-          <button
-            type="button"
-            className={`lib-fab lib-fab--lists${
-              dragGameId != null ? ' lib-fab--hidden' : ''
-            }`}
-            onClick={() => setShowAddGames(true)}
-            aria-label="Add games"
-          >
-            <span className="lib-fab-bg lib-fab-bg--lists" aria-hidden="true" />
-            <Plus size={24} aria-hidden="true" />
-          </button>,
-          document.body
-        )}
 
       {isClearMode && (
         <ClearModeOverlay

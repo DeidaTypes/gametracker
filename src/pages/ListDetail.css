@@ -15,13 +15,6 @@
   padding-inline: var(--page-padding);
 }
 
-/* FAB clearance — owner/collaborator only (see ListDetail.jsx portal). */
-.list-detail-page--fab {
-  padding-bottom: calc(
-    var(--bottom-nav-safe-area) + 52px + var(--space-16)
-  );
-}
-
 /* Keyboard clearance for the in-flow description editor is handled
    globally on `.main-content` (the app's single scroll container) in
    src/styles/keyboard.css — this page needs no rule of its own for that

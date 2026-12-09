@@ -308,6 +308,37 @@ body.keyboard-open .cover-editor__panel {
   color: var(--text-secondary);
 }
 
+.cover-editor__cap-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  margin: var(--space-12) 0 0;
+}
+
+.cover-editor__cap-row .cover-editor__cap {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+}
+
+.cover-editor__change-photo {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 var(--space-8);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.cover-editor__change-photo:disabled {
+  opacity: 0.5;
+}
+
 /* ── Option strips (layout, effect, text style) ── */
 
 .cover-editor__strip {

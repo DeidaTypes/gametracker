@@ -637,7 +637,25 @@ export default function CoverEditor({ list, onClose, onSaved }) {
               )
             })}
           </div>
-          <p className="cover-editor__cap">{LAYOUT_CAPTIONS[draft.layout]}</p>
+          {draft.layout === 'photo' && photoUrl ? (
+            <div className="cover-editor__cap-row">
+              <p className="cover-editor__cap">{LAYOUT_CAPTIONS.photo}</p>
+              <button
+                type="button"
+                className="cover-editor__change-photo"
+                disabled={saving}
+                onClick={() => {
+                  if (saving) return
+                  hapticImpact('Light')
+                  setPhotoMenu(true)
+                }}
+              >
+                Change photo
+              </button>
+            </div>
+          ) : (
+            <p className="cover-editor__cap">{LAYOUT_CAPTIONS[draft.layout]}</p>
+          )}
         </>
       )
     }
