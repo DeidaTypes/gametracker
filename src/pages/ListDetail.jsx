@@ -5,6 +5,7 @@ import {
   LuChevronLeft,
   LuShare2,
   LuMaximize2,
+  LuEllipsis,
   LuPencil,
   LuPlus,
   LuUsers,
@@ -21,12 +22,10 @@ import { HiDotsVertical, HiPlus } from 'react-icons/hi'
 import {
   ChevronLeft,
   ChevronDown,
-  MoreHorizontal,
   PlayCircle,
   CheckCircle2,
   Bookmark,
   List,
-  Pencil,
 } from 'lucide-react'
 import LibrarySortSheet from '../components/library/LibrarySortSheet'
 import {
@@ -1273,15 +1272,15 @@ function ListDetail() {
           <span className="ld-header-title">{listInfo.name}</span>
         </div>
 
-        <div className="header-right">
+        <div className="list-detail-header-actions">
           {isOwner && (
             <button
               type="button"
-              className="icon-btn"
+              className="list-detail-header-icon-btn"
               onClick={openDescEdit}
               aria-label="Edit list"
             >
-              <Pencil size={14} strokeWidth={2.5} aria-hidden="true" />
+              <LuPencil size={20} aria-hidden="true" />
             </button>
           )}
           {isOwner && (
@@ -1291,17 +1290,17 @@ function ListDetail() {
               onClick={() => setShowAddGames(true)}
               aria-label="Add games"
             >
-              <HiPlus size={20} aria-hidden="true" />
+              <LuPlus size={20} aria-hidden="true" />
             </button>
           )}
           <button
             type="button"
-            className="icon-btn"
+            className="list-detail-header-icon-btn"
             onClick={() => setShowActionSheet(true)}
             aria-haspopup="dialog"
             aria-label="More options"
           >
-            <MoreHorizontal size={14} strokeWidth={2.5} aria-hidden="true" />
+            <LuEllipsis size={20} aria-hidden="true" />
           </button>
         </div>
       </header>

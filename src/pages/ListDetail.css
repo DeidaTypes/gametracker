@@ -451,10 +451,29 @@
   background: var(--bg-base);
 }
 
-.list-detail-page .header-right {
+.list-detail-page--custom .list-detail-header-actions {
   display: flex;
-  gap: 5px;
+  align-items: center;
+  justify-content: flex-end;
   flex-shrink: 0;
+  gap: var(--space-4);
+}
+
+.list-detail-page--custom .list-detail-header-icon-btn {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .list-detail-page--custom .list-detail-header-icon-btn {
+    transition: none;
+  }
+
+  .list-detail-page--custom .list-detail-header-icon-btn:active {
+    transform: none;
+  }
 }
 
 /* .new-titlewrap */
