@@ -1,92 +1,50 @@
 /* ============================================================
-   SHARE CARD — 1080×1920 offscreen render target
-   Rendered offscreen for html-to-image to rasterise. Every selector is
-   namespaced to `.share-card*` so the cascade outside this file cannot
-   shift the captured image. Numbers are absolute (px) on purpose — the
-   card is a fixed-canvas social asset, not a fluid layout.
+   FINISHED-GAME PICTURE — body of ShareCardFrame.
+   The frame owns the 1080×1350 canvas, the theme, and the footer.
+   Colors are --share-* variables set inline on that frame.
    ============================================================ */
 
 .share-card {
-  width: 1080px;
-  height: 1920px;
-  position: relative;
-  display: flex;
-  align-items: stretch;
-  justify-content: center;
-  font-family: var(--font-body);
-  color: #f0f3fa;
-  overflow: hidden;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  /* Defensive: unset any inherited transitions / animations so the
-     offscreen capture is a static frame. */
-  transition: none !important;
-  animation: none !important;
-}
-
-.share-card__inner {
   width: 100%;
-  height: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 160px 96px 120px;
-  box-sizing: border-box;
-}
-
-.share-card__eyebrow {
-  font-size: 32px;
-  font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: #3b82f6;
-  margin-bottom: 64px;
+  font-family: 'DM Sans', system-ui, sans-serif;
+  color: var(--share-text);
 }
 
 .share-card__cover-wrap {
   position: relative;
-  width: 540px;
-  height: 720px;
-  margin-bottom: 96px;
-}
-
-.share-card__cover-glow {
-  position: absolute;
-  inset: -60px;
-  border-radius: 32px;
-  filter: blur(80px);
-  opacity: 0.55;
-  z-index: 0;
+  width: 360px;
+  height: 480px;
+  margin-bottom: var(--share-space-40);
+  flex-shrink: 0;
 }
 
 .share-card__cover {
-  position: relative;
   width: 100%;
   height: 100%;
   border-radius: 24px;
   object-fit: cover;
+  display: block;
   box-shadow:
-    0 24px 64px rgba(0, 0, 0, 0.55),
-    0 8px 18px rgba(0, 0, 0, 0.4);
-  z-index: 1;
+    0 24px 64px color-mix(in srgb, var(--share-text) 18%, transparent),
+    0 8px 18px color-mix(in srgb, var(--share-text) 12%, transparent);
 }
 
 .share-card__cover--fallback {
-  background: linear-gradient(135deg, #1a2240 0%, #0a0f1f 100%);
+  background: linear-gradient(135deg, var(--share-surface) 0%, var(--share-bg) 100%);
 }
 
 .share-card__title {
-  font-family: var(--font-display);
-  font-size: 96px;
-  font-weight: 800;
-  line-height: 1.05;
+  font-family: 'DM Sans', system-ui, sans-serif;
+  font-size: var(--share-font-size-display);
+  font-weight: 700;
+  line-height: var(--share-line-height-tight);
   letter-spacing: -0.02em;
   text-align: center;
-  color: #f0f3fa;
-  margin: 0 0 40px;
-  /* Cap to two lines so very long titles don't push the stats off-frame.
-     The 1080×1920 canvas has fixed real estate. */
+  color: var(--share-text);
+  margin: 0 0 var(--share-space-24);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -95,87 +53,68 @@
 }
 
 .share-card__byline {
-  font-size: 32px;
+  font-size: var(--share-font-size-body);
   font-weight: 500;
-  line-height: 1.4;
-  color: #94a8d4;
-  margin: 0 0 80px;
+  line-height: var(--share-line-height-normal);
+  color: var(--share-muted);
+  margin: 0 0 var(--share-space-40);
   text-align: center;
 }
 
-/* Rating section — replaces the old stats row */
 .share-card__rating {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 24px;
-  margin-top: auto;
-  margin-bottom: 80px;
+  gap: var(--share-space-24);
 }
 
 .share-card__rating-label {
-  font-size: 28px;
+  font-size: var(--share-font-size-label);
   font-weight: 600;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: #5c6b8a;
+  color: var(--share-muted);
 }
 
-/* Two-layer star row (same technique as StarRatingDisplay.jsx) */
 .share-card__stars-wrap {
   position: relative;
   display: flex;
   align-items: center;
 }
 
-.share-card__stars-base {
+.share-card__stars-base,
+.share-card__stars-fill {
   display: flex;
   align-items: center;
-  /* Gap keeps the 32 px stars from packing flush against each other. */
-  gap: 6px;
+  gap: 8px;
 }
 
 .share-card__stars-fill {
   position: absolute;
   top: 0;
   left: 0;
-  display: flex;
-  align-items: center;
   overflow: hidden;
   white-space: nowrap;
-  /* Must match stars-base gap exactly so the gold overlay aligns with
-     the outline layer beneath it. */
-  gap: 6px;
 }
 
-/* Prevent the gold SVGs from compressing when the clipping container is
-   narrower than the full 5-star row width.  Same fix as StarRatingDisplay.css —
-   overflow:hidden clips at fillPct%; flex-shrink:0 ensures stars stay at
-   their natural 32 px width rather than squishing together. */
 .share-card__stars-fill > svg {
   flex-shrink: 0;
 }
 
+.share-card__star {
+  color: color-mix(in srgb, var(--share-text) 28%, transparent);
+  flex-shrink: 0;
+}
+
+.share-card__star--on {
+  color: var(--share-review);
+}
+
 .share-card__rating-value {
-  font-family: var(--font-display);
-  font-size: 72px;
+  font-family: 'DM Sans', system-ui, sans-serif;
+  font-size: var(--share-font-size-heading);
   font-weight: 700;
   line-height: 1;
   letter-spacing: -0.02em;
-  color: #f5b50a;
-}
-
-.share-card__watermark {
-  margin-top: 16px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.share-card__watermark-mark {
-  font-family: var(--font-display);
-  font-size: 36px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  color: #3b82f6;
+  color: var(--share-review);
 }

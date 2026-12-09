@@ -1,0 +1,106 @@
+/* ============================================================
+   SHARE CARD FRAME — 1080×1350 capture target.
+   Colors are the --share-* variables set inline on .scf by
+   shareThemeVars(). This file has no color literals: the card
+   is rendered offscreen and must not read :root for its theme.
+   Spacing uses the canvas --share-space-* tokens.
+   ============================================================ */
+
+.scf,
+.scf *,
+.scf *::before,
+.scf *::after {
+  transition: none !important;
+  animation: none !important;
+}
+
+.scf {
+  position: relative;
+  width: 1080px;
+  height: 1350px;
+  overflow: hidden;
+  box-sizing: border-box;
+  background: var(--share-bg);
+  color: var(--share-text);
+  font-family: 'DM Sans', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.scf__glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    120% 60% at 50% 0%,
+    color-mix(in srgb, var(--share-primary) 26%, transparent) 0%,
+    transparent 70%
+  );
+}
+
+.scf__in {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: var(--share-space-80) var(--share-space-40) var(--share-space-64);
+}
+
+.scf__eyebrow {
+  margin: 0 0 var(--share-space-24);
+  flex-shrink: 0;
+  font-size: var(--share-font-size-title);
+  font-weight: 600;
+  line-height: var(--share-line-height-normal);
+  color: var(--share-muted);
+}
+
+.scf__mid {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.scf__ft {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--share-space-24);
+  margin-top: var(--share-space-40);
+  padding-top: var(--share-space-40);
+  border-top: 1px solid var(--share-line);
+}
+
+.scf__mascot {
+  display: block;
+  height: 86px;
+  width: auto;
+  flex-shrink: 0;
+}
+
+.scf__word {
+  flex-shrink: 0;
+  font-family: 'DM Sans', system-ui, sans-serif;
+  font-size: 45px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  color: var(--share-text);
+}
+
+.scf__url {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--share-font-size-body);
+  font-weight: 500;
+  line-height: var(--share-line-height-normal);
+  color: var(--share-muted);
+  text-align: right;
+}

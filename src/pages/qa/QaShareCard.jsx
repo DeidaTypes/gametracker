@@ -1,13 +1,11 @@
 import { createElement, forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { coverUrlFromImageId } from '../../services/igdb'
-import { buildQrDataUrl, CARD_HEIGHT, CARD_WIDTH, shareImageDataUrl } from '../../services/share'
+import { CARD_HEIGHT, CARD_WIDTH, shareImageDataUrl, whenShareImagesReady } from '../../services/share'
+import { currentShareTheme, shareThemeVars } from '../../utils/shareTheme'
+import ShareCardFrame from '../../components/ShareCardFrame'
 import { siteLink } from '../../config/site'
 import { displayNameFor } from './qaFormat'
-// The frame (navy canvas, glow, footer with watermark + QR + link) and the
-// cover / question / quote / byline styles all come from BrandedShareCard's
-// own CSS, so this card is Navy under every app theme by construction. The
-// file below only adds Q&A layout, in --share-* tokens.
 import '../../components/BrandedShareCard.css'
 import './QaShareCard.css'
 
@@ -44,15 +42,11 @@ export function buildQaShareData(question, answer) {
 }
 
 /**
- * QaShareCard — 1080x1350 offscreen capture target for a best answer.
- *
- * Same frame as BrandedShareCard (it uses its `bsc*` classes directly rather
- * than adding a Q&A variant there), so the footer's QR + short link appear
- * only when VITE_SITE_URL is set (`deepLinkUrl` / `qrDataUrl` are '' / null
- * otherwise).
+ * QaShareCard — a best answer on the shared 1080×1350 frame.
+ * The footer link is the question, and only when there is one.
  */
 const QaShareCard = forwardRef(function QaShareCard(
-  { data, deepLinkUrl = '', qrDataUrl = null, onReady },
+  { data, deepLinkUrl = '', themeId, onReady },
   ref,
 ) {
   const rootRef = useRef(null)
@@ -68,54 +62,43 @@ const QaShareCard = forwardRef(function QaShareCard(
   const { coverUrl, gameTitle, questionTitle, answerText, spoiler, authorName } = data || {}
 
   return (
-    <div ref={rootRef} className="bsc" aria-hidden="true">
-      <div className="bsc__bg" />
-
-      <div className="bsc__body">
-        <div className="qsc">
-          <p className="bsc-shelf__eyebrow qsc__eyebrow">Best answer on Checkpoint</p>
-
-          <div className="bsc-quote__header qsc__header">
-            {coverUrl ? (
-              <img src={coverUrl} alt="" crossOrigin="anonymous" className="bsc-quote__cover" />
-            ) : (
-              <div className="bsc-quote__cover bsc-shelf__cover--fallback" />
-            )}
-            <div className="bsc-quote__game-info qsc__info">
-              {gameTitle ? <p className="qsc__game">{gameTitle}</p> : null}
-              <h2 className="bsc-quote__game-title qsc__question">{questionTitle}</h2>
-            </div>
+    <ShareCardFrame
+      ref={rootRef}
+      eyebrow="Best answer on Checkpoint"
+      shortUrl={shortUrl}
+      themeId={themeId}
+    >
+      <div className="qsc">
+        <div className="bsc-quote__header qsc__header">
+          {coverUrl ? (
+            <img src={coverUrl} alt="" crossOrigin="anonymous" className="bsc-quote__cover" />
+          ) : (
+            <div className="bsc-quote__cover bsc-shelf__cover--fallback" />
+          )}
+          <div className="bsc-quote__game-info qsc__info">
+            {gameTitle ? <p className="qsc__game">{gameTitle}</p> : null}
+            <h2 className="bsc-quote__game-title qsc__question">{questionTitle}</h2>
           </div>
-
-          {spoiler ? (
-            <p className="qsc__hidden">{SPOILER_LINE}</p>
-          ) : answerText ? (
-            <p className="bsc-quote__text qsc__answer">{answerText}</p>
-          ) : null}
-
-          {authorName ? <p className="bsc-quote__byline qsc__byline">&mdash; {authorName}</p> : null}
         </div>
-      </div>
 
-      <div className="bsc__footer">
-        <span className="bsc__watermark">Checkpoint</span>
-        <div className="bsc__qr-wrap">
-          {qrDataUrl ? (
-            <img src={qrDataUrl} alt="" crossOrigin="anonymous" className="bsc__qr" />
-          ) : null}
-          <span className="bsc__url">{shortUrl}</span>
-        </div>
+        {spoiler ? (
+          <p className="qsc__hidden">{SPOILER_LINE}</p>
+        ) : answerText ? (
+          <p className="bsc-quote__text qsc__answer">{answerText}</p>
+        ) : null}
+
+        {authorName ? <p className="bsc-quote__byline qsc__byline">&mdash; {authorName}</p> : null}
       </div>
-    </div>
+    </ShareCardFrame>
   )
 })
 
 export default QaShareCard
 
 /**
- * Render the card offscreen, capture it as a PNG, and run the app's normal
- * share cascade (Web Share with file -> Capacitor Share -> download). The
- * link is the question's landing page and exists only when SITE_URL is set.
+ * Render the card offscreen, capture it as a PNG, and share it.
+ * The native sheet gets the picture and the link together. The link is
+ * the question's landing page and exists only when SITE_URL is set.
  *
  * @returns {Promise<{ method: string, dataUrl: string }>}
  */
@@ -123,7 +106,7 @@ export async function shareQaBestAnswer(question, answer) {
   const { toPng } = await import('html-to-image')
   const data = buildQaShareData(question, answer)
   const deepLinkUrl = siteLink('question', question?.id, { title: question?.title })
-  const qrDataUrl = deepLinkUrl ? await buildQrDataUrl(deepLinkUrl) : null
+  const themeId = currentShareTheme()
 
   const host = document.createElement('div')
   host.style.cssText = [
@@ -142,17 +125,17 @@ export async function shareQaBestAnswer(question, answer) {
   let dataUrl = null
   try {
     await new Promise((resolve) => {
-      root.render(createElement(QaShareCard, { data, deepLinkUrl, qrDataUrl, onReady: resolve }))
+      root.render(createElement(QaShareCard, { data, deepLinkUrl, themeId, onReady: resolve }))
     })
     // The cover must be decoded before the capture, or the card exports with
     // an empty cover box.
-    await Promise.all(
-      Array.from(host.querySelectorAll('img')).map((img) =>
-        typeof img.decode === 'function' ? img.decode().catch(() => {}) : Promise.resolve(),
-      ),
-    )
+    await whenShareImagesReady(host)
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-    dataUrl = await toPng(host.firstElementChild, { cacheBust: true, pixelRatio: 1 })
+    dataUrl = await toPng(host.firstElementChild, {
+      cacheBust: true,
+      pixelRatio: 1,
+      backgroundColor: shareThemeVars(themeId)['--share-bg'],
+    })
   } finally {
     root.unmount()
     document.body.removeChild(host)

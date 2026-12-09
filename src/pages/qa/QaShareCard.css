@@ -1,10 +1,7 @@
 /* ============================================================
-   Q&A SHARE CARD — layout only, on BrandedShareCard's frame.
-   Every colour here is inherited from the .bsc / .bsc-quote /
-   .bsc-shelf rules in BrandedShareCard.css (Navy, fixed), so this
-   file has no colour of its own. Sizes use the --share-* canvas
+   Q&A SHARE CARD — layout on ShareCardFrame. Colors are
+   --share-* variables set on the frame. Sizes use the canvas
    tokens; the capture target never uses the app --space-* scale.
-   Fixed canvas: no animation, no theme variation.
    ============================================================ */
 
 .qsc {
@@ -12,10 +9,6 @@
   flex-direction: column;
   align-items: flex-start;
   width: 100%;
-}
-
-.qsc__eyebrow {
-  margin-bottom: var(--share-space-64);
 }
 
 .qsc__header.bsc-quote__header {
@@ -29,14 +22,13 @@
   min-width: 0;
 }
 
-/* Game name: quiet line above the question, dimmed from the inherited text colour. */
 .qsc__game {
   margin: 0;
   font-size: var(--share-font-size-label);
   font-weight: 600;
   line-height: var(--share-line-height-normal);
   letter-spacing: 0.04em;
-  opacity: 0.6;
+  color: var(--share-muted);
   display: -webkit-box;
   -webkit-line-clamp: 1;
   -webkit-box-orient: vertical;
@@ -67,7 +59,7 @@
   font-size: var(--share-font-size-title);
   font-style: italic;
   line-height: var(--share-line-height-body);
-  opacity: 0.6;
+  color: var(--share-muted);
 }
 
 .qsc .bsc-quote__byline.qsc__byline {

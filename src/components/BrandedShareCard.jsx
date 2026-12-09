@@ -1,5 +1,5 @@
-import React, { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
-import { CARD_WIDTH, CARD_HEIGHT } from '../services/share'
+import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
+import ShareCardFrame from './ShareCardFrame'
 import { getAvatarFallback } from '../utils/avatarFallback'
 import './BrandedShareCard.css'
 
@@ -7,28 +7,62 @@ import './BrandedShareCard.css'
  * BrandedShareCard — multi-variant offscreen share card.
  *
  * Variants:
- *   game-score       Game cover + title + user rating + deep link
- *   profile-dna      Username + play/review/follow stats + deep link
- *   favorites-shelf  Up to 5 game covers in a shelf row + deep link
- *   quotable-review  Review excerpt + game title + rating + deep link
+ *   game-score       Game cover + title + user rating
+ *   profile-dna      Username + play/review/follow stats
+ *   favorites-shelf  Up to 5 game covers in a shelf row
+ *   quotable-review  Review excerpt + game title + rating
+ *   wrapped-summary  Year totals + most played
  *
- * All variants share:
- *   - 1080×1350px fixed canvas (4:5, Instagram-safe)
- *   - Deep navy background
- *   - GameTracker watermark (bottom-left)
- *   - QR code + short URL (bottom-right)
+ * The 1080×1350 frame, theme, and footer live in ShareCardFrame.
  *
  * Props:
- *   variant     one of the four keys above
+ *   variant     one of the keys above
  *   data        variant-specific data object (real data only)
- *   deepLinkUrl string  canonical URL embedded in QR + text
- *   qrDataUrl   string|null  pre-generated QR base64 image
+ *   deepLinkUrl string  canonical URL, shown in the footer when set
+ *   themeId     string  sharer's theme. Defaults to the theme on screen.
  *   onReady     () => void   called after first render so the capturer
- *               knows images have had a chance to load
+ *               knows the card has mounted
  */
 
+const STAR_PATH = 'M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z'
+
+function eyebrowFor(variant) {
+  if (variant === 'favorites-shelf') return 'Favorites'
+  if (variant === 'wrapped-summary') return 'Year in Games'
+  if (variant === 'quotable-review') return 'Review'
+  return ''
+}
+
+function StarRow({ fillPct, size }) {
+  const stars = (on) => [0, 1, 2, 3, 4].map((i) => (
+    <svg
+      key={i}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      className={on ? 'bsc__star bsc__star--on' : 'bsc__star'}
+      aria-hidden="true"
+    >
+      <path
+        d={STAR_PATH}
+        fill={on ? 'currentColor' : 'none'}
+        stroke="currentColor"
+        strokeWidth={on ? 1 : 1.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  ))
+  return (
+    <div className="bsc__stars-wrap">
+      <div className="bsc__stars-base">{stars(false)}</div>
+      <div className="bsc__stars-fill" style={{ width: `${fillPct}%` }}>{stars(true)}</div>
+    </div>
+  )
+}
+
 const BrandedShareCard = forwardRef(function BrandedShareCard(
-  { variant, data = {}, deepLinkUrl = '', qrDataUrl = null, onReady },
+  { variant, data = {}, deepLinkUrl = '', themeId, onReady },
   ref
 ) {
   const rootRef = useRef(null)
@@ -42,38 +76,21 @@ const BrandedShareCard = forwardRef(function BrandedShareCard(
     }
   }, [onReady])
 
-  // Short URL label — strip protocol for display
   const shortUrl = deepLinkUrl.replace(/^https?:\/\//, '')
 
   return (
-    <div ref={rootRef} className="bsc" aria-hidden="true">
-      <div className="bsc__bg" />
-
-      {/* Variant body */}
-      <div className="bsc__body">
-        {variant === 'game-score' && <GameScoreVariant data={data} />}
-        {variant === 'profile-dna' && <ProfileDnaVariant data={data} />}
-        {variant === 'favorites-shelf' && <FavoritesShelfVariant data={data} />}
-        {variant === 'quotable-review' && <QuotableReviewVariant data={data} />}
-        {variant === 'wrapped-summary' && <WrappedSummaryVariant data={data} />}
-      </div>
-
-      {/* Footer: watermark left, QR + URL right */}
-      <div className="bsc__footer">
-        <span className="bsc__watermark">Checkpoint</span>
-        <div className="bsc__qr-wrap">
-          {qrDataUrl && (
-            <img
-              src={qrDataUrl}
-              alt=""
-              crossOrigin="anonymous"
-              className="bsc__qr"
-            />
-          )}
-          <span className="bsc__url">{shortUrl}</span>
-        </div>
-      </div>
-    </div>
+    <ShareCardFrame
+      ref={rootRef}
+      eyebrow={eyebrowFor(variant)}
+      shortUrl={shortUrl}
+      themeId={themeId}
+    >
+      {variant === 'game-score' && <GameScoreVariant data={data} />}
+      {variant === 'profile-dna' && <ProfileDnaVariant data={data} />}
+      {variant === 'favorites-shelf' && <FavoritesShelfVariant data={data} />}
+      {variant === 'quotable-review' && <QuotableReviewVariant data={data} />}
+      {variant === 'wrapped-summary' && <WrappedSummaryVariant data={data} />}
+    </ShareCardFrame>
   )
 })
 
@@ -111,32 +128,7 @@ function GameScoreVariant({ data }) {
         </p>
       )}
 
-      {safeRating > 0 && (
-        <div className="bsc__stars-wrap">
-          <div className="bsc__stars-base">
-            {[0,1,2,3,4].map((i) => (
-              <svg key={i} width="40" height="40" viewBox="0 0 24 24" fill="none">
-                <path
-                  d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"
-                  fill="none" stroke="rgba(148,168,212,0.25)" strokeWidth="1.5"
-                  strokeLinecap="round" strokeLinejoin="round"
-                />
-              </svg>
-            ))}
-          </div>
-          <div className="bsc__stars-fill" style={{ width: `${fillPct}%` }}>
-            {[0,1,2,3,4].map((i) => (
-              <svg key={i} width="40" height="40" viewBox="0 0 24 24" fill="none">
-                <path
-                  d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"
-                  fill="#f5b50a" stroke="#f5b50a" strokeWidth="1"
-                  strokeLinecap="round" strokeLinejoin="round"
-                />
-              </svg>
-            ))}
-          </div>
-        </div>
-      )}
+      {safeRating > 0 && <StarRow fillPct={fillPct} size={40} />}
 
       {safeRating > 0 && (
         <p className="bsc-game__score">{safeRating}<span className="bsc-game__score-denom">/5</span></p>
@@ -240,7 +232,6 @@ function FavoritesShelfVariant({ data }) {
 
   return (
     <div className="bsc-shelf">
-      <p className="bsc-shelf__eyebrow">Favorites</p>
       <h1 className="bsc-shelf__name">{username}</h1>
 
       <div className="bsc-shelf__row">
@@ -282,7 +273,6 @@ function WrappedSummaryVariant({ data }) {
 
   return (
     <div className="bsc-wrapped">
-      <p className="bsc-wrapped__eyebrow">Year in Games</p>
       <h1 className="bsc-wrapped__period">{periodLabel}</h1>
 
       <div className="bsc-wrapped__stats">
@@ -365,32 +355,7 @@ function QuotableReviewVariant({ data }) {
         )}
         <div className="bsc-quote__game-info">
           <h2 className="bsc-quote__game-title">{game.title || ''}</h2>
-          {safeRating > 0 && (
-            <div className="bsc__stars-wrap bsc__stars-wrap--sm">
-              <div className="bsc__stars-base">
-                {[0,1,2,3,4].map((i) => (
-                  <svg key={i} width="28" height="28" viewBox="0 0 24 24" fill="none">
-                    <path
-                      d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"
-                      fill="none" stroke="rgba(148,168,212,0.25)" strokeWidth="1.5"
-                      strokeLinecap="round" strokeLinejoin="round"
-                    />
-                  </svg>
-                ))}
-              </div>
-              <div className="bsc__stars-fill" style={{ width: `${fillPct}%` }}>
-                {[0,1,2,3,4].map((i) => (
-                  <svg key={i} width="28" height="28" viewBox="0 0 24 24" fill="none">
-                    <path
-                      d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"
-                      fill="#f5b50a" stroke="#f5b50a" strokeWidth="1"
-                      strokeLinecap="round" strokeLinejoin="round"
-                    />
-                  </svg>
-                ))}
-              </div>
-            </div>
-          )}
+          {safeRating > 0 && <StarRow fillPct={fillPct} size={28} />}
         </div>
       </div>
 

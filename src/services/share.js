@@ -1,6 +1,7 @@
 import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { siteLink } from '../config/site'
+import { currentShareTheme, shareThemeVars } from '../utils/shareTheme'
 
 /**
  * Share Service — branded deep-linked card engine.
@@ -8,8 +9,9 @@ import { siteLink } from '../config/site'
  * Two public surfaces:
  *   shareCard({ variant, data, title })
  *     Renders a BrandedShareCard offscreen, captures it to PNG, then
- *     shares via Web Share API (with file) → Capacitor Share (URL only)
- *     → browser download fallback.
+ *     shares the picture. On the iPhone app the native sheet gets the
+ *     picture and the link in one call. Web Share drops the link when a
+ *     file is attached, so there the link goes in the share text.
  *
  *   shareImageDataUrl(dataUrl, { title, url, filename })
  *     Lower-level helper: takes an already-captured data URL and runs
@@ -26,8 +28,8 @@ import { siteLink } from '../config/site'
  *   When VITE_SITE_URL is not set there is no link: the card is still shared,
  *   without a QR code or URL. Games have no landing page, so no link either.
  *
- * QR codes are generated via the `qrcode` package before card render so
- * html-to-image can rasterise the img tag from a base64 data URL.
+ * QR codes are not drawn on cards. buildQrDataUrl stays exported for
+ * anything else that still wants one.
  */
 
 // Card dimensions (portrait 4:5, Instagram-safe)
@@ -83,13 +85,22 @@ export async function buildQrDataUrl(text) {
  * @param {object}  opts.target    { type, id|username } for deep-link + QR
  * @returns {Promise<string>}      PNG data URL
  */
+/** Resolve every image inside `root` before a capture. A failure is skipped. */
+export async function whenShareImagesReady(root) {
+  if (!root) return
+  const imgs = Array.from(root.querySelectorAll('img'))
+  await Promise.all(imgs.map((img) => (
+    typeof img.decode === 'function' ? img.decode().catch(() => {}) : Promise.resolve()
+  )))
+}
+
 export async function captureCard({ variant, data, target }) {
   const { toPng } = await import('html-to-image')
   // Lazy-import the card component (keeps the service a plain .js file)
   const BrandedShareCard = (await import('../components/BrandedShareCard')).default
 
   const deepLinkUrl = buildDeepLinkUrl(target)
-  const qrDataUrl = deepLinkUrl ? await buildQrDataUrl(deepLinkUrl) : null
+  const themeId = currentShareTheme()
 
   // Mount an offscreen host
   const host = document.createElement('div')
@@ -107,27 +118,27 @@ export async function captureCard({ variant, data, target }) {
 
   // Render and wait for the card's onReady callback
   const root = createRoot(host)
-  await new Promise((resolve) => {
-    root.render(
-      createElement(BrandedShareCard, {
-        variant,
-        data,
-        deepLinkUrl,
-        qrDataUrl,
-        onReady: resolve,
-      })
-    )
-  })
-
-  // Allow one rAF for images to paint
-  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-
   let dataUrl = null
   try {
+    await new Promise((resolve) => {
+      root.render(
+        createElement(BrandedShareCard, {
+          variant,
+          data,
+          deepLinkUrl,
+          themeId,
+          onReady: resolve,
+        })
+      )
+    })
+
+    await whenShareImagesReady(host)
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+
     dataUrl = await toPng(host.firstElementChild, {
       cacheBust: true,
       pixelRatio: 1,
-      backgroundColor: '#0a0f1f',
+      backgroundColor: shareThemeVars(themeId)['--share-bg'],
     })
   } finally {
     root.unmount()
@@ -137,10 +148,69 @@ export async function captureCard({ variant, data, target }) {
   return dataUrl
 }
 
+function shareWasCanceled(err) {
+  if (!err) return false
+  if (err.name === 'AbortError') return true
+  return /cancel/i.test(String(err.message || err))
+}
+
+/**
+ * The iPhone share sheet can carry a file and a link in one call.
+ * Writes the PNG into the cache and hands both to the native plugin.
+ * Returns null when this isn't the native app.
+ */
+async function shareNativePicture(dataUrl, { title, url, filename }) {
+  const { Capacitor } = await import('@capacitor/core')
+  if (!Capacitor.isNativePlatform()) return null
+  const [{ Filesystem, Directory }, { Share }] = await Promise.all([
+    import('@capacitor/filesystem'),
+    import('@capacitor/share'),
+  ])
+  const can = await Share.canShare()
+  if (!can?.value) return null
+  const comma = typeof dataUrl === 'string' ? dataUrl.indexOf(',') : -1
+  const data = comma >= 0 ? dataUrl.slice(comma + 1) : ''
+  if (!data) return null
+  const safe = String(filename || 'checkpoint-card.png').replace(/[^\w.-]+/g, '-')
+  const path = `shares/${Date.now()}-${safe}`
+  const { uri } = await Filesystem.writeFile({
+    path,
+    data,
+    directory: Directory.Cache,
+    recursive: true,
+  })
+  try {
+    const payload = { title, files: [uri], dialogTitle: 'Share' }
+    // `url` is the link item. `text` repeats it so a target that drops the
+    // link item when a file is attached (Messages) still gets a tappable link.
+    if (url) {
+      payload.url = url
+      payload.text = url
+    }
+    await Share.share(payload)
+    return { method: 'capacitor-file' }
+  } finally {
+    Filesystem.deleteFile({ path, directory: Directory.Cache }).catch(() => {})
+  }
+}
+
+/**
+ * Web Share payload. Where the browser accepts a file and a link together,
+ * send both. Where it does not (iPhone Safari drops `url` once `files` is
+ * set), send the picture and put the link in the text.
+ */
+function webSharePayload(file, title, url) {
+  const picture = { files: [file], title }
+  if (!url) return picture
+  const withLink = { ...picture, url, text: url }
+  if (typeof navigator.canShare === 'function' && navigator.canShare(withLink)) return withLink
+  return { ...picture, text: url }
+}
+
 /**
  * Share a PNG data URL via:
- *   1. Web Share API with file (iOS Safari / Android Chrome)
- *   2. Capacitor Share with URL only (native app fallback)
+ *   1. Capacitor Share with the picture and the link (native app)
+ *   2. Web Share API with the picture, and the link when the browser allows it
  *   3. Browser download (<a download>)
  *
  * @param {string}  dataUrl
@@ -151,6 +221,13 @@ export async function captureCard({ variant, data, target }) {
  * @returns {Promise<{ method: string }>}
  */
 export async function shareImageDataUrl(dataUrl, { title = 'Checkpoint', url = '', filename = 'checkpoint-card.png' } = {}) {
+  try {
+    const native = await shareNativePicture(dataUrl, { title, url, filename })
+    if (native) return native
+  } catch (err) {
+    if (shareWasCanceled(err)) return { method: 'aborted' }
+  }
+
   // Convert data URL to File for the Web Share API
   let file = null
   try {
@@ -161,7 +238,6 @@ export async function shareImageDataUrl(dataUrl, { title = 'Checkpoint', url = '
     // If conversion fails, skip file sharing paths
   }
 
-  // 1. Web Share API with file — works on iOS Safari + Android Chrome
   if (
     file &&
     typeof navigator !== 'undefined' &&
@@ -169,17 +245,15 @@ export async function shareImageDataUrl(dataUrl, { title = 'Checkpoint', url = '
     navigator.canShare?.({ files: [file] })
   ) {
     try {
-      await navigator.share(url ? { files: [file], title, url } : { files: [file], title })
+      await navigator.share(webSharePayload(file, title, url))
       return { method: 'web-share-file' }
     } catch (e) {
-      if (e.name === 'AbortError') return { method: 'aborted' }
+      if (shareWasCanceled(e)) return { method: 'aborted' }
     }
   }
 
-  // 2. Capacitor Share (URL only — no filesystem write needed). Skipped when
-  //    there is no link: the plugin can't carry the image, so a title-only
-  //    share would send nothing useful.
-  if (url) {
+  // No picture could be attached. A link by itself is still worth sending.
+  if (!file && url) {
     try {
       const { Share } = await import('@capacitor/share')
       const canShare = await Share.canShare()
@@ -187,8 +261,8 @@ export async function shareImageDataUrl(dataUrl, { title = 'Checkpoint', url = '
         await Share.share({ title, url, dialogTitle: 'Share' })
         return { method: 'capacitor' }
       }
-    } catch {
-      // Plugin unavailable
+    } catch (err) {
+      if (shareWasCanceled(err)) return { method: 'aborted' }
     }
   }
 

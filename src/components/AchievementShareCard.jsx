@@ -1,14 +1,10 @@
 import { createElement, forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
-import { buildQrDataUrl, CARD_HEIGHT, CARD_WIDTH, shareImageDataUrl } from '../services/share'
+import { CARD_HEIGHT, CARD_WIDTH, shareImageDataUrl, whenShareImagesReady } from '../services/share'
+import { currentShareTheme, shareThemeVars } from '../utils/shareTheme'
+import ShareCardFrame from './ShareCardFrame'
 import { siteLink } from '../config/site'
 import { RARITY_LABEL, formatPercent, rarityTier } from '../utils/platformDisplay'
-// The frame (navy canvas, glow, footer with watermark + QR + link) and the
-// cover / eyebrow / title styles all come from BrandedShareCard's own CSS, so
-// this card is Navy under every app theme by construction (the same way
-// QaShareCard is). The file below only adds the achievement layout, in
-// --share-* tokens.
-import './BrandedShareCard.css'
 import './AchievementShareCard.css'
 
 const IMAGE_WAIT_MS = 8000
@@ -48,8 +44,9 @@ function formatUnlockedOn(iso) {
 
 /**
  * Everything the card shows, from the achievement already on screen. Nothing
- * is invented: no icon, no cover, no description, no rarity or no date simply
- * leaves that element out.
+ * is invented: no cover, no description, no rarity or no date simply leaves
+ * that part out. The medal is the trophy or gem; a real icon sits inside it
+ * only when that image loaded.
  */
 export function buildAchievementShareData(item, { coverUrl = null, iconUrl = null } = {}) {
   const tier = rarityTier(item?.percent ?? null)
@@ -61,18 +58,35 @@ export function buildAchievementShareData(item, { coverUrl = null, iconUrl = nul
     name: item?.name || '',
     description: item?.description || '',
     rarityLine: tier ? `${RARITY_LABEL[tier]} \u00b7 ${formatPercent(item.percent)} of players` : '',
+    // Very rare and ultra rare use the journal accent, matching the gem medal.
+    rare: tier === 'very' || tier === 'ultra',
     gameTitle: item?.gameTitle || '',
     unlockedOn: unlockedOn ? `Unlocked ${unlockedOn}` : '',
   }
 }
 
+function MedalIcon({ rare }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {rare ? (
+        <>
+          <path d="M6 3h12l4 6-10 12L2 9z" />
+          <path d="M2 9h20M9 3l-1 6 4 12 4-12-1-6" />
+        </>
+      ) : (
+        <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3" />
+      )}
+    </svg>
+  )
+}
+
 /**
- * AchievementShareCard: 1080x1350 offscreen capture target for one unlock.
- * Same frame as QaShareCard, so the footer's QR + short link (the player's
- * profile) appear only when VITE_SITE_URL is set and the player has a handle.
+ * AchievementShareCard: one unlock on the shared 1080×1350 frame.
+ * Medal, name, description, rarity pill, then the game row. The footer
+ * link is the player's achievements page, and only when there is one.
  */
 const AchievementShareCard = forwardRef(function AchievementShareCard(
-  { data, deepLinkUrl = '', qrDataUrl = null, onReady },
+  { data, deepLinkUrl = '', themeId, onReady },
   ref,
 ) {
   const rootRef = useRef(null)
@@ -85,53 +99,50 @@ const AchievementShareCard = forwardRef(function AchievementShareCard(
   }, [onReady])
 
   const shortUrl = deepLinkUrl.replace(/^https?:\/\//, '')
-  const { kind, iconUrl, coverUrl, name, description, rarityLine, gameTitle, unlockedOn } = data || {}
+  const { kind, iconUrl, coverUrl, name, description, rarityLine, rare, gameTitle, unlockedOn } = data || {}
   const showGame = Boolean(coverUrl || gameTitle || unlockedOn)
+  const medalClass = rare ? 'asc__medal asc__medal--rare' : 'asc__medal'
+  const pillClass = rare ? 'asc__rarity asc__rarity--rare' : 'asc__rarity'
 
   return (
-    <div ref={rootRef} className="bsc" aria-hidden="true">
-      <div className="bsc__bg" />
+    <ShareCardFrame
+      ref={rootRef}
+      eyebrow={kind ? `${kind} unlocked` : ''}
+      shortUrl={shortUrl}
+      themeId={themeId}
+    >
+      <div className="asc">
+        <div className={medalClass}>
+          {iconUrl
+            ? <img src={iconUrl} alt="" crossOrigin="anonymous" className="asc__medal-img" />
+            : <MedalIcon rare={!!rare} />}
+        </div>
 
-      <div className="bsc__body">
-        <div className="asc">
-          <p className="bsc-shelf__eyebrow asc__eyebrow">{kind} unlocked</p>
+        <h2 className="asc__name">{name}</h2>
+        {description ? <p className="asc__desc">{description}</p> : null}
+        {rarityLine ? <p className={pillClass}>{rarityLine}</p> : null}
 
-          {iconUrl ? <img src={iconUrl} alt="" crossOrigin="anonymous" className="asc__icon" /> : null}
-
-          <h2 className="bsc-quote__game-title asc__name">{name}</h2>
-          {description ? <p className="asc__desc">{description}</p> : null}
-          {rarityLine ? <p className="bsc-shelf__eyebrow asc__rarity">{rarityLine}</p> : null}
-
-          {showGame ? (
-            <div className="asc__game">
-              {coverUrl ? (
-                <img src={coverUrl} alt="" crossOrigin="anonymous" className="bsc-quote__cover asc__cover" />
-              ) : null}
-              <div className="asc__game-text">
-                {gameTitle ? <p className="asc__game-title">{gameTitle}</p> : null}
-                {unlockedOn ? <p className="asc__date">{unlockedOn}</p> : null}
-              </div>
+        {showGame ? (
+          <div className="asc__game">
+            {coverUrl ? (
+              <img src={coverUrl} alt="" crossOrigin="anonymous" className="asc__cover" />
+            ) : null}
+            <div className="asc__game-text">
+              {gameTitle ? <p className="asc__game-title">{gameTitle}</p> : null}
+              {unlockedOn ? <p className="asc__date">{unlockedOn}</p> : null}
             </div>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
       </div>
-
-      <div className="bsc__footer">
-        <span className="bsc__watermark">Checkpoint</span>
-        <div className="bsc__qr-wrap">
-          {qrDataUrl ? <img src={qrDataUrl} alt="" crossOrigin="anonymous" className="bsc__qr" /> : null}
-          <span className="bsc__url">{shortUrl}</span>
-        </div>
-      </div>
-    </div>
+    </ShareCardFrame>
   )
 })
 
 export default AchievementShareCard
 
 /**
- * Render the card offscreen, capture it as a PNG, and run the app's normal
- * share cascade (Web Share with file -> Capacitor Share -> download).
+ * Render the card offscreen, capture it as a PNG, and share it.
+ * The native sheet gets the picture and the link together.
  *
  * @param {object} item an unlocked achievement (name, description, iconUrl,
  *   percent, unlockedAt, gameTitle, provider)
@@ -166,7 +177,7 @@ export async function shareAchievement(item, { coverUrl = null, username = null 
   ])
   const data = buildAchievementShareData(item, { coverUrl: cover, iconUrl: icon })
   const deepLinkUrl = achievementShareLink(item, username)
-  const qrDataUrl = deepLinkUrl ? await buildQrDataUrl(deepLinkUrl) : null
+  const themeId = currentShareTheme()
 
   const host = document.createElement('div')
   host.style.cssText = [
@@ -185,17 +196,17 @@ export async function shareAchievement(item, { coverUrl = null, username = null 
   let dataUrl = null
   try {
     await new Promise((resolve) => {
-      root.render(createElement(AchievementShareCard, { data, deepLinkUrl, qrDataUrl, onReady: resolve }))
+      root.render(createElement(AchievementShareCard, { data, deepLinkUrl, themeId, onReady: resolve }))
     })
     // Every image must be decoded before the capture, or the card exports
     // with an empty box where it should be.
-    await Promise.all(
-      Array.from(host.querySelectorAll('img')).map((img) =>
-        typeof img.decode === 'function' ? img.decode().catch(() => {}) : Promise.resolve(),
-      ),
-    )
+    await whenShareImagesReady(host)
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-    dataUrl = await toPng(host.firstElementChild, { cacheBust: true, pixelRatio: 1 })
+    dataUrl = await toPng(host.firstElementChild, {
+      cacheBust: true,
+      pixelRatio: 1,
+      backgroundColor: shareThemeVars(themeId)['--share-bg'],
+    })
   } finally {
     root.unmount()
     document.body.removeChild(host)
