@@ -204,3 +204,140 @@
   line-height: 1.3;
   color: var(--text-secondary);
 }
+
+/* ---- Circle row: 52 high, 16 radius, over the surface ----
+   A navigation row (like the Game row in the popup), not a kit control, so it
+   carries the kit's pressed, focus and Reduce Motion states itself. */
+
+.ach-game__circle {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--space-8) + var(--space-2));
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 52px;
+  margin: 0;
+  padding: 0 calc(var(--space-12) + var(--space-2));
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  font-family: var(--font-body);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity var(--motion-seg-out) var(--ease-fade);
+}
+
+.ach-game__circle:active {
+  opacity: 0.7;
+}
+
+.ach-game__circle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Up to three 24px avatars, each in a 2px ring in the row's own color, 8 over
+   the one before. */
+.ach-game__circle-faces {
+  display: flex;
+  flex: none;
+}
+
+.ach-game__circle-faces > * {
+  box-shadow: 0 0 0 var(--space-2) var(--bg-surface);
+}
+
+.ach-game__circle-faces > * + * {
+  margin-left: calc(-1 * var(--space-8));
+}
+
+.ach-game__circle-text {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-secondary);
+}
+
+.ach-game__circle-text b {
+  font-weight: var(--font-weight-bold);
+  color: var(--text-primary);
+}
+
+.ach-game__circle-chev {
+  flex: none;
+  color: var(--text-tertiary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ach-game__circle {
+    transition: none;
+  }
+}
+
+body[data-reduce-motion='true'] .ach-game__circle {
+  transition: none;
+}
+
+/* ---- Timeline: a muted date, that day's diary sessions, then its unlocks ---- */
+
+.ach-game__day + .ach-game__day {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.ach-game__day-label {
+  margin: 0;
+  padding: calc(var(--space-12) + var(--space-2)) calc(var(--space-12) + var(--space-2))
+    calc(var(--space-4) + var(--space-2));
+  font-size: 12.5px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1.3;
+  color: var(--text-secondary);
+}
+
+/* A diary session: a journal-purple tint, a 34 well with a book, then the
+   hours and the note on one line. */
+.ach-game__diary {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--space-8) + var(--space-2));
+  margin: 0 var(--space-8) var(--space-4);
+  padding: calc(var(--space-8) + var(--space-2)) calc(var(--space-12) + var(--space-2));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--accent-journal) 10%, transparent);
+}
+
+.ach-game__diary-well {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: calc(var(--radius-sm) + var(--space-2));
+  background: color-mix(in srgb, var(--accent-journal) 16%, transparent);
+  color: var(--accent-journal);
+}
+
+.ach-game__diary-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.ach-game__diary-text b {
+  font-size: 14px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1.3;
+  color: var(--text-primary);
+}
+
+.ach-game__diary-text span {
+  overflow: hidden;
+  font-size: 12.5px;
+  line-height: 1.3;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

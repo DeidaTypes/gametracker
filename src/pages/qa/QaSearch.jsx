@@ -121,15 +121,27 @@ export default function QaSearch() {
   const online = useOnline()
   const inputRef = useRef(null)
   const browseMost = location.state?.browse === 'most-asked'
-  const [query, setQuery] = useState('')
+  // Callers may open this page already searching: { query, igdbGameId, gameTitle },
+  // all optional (the achievements "Stuck? Ask" row does). Read once, on mount.
+  const [seed] = useState(() => {
+    const state = location.state
+    const query = typeof state?.query === 'string' ? state.query : ''
+    const id = Number(state?.igdbGameId)
+    const scopeId = Number.isInteger(id) && id > 0 ? id : null
+    const title = typeof state?.gameTitle === 'string' ? state.gameTitle.trim() : ''
+    return { query, scopeId, title }
+  })
+  const [query, setQuery] = useState(seed.query)
+  // The game the results are limited to; "All games" lets go of it.
+  const [scopeId, setScopeId] = useState(seed.scopeId)
   const trimmed = query.trim()
   const debounced = useDebounce(trimmed, 250)
   const waiting = trimmed !== debounced
-  const searchKey = !waiting && debounced ? qaSearchKey(null, debounced) : null
+  const searchKey = !waiting && debounced ? qaSearchKey(scopeId, debounced) : null
 
   const { data, error, refresh } = useCachedResource(
     searchKey,
-    () => qaSearch(debounced),
+    () => qaSearch(debounced, scopeId),
     { enabled: !!searchKey }
   )
 
@@ -137,10 +149,11 @@ export default function QaSearch() {
   const { data: home } = useCachedResource(homeKey, qaHome, { enabled: !!homeKey })
 
   useEffect(() => {
-    if (browseMost) return undefined
+    // A seeded search shows its results first, with no keyboard.
+    if (browseMost || seed.query.trim()) return undefined
     runAfterSlide(() => inputRef.current?.focus())
     return undefined
-  }, [browseMost])
+  }, [browseMost, seed.query])
 
   const items = useMemo(
     () => (Array.isArray(data) ? data : []).filter((item) => item?.id && !isQaQuestionHidden(item.id)),
@@ -192,6 +205,17 @@ export default function QaSearch() {
       </div>
 
       <div className="qa-push-body">
+        {scopeId != null ? (
+          <div className="qa-match-head">
+            <span className="qa-match-head__title text-body">
+              In {seed.title || 'this game'}
+            </span>
+            <button type="button" className="qa-retry text-caption" onClick={() => setScopeId(null)}>
+              All games
+            </button>
+          </div>
+        ) : null}
+
         {showOffline ? <OfflineBanner /> : null}
 
         {showMost ? <MostAskedBrowse games={most} /> : null}

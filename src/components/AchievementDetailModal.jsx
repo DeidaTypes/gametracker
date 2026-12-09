@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { LuChevronRight, LuTrophy } from 'react-icons/lu'
-import { Layers, Pencil, Pin, Target } from 'lucide-react'
+import { Layers, MessageCircleQuestion, Pencil, Pin, Share, Target } from 'lucide-react'
 import CenteredModal from './CenteredModal'
 import AchievementNoteModal from './AchievementNoteModal'
 import AchievementCollectPickerModal, { useCollectionMembership } from './AchievementCollectPickerModal'
@@ -9,7 +9,15 @@ import { AchTextAction, AchTile } from './AchUi'
 import { showToast } from './Toast'
 import { runAfterSlide } from '../motion/xMotion'
 import { useAuth } from '../contexts/AuthContext'
+import { useCachedResource } from '../hooks/useCachedResource'
+import { shareAchievement } from './AchievementShareCard'
+import { openQaAsk } from '../pages/qa/qaComposer'
+import { isQaQuestionHidden } from '../pages/qa/qaHides'
+import { qaSearch, qaSearchKey } from '../services/qaService'
+import { getProfile } from '../services/profileService'
 import {
+  getCoversByIgdbIdsCached,
+  peekPlatformCover,
   getAchievementPagePrefsCached,
   getPlatformNotesCached,
   getPlatformShowcaseCached,
@@ -28,6 +36,7 @@ import { hapticImpact } from '../utils/haptics'
 import {
   PLATFORM_NAMES,
   RARITY_LABEL,
+  askTitle,
   formatPercent,
   itemKey,
   normalizeSections,
@@ -380,6 +389,74 @@ function AchievementDetailModal({ item, isOpen, onClose, gamePath, canAct = fals
   const picks = pending ? pending.picks : showcase?.picks || []
   const pinned = acts && picks.some((pick) => itemKey(pick) === key)
 
+  // ── Share (unlocked) ──
+  // The card renders offscreen for a moment; the tile is off until it is done.
+  const [sharing, setSharing] = useState(false)
+  const shareCard = async () => {
+    if (sharing || !shown) return
+    hapticImpact('Light')
+    setSharing(true)
+    try {
+      const id = shown.igdbGameId
+      let cover = id ? peekPlatformCover(id) : undefined
+      if (id && cover === undefined) cover = (await getCoversByIgdbIdsCached([id])).get(String(id))
+      let username = null
+      try {
+        username = getProfile()?.username || null
+      } catch {
+        username = null
+      }
+      await shareAchievement(shown, { coverUrl: cover || null, username })
+    } catch (err) {
+      console.error('[achievements] share failed:', err)
+      showToast("Couldn't share. Try again.", 'error')
+    } finally {
+      setSharing(false)
+    }
+  }
+
+  // ── Ask for help (locked) ──
+  // Needs the game: its IGDB id and title name it for the Q&A composer.
+  const askGameId = Number(shown?.igdbGameId)
+  const canAsk =
+    locked && Number.isInteger(askGameId) && askGameId > 0 && Boolean(shown?.gameTitle) && Boolean(shown?.name)
+  const askQuery = canAsk ? shown.name.trim() : ''
+  // Questions that already match this achievement, scoped to its game. Same
+  // key and fetch as the Q&A search page, so that page opens on a warm cache.
+  const stuckEnabled = isOpen && Boolean(authUser) && Boolean(askQuery)
+  const { data: stuckData } = useCachedResource(
+    stuckEnabled ? qaSearchKey(askGameId, askQuery) : null,
+    () => qaSearch(askQuery, askGameId),
+    { enabled: stuckEnabled },
+  )
+  const stuckCount = Array.isArray(stuckData)
+    ? stuckData.filter((entry) => entry?.id && !isQaQuestionHidden(entry.id)).length
+    : 0
+
+  // Opens the Ask composer the way QaGame does (game preset), with the
+  // question filled in. Opened inside the tap (it raises the keyboard in the
+  // same gesture), then this popup closes.
+  const askForHelp = () => {
+    hapticImpact('Light')
+    const cover = peekPlatformCover(askGameId)
+    openQaAsk({
+      title: askTitle(shown.name),
+      game: {
+        igdbId: askGameId,
+        title: shown.gameTitle,
+        coverUrl: typeof cover === 'string' ? cover : null,
+      },
+    })
+    onClose()
+  }
+
+  const openStuck = () => {
+    onClose()
+    navigate('/qa/search', {
+      state: { query: askQuery, igdbGameId: askGameId, gameTitle: shown.gameTitle },
+    })
+  }
+
   const toggleTrack = () => {
     hapticImpact('Light')
     marks.setTracked(shown, !tracking)
@@ -498,25 +575,40 @@ function AchievementDetailModal({ item, isOpen, onClose, gamePath, canAct = fals
                   <span className="ach-detail__value">{unlocked}</span>
                 </div>
               ) : null}
+              {canAsk && stuckCount > 0 ? (
+                <button type="button" className="ach-detail__row ach-detail__row--tap" onClick={openStuck}>
+                  <span className="ach-detail__label">Stuck? Ask</span>
+                  <span className="ach-detail__value ach-detail__value--journal">
+                    {stuckCount} {stuckCount === 1 ? 'result' : 'results'}
+                  </span>
+                  <LuChevronRight className="ach-detail__chevron" size={16} aria-hidden="true" />
+                </button>
+              ) : null}
             </div>
 
             {acts ? (
               <div className="ach-detail__tiles">
                 {locked ? (
-                  <AchTile
-                    icon={<Target />}
-                    label={tracking ? 'Tracking' : 'Track'}
-                    active={tracking}
-                    onClick={toggleTrack}
-                  />
+                  <>
+                    <AchTile
+                      icon={<Target />}
+                      label={tracking ? 'Tracking' : 'Track'}
+                      active={tracking}
+                      onClick={toggleTrack}
+                    />
+                    {canAsk ? <AchTile icon={<MessageCircleQuestion />} label="Ask" onClick={askForHelp} /> : null}
+                  </>
                 ) : (
-                  <AchTile
-                    icon={<Pin />}
-                    label={pinned ? 'Pinned' : 'Pin'}
-                    active={pinned}
-                    disabled={!showcase?.ready}
-                    onClick={togglePin}
-                  />
+                  <>
+                    <AchTile icon={<Share />} label="Share" disabled={sharing} onClick={shareCard} />
+                    <AchTile
+                      icon={<Pin />}
+                      label={pinned ? 'Pinned' : 'Pin'}
+                      active={pinned}
+                      disabled={!showcase?.ready}
+                      onClick={togglePin}
+                    />
+                  </>
                 )}
                 <AchTile
                   icon={<Layers />}

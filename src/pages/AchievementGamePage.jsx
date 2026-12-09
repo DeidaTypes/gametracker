@@ -1,14 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { LuChevronLeft, LuChevronRight } from 'react-icons/lu'
-import { Eye, EyeOff, Gamepad2, MoreVertical, Pin, Plus, Target } from 'lucide-react'
+import { BookOpen, Eye, EyeOff, Gamepad2, MoreVertical, Pin, Plus, Target } from 'lucide-react'
 import { runAfterSlide } from '../motion/xMotion'
+import { useAuth } from '../contexts/AuthContext'
 import useAchievementsViewState from '../hooks/useAchievementsViewState'
 import {
   getCoversByIgdbIdsCached,
+  getGameCircleCached,
+  getGameSessionsCached,
   getPlatformGameAchievementsCached,
   getPlatformGamePrefsCached,
   getPlatformGamesCached,
+  peekGameCircle,
+  peekGameSessions,
   peekPlatformCover,
   peekPlatformGameAchievements,
   peekPlatformGamePrefs,
@@ -19,6 +24,7 @@ import { logSession } from '../services/sessionService'
 import {
   ACHIEVEMENT_PROVIDERS,
   PLATFORM_NAMES,
+  buildTimeline,
   filterAchievements,
   formatCount,
   formatHours,
@@ -30,6 +36,7 @@ import {
 } from '../utils/platformDisplay'
 import { hapticImpact, hapticSuccess } from '../utils/haptics'
 import { AchButton, AchChip, AchIconButton, AchSegment, AchTextAction } from '../components/AchUi'
+import Avatar from '../components/Avatar'
 import AchievementRow from '../components/AchievementRow'
 import AchievementDetailModal, {
   useAchievementMarks,
@@ -51,11 +58,12 @@ import './AchievementGamePage.css'
 const PAGE_SIZE = 30
 const LOAD_ERROR = "Couldn't load. Tap to retry."
 
-const TAB_OPTIONS = ['unlocked', 'locked']
+const TAB_OPTIONS = ['unlocked', 'locked', 'timeline']
 const CHIP_OPTIONS = ['all', 'rare', 'notes']
 
 const SAVE_ERROR = "Couldn't save. Try again."
 const NO_PREF = { goal: false, goalDate: null, pinned: false, hidden: false }
+const EMPTY_LIST = []
 
 /** This game's choices from the player's choices map (all off when it has no entry). */
 function prefOf(map, provider, gameId) {
@@ -83,6 +91,14 @@ function rowSub(item) {
   if (item.description) return item.description
   const when = item.unlocked ? formatDate(item.unlockedAt) : null
   return when ? `Unlocked ${when}` : ''
+}
+
+/** '2h', '1.5h', '45m' for a session's hours; '' when there are none. */
+function sessionHours(hours) {
+  const n = Number(hours)
+  if (!Number.isFinite(n) || n <= 0) return ''
+  if (n < 1) return `${Math.max(1, Math.round(n * 60))}m`
+  return `${Number(n.toFixed(1))}h`
 }
 
 function Cover({ url, loading }) {
@@ -180,11 +196,13 @@ function AchievementGamePage() {
   const navigate = useNavigate()
   const location = useLocation()
   const params = useParams()
+  const { user: authUser } = useAuth()
+  const meId = authUser?.id || null
 
   const provider = params.provider
   const gameId = decode(params.gameId)
   const validProvider = ACHIEVEMENT_PROVIDERS.includes(provider)
-  const { userId, isOwnProfile, resolving } = useRouteUserWithCache(
+  const { userId, isOwnProfile, resolving, user: routeUser } = useRouteUserWithCache(
     (id) =>
       validProvider &&
       Boolean(gameId) &&
@@ -404,6 +422,7 @@ function AchievementGamePage() {
       gameImage: targetGame.image,
     }).then((result) => {
       if (result) {
+        refreshSessions.current?.()
         hapticSuccess()
         showToast(`Logged ${hours}h`, 'success', null, null, null, {
           image: targetGame.image || null,
@@ -432,6 +451,128 @@ function AchievementGamePage() {
   const missing = unavailable || (loaded && !data.error && !data.game)
   const game = loaded && !data.error ? data.game : stateGame
 
+  // ── Timeline: this player's diary sessions for the game ──
+  // Peek-seeded, then refreshed by the cached reader; none (or not visible)
+  // leaves the timeline with dates and achievements only.
+  const gameIgdbId = Number(game?.igdbGameId) || null
+  const [sessionsState, setSessionsState] = useState(() => {
+    const id = Number(data.game?.igdbGameId ?? stateGame?.igdbGameId) || null
+    const warm = userId && id ? peekGameSessions(userId, id) : undefined
+    return warm ? { userId, id, list: warm } : { userId: null, id: null, list: [] }
+  })
+  const applySessions = useCallback(
+    (list, placeholder) => {
+      runAfterSlide(
+        () =>
+          setSessionsState((prev) =>
+            prev.userId === userId && prev.id === gameIgdbId && sameData(prev.list, list)
+              ? prev
+              : { userId, id: gameIgdbId, list },
+          ),
+        { placeholder },
+      )
+    },
+    [userId, gameIgdbId],
+  )
+  useEffect(() => {
+    if (!userId || !gameIgdbId) return undefined
+    let alive = true
+    const painted = peekGameSessions(userId, gameIgdbId) !== undefined
+    getGameSessionsCached(userId, gameIgdbId).then((list) => {
+      if (alive) applySessions(list, !painted)
+    })
+    return () => {
+      alive = false
+    }
+  }, [userId, gameIgdbId, applySessions])
+  const sessions =
+    sessionsState.userId === userId && sessionsState.id === gameIgdbId ? sessionsState.list : EMPTY_LIST
+  const refreshSessions = useRef(null)
+  refreshSessions.current = () => {
+    if (!userId || !gameIgdbId) return
+    getGameSessionsCached(userId, gameIgdbId, { force: true })
+      .then((list) => applySessions(list, false))
+      .catch(() => {})
+  }
+
+  // ── Circle: the people you follow who play this ──
+  // On your own screen: who they are. On someone else's: "Compare with you"
+  // when you have the game too. Both start from the cache's peek.
+  const circleEnabled = Boolean(meId) && validProvider && Boolean(gameId)
+  const [circle, setCircle] = useState(() =>
+    circleEnabled && isOwnProfile ? peekGameCircle(meId, provider, gameId) : undefined,
+  )
+  const [myGames, setMyGames] = useState(() =>
+    circleEnabled && !isOwnProfile ? peekPlatformGames(meId, provider) : undefined,
+  )
+  useEffect(() => {
+    if (!circleEnabled || !isOwnProfile) return undefined
+    let alive = true
+    const painted = peekGameCircle(meId, provider, gameId) !== undefined
+    getGameCircleCached(meId, provider, gameId)
+      .then((list) => {
+        if (!alive) return
+        runAfterSlide(
+          () => {
+            if (alive) setCircle((prev) => (sameData(prev, list) ? prev : list))
+          },
+          { placeholder: !painted },
+        )
+      })
+      .catch((err) => console.error('[achievements] circle failed:', err))
+    return () => {
+      alive = false
+    }
+  }, [circleEnabled, isOwnProfile, meId, provider, gameId])
+  useEffect(() => {
+    if (!circleEnabled || isOwnProfile) return undefined
+    let alive = true
+    const painted = peekPlatformGames(meId, provider) !== undefined
+    getPlatformGamesCached(meId, provider)
+      .then((list) => {
+        if (!alive) return
+        runAfterSlide(
+          () => {
+            if (alive) setMyGames((prev) => (sameData(prev, list) ? prev : list))
+          },
+          { placeholder: !painted },
+        )
+      })
+      .catch((err) => console.error('[achievements] my games failed:', err))
+    return () => {
+      alive = false
+    }
+  }, [circleEnabled, isOwnProfile, meId, provider])
+
+  const circleList = isOwnProfile && Array.isArray(circle) ? circle : EMPTY_LIST
+  const iHaveIt =
+    !isOwnProfile &&
+    Boolean(userId) &&
+    Array.isArray(myGames) &&
+    myGames.some((g) => String(g.gameId) === gameId)
+  // Who the row opens Compare with: the first person you follow, or this player.
+  const compareWith = isOwnProfile ? circleList[0]?.userId || null : iHaveIt ? userId : null
+  const circleFaces = isOwnProfile
+    ? circleList.slice(0, 3).map((entry) => entry.profile)
+    : routeUser
+      ? [routeUser]
+      : EMPTY_LIST
+
+  // Warm the other list now so Compare opens with no placeholder.
+  useEffect(() => {
+    if (!compareWith || !meId || !validProvider || !gameId) return
+    getPlatformGameAchievementsCached(meId, provider, gameId).catch(() => {})
+    getPlatformGameAchievementsCached(compareWith, provider, gameId).catch(() => {})
+  }, [compareWith, meId, provider, gameId, validProvider])
+
+  const openCompare = () => {
+    if (!compareWith) return
+    hapticImpact('Light')
+    navigate(`${location.pathname.replace(/\/+$/, '')}/compare/${encodeURIComponent(compareWith)}`, {
+      state: { title: game?.title ?? null, igdbGameId: game?.igdbGameId ?? null },
+    })
+  }
+
   const items = useMemo(() => {
     if (!data.game || data.key !== key) return []
     return data.items.map((item) => ({
@@ -450,10 +591,28 @@ function AchievementGamePage() {
   // "With notes" is the owner's chip: a visitor's saved choice falls back to All.
   const activeChip = chip === 'notes' && !isOwnProfile ? 'all' : chip
   const list = useMemo(
-    () => filterAchievements(items, { tab, chip: activeChip, noteKeys }),
+    () => (tab === 'timeline' ? EMPTY_LIST : filterAchievements(items, { tab, chip: activeChip, noteKeys })),
     [items, tab, activeChip, noteKeys],
   )
   const visible = useMemo(() => list.slice(0, count), [list, count])
+
+  // Timeline: days newest first, each with that day's diary sessions and unlocks.
+  // Paged by unlock count like the lists, so a long history stays light.
+  const days = useMemo(
+    () => (tab === 'timeline' ? buildTimeline(items, sessions) : EMPTY_LIST),
+    [tab, items, sessions],
+  )
+  const timelineTotal = useMemo(() => days.reduce((n, day) => n + day.items.length, 0), [days])
+  const timelineDays = useMemo(() => {
+    let left = count
+    const out = []
+    for (const day of days) {
+      if (left <= 0) break
+      out.push({ ...day, items: day.items.slice(0, left) })
+      left -= day.items.length
+    }
+    return out
+  }, [days, count])
 
   const showMore = useCallback(() => setCount((n) => n + PAGE_SIZE), [])
   useEffect(() => {
@@ -580,6 +739,28 @@ function AchievementGamePage() {
           )
         ) : null}
 
+        {compareWith ? (
+          <button type="button" className="ach-game__circle" onClick={openCompare}>
+            {circleFaces.length > 0 ? (
+              <span className="ach-game__circle-faces" aria-hidden="true">
+                {circleFaces.map((person, index) => (
+                  <Avatar key={person.id || index} user={person} size="xs" ring={false} />
+                ))}
+              </span>
+            ) : null}
+            <span className="ach-game__circle-text">
+              {isOwnProfile ? (
+                <>
+                  <b>{circleList.length}</b> you follow play this
+                </>
+              ) : (
+                'Compare with you'
+              )}
+            </span>
+            <LuChevronRight className="ach-game__circle-chev" size={16} aria-hidden="true" />
+          </button>
+        ) : null}
+
         {upNext.length > 0 ? (
           <div className="ach-game__block">
             <div className="ach-game__section">
@@ -608,25 +789,66 @@ function AchievementGamePage() {
           options={[
             { id: 'unlocked', label: 'Unlocked', count: unlockedCount },
             { id: 'locked', label: 'Locked', count: lockedCount },
+            { id: 'timeline', label: 'Timeline' },
           ]}
         />
 
-        <div className="ach-game__chips">
-          <AchChip selected={activeChip === 'all'} onClick={() => pickChip('all')}>
-            All
-          </AchChip>
-          <AchChip selected={activeChip === 'rare'} onClick={() => pickChip('rare')}>
-            Rare and up
-          </AchChip>
-          {isOwnProfile ? (
-            <AchChip selected={activeChip === 'notes'} onClick={() => pickChip('notes')}>
-              With notes
+        {tab !== 'timeline' ? (
+          <div className="ach-game__chips">
+            <AchChip selected={activeChip === 'all'} onClick={() => pickChip('all')}>
+              All
             </AchChip>
-          ) : null}
-        </div>
+            <AchChip selected={activeChip === 'rare'} onClick={() => pickChip('rare')}>
+              Rare and up
+            </AchChip>
+            {isOwnProfile ? (
+              <AchChip selected={activeChip === 'notes'} onClick={() => pickChip('notes')}>
+                With notes
+              </AchChip>
+            ) : null}
+          </div>
+        ) : null}
 
         <div className="ach-page__box">
-          {visible.length > 0 ? (
+          {tab === 'timeline' ? (
+            timelineDays.length > 0 ? (
+              <>
+                {timelineDays.map((day) => (
+                  <div key={day.date} className="ach-game__day">
+                    <p className="ach-game__day-label">{day.label}</p>
+                    {day.sessions.map((session) => {
+                      const hoursText = sessionHours(session.hours)
+                      return (
+                        <div key={session.id} className="ach-game__diary">
+                          <span className="ach-game__diary-well" aria-hidden="true">
+                            <BookOpen size={18} />
+                          </span>
+                          <span className="ach-game__diary-text">
+                            <b>{hoursText ? `Diary · ${hoursText}` : 'Diary'}</b>
+                            {session.note ? <span>{session.note}</span> : null}
+                          </span>
+                        </div>
+                      )
+                    })}
+                    {day.items.map((item) => (
+                      <AchievementRow
+                        key={item.achievementId}
+                        item={item}
+                        onOpen={setSelected}
+                        sub={item.description || ''}
+                        hasNote={noteKeys.has(itemKey(item))}
+                      />
+                    ))}
+                  </div>
+                ))}
+                {count < timelineTotal ? (
+                  <div ref={setSentinel} className="ach-page__sentinel" aria-hidden="true" />
+                ) : null}
+              </>
+            ) : (
+              <p className="ach-game__empty">No dated unlocks for this game</p>
+            )
+          ) : visible.length > 0 ? (
             <>
               {visible.map((item) => (
                 <AchievementRow

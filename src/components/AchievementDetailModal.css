@@ -131,7 +131,7 @@
   margin-top: var(--space-16);
 }
 
-/* Action tiles (AchTile): four columns so Share, Collect and Ask fit later. */
+/* Action tiles (AchTile): four columns (Share, Pin, Collect, Note / Track, Ask, Collect, Note). */
 .ach-detail__tiles {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -169,6 +169,11 @@
   min-width: 0;
   text-align: right;
   color: var(--text-primary);
+}
+
+/* "Stuck? Ask": the count reads in the journal purple. */
+.ach-detail__value--journal {
+  color: var(--accent-journal);
 }
 
 /* A tappable row: the value hugs the chevron, which sits after it. */

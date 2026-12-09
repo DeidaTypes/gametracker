@@ -1,0 +1,91 @@
+/* ============================================================
+   ACHIEVEMENT SHARE CARD — layout only, on BrandedShareCard's frame.
+   Every colour here is inherited from the .bsc / .bsc-quote /
+   .bsc-shelf rules in BrandedShareCard.css (Navy, fixed), so this
+   file has no colour of its own. Every size is a --share-* canvas
+   token (or a calc() over them); the capture target never uses the
+   app --space-* scale. Fixed canvas: no animation, no theme variation.
+   ============================================================ */
+
+.asc {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+}
+
+.asc__eyebrow {
+  margin-bottom: var(--share-space-64);
+}
+
+/* The achievement's icon: 192 square. */
+.asc__icon {
+  display: block;
+  width: calc(var(--share-space-96) * 2);
+  height: calc(var(--share-space-96) * 2);
+  margin-bottom: var(--share-space-40);
+  border-radius: var(--share-space-40);
+  object-fit: cover;
+}
+
+.asc .bsc-quote__game-title.asc__name {
+  font-size: var(--share-font-size-display);
+  line-height: var(--share-line-height-tight);
+  -webkit-line-clamp: 3;
+  margin-bottom: var(--share-space-24);
+}
+
+.asc__desc {
+  margin: 0 0 var(--share-space-40);
+  font-size: var(--share-font-size-body);
+  line-height: var(--share-line-height-body);
+  opacity: 0.7;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* "Very rare · 3.4% of players": the eyebrow's colour, in sentence case. */
+.asc .bsc-shelf__eyebrow.asc__rarity {
+  margin: 0 0 var(--share-space-80);
+  font-size: var(--share-font-size-body);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.asc__game {
+  display: flex;
+  align-items: center;
+  gap: var(--share-space-40);
+  width: 100%;
+}
+
+.asc__cover.bsc-quote__cover {
+  flex: none;
+}
+
+.asc__game-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--share-space-24);
+  min-width: 0;
+}
+
+.asc__game-title {
+  margin: 0;
+  font-size: var(--share-font-size-heading);
+  font-weight: 700;
+  line-height: var(--share-line-height-normal);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.asc__date {
+  margin: 0;
+  font-size: var(--share-font-size-body);
+  line-height: var(--share-line-height-normal);
+  opacity: 0.6;
+}

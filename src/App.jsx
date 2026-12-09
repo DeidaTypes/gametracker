@@ -104,6 +104,8 @@ const GamePosts = React.lazy(() => import('./pages/GamePosts'))
 const SettingsConnected = React.lazy(() => import('./pages/SettingsConnected'))
 // One game's achievements for one player. Lazy here for the same reason.
 const AchievementGamePage = React.lazy(() => import('./pages/AchievementGamePage'))
+// One game compared with someone you follow. Lazy for the same reason.
+const AchievementComparePage = React.lazy(() => import('./pages/AchievementComparePage'))
 // One collection of achievements. Lazy for the same reason.
 const AchievementCollectionPage = React.lazy(() => import('./pages/AchievementCollectionPage'))
 // Dev-only visual harnesses. Lazily imported and only registered when
@@ -1686,6 +1688,16 @@ function AppContent() {
               }
             />
             <Route
+              path="/user/:username/achievements/:provider/:gameId/compare/:otherUserId"
+              element={
+                <RequireAuth>
+                  <ErrorBoundary>
+                    <PageTransition swipeBack><LazyScreen><AchievementComparePage /></LazyScreen></PageTransition>
+                  </ErrorBoundary>
+                </RequireAuth>
+              }
+            />
+            <Route
               path="/user/:username/badges"
               element={
                 <RequireAuth>
@@ -1789,6 +1801,16 @@ function AppContent() {
                 <RequireAuth>
                   <ErrorBoundary>
                     <PageTransition swipeBack><LazyScreen><AchievementGamePage /></LazyScreen></PageTransition>
+                  </ErrorBoundary>
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/user/id/:userId/achievements/:provider/:gameId/compare/:otherUserId"
+              element={
+                <RequireAuth>
+                  <ErrorBoundary>
+                    <PageTransition swipeBack><LazyScreen><AchievementComparePage /></LazyScreen></PageTransition>
                   </ErrorBoundary>
                 </RequireAuth>
               }

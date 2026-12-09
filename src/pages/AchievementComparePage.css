@@ -1,0 +1,176 @@
+/* ============================================================
+   Compare one game with someone you follow. Header, boxes, rows and the
+   skeleton rows are the Achievements page's own classes
+   (AchievementsPage.css); the chips and segment are the AchUi kit. This file
+   only holds what that page does not have. Off-grid values are written as
+   calc() over the --space-* tokens so the lint stays quiet.
+   ============================================================ */
+
+.ach-cmp__title {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Page padding on the sides, 16 between blocks. The boxes keep their own
+   look but sit inside this padding, so their side margin is dropped. */
+.ach-cmp {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  padding: var(--space-16) var(--page-padding) 0;
+}
+
+.ach-cmp .ach-page__box {
+  margin: 0;
+}
+
+/* ---- Who to compare with: a 44 tap area around a 34 pill each ---- */
+
+.ach-cmp__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--page-padding) 0;
+}
+
+/* ---- The two rows: name, bar, count ---- */
+
+.ach-cmp__who-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-height: 52px;
+  padding: 0 calc(var(--space-12) + var(--space-2));
+}
+
+.ach-cmp__who-row + .ach-cmp__who-row {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.ach-cmp__who-name {
+  flex: none;
+  width: calc(var(--space-64) + var(--space-24));
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.25;
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ach-cmp__bar {
+  display: block;
+  flex: 1;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  overflow: hidden;
+}
+
+.ach-cmp__bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-full);
+}
+
+.ach-cmp__bar-fill--you {
+  background: var(--accent-review);
+}
+
+.ach-cmp__bar-fill--them {
+  background: var(--accent-journal);
+}
+
+.ach-cmp__who-count {
+  flex: none;
+  min-width: var(--space-32);
+  font-size: 14px;
+  font-weight: var(--font-weight-bold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  color: var(--text-primary);
+  text-align: right;
+}
+
+/* ---- A row with two dots at the right in place of the percent ----
+   The row is the usual list row; the dots sit over its right edge and do not
+   take taps. */
+
+.ach-cmp__item {
+  position: relative;
+}
+
+.ach-cmp__item + .ach-cmp__item {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.ach-cmp__item .ach-page__row {
+  padding-right: calc(var(--space-48) + var(--space-4));
+}
+
+.ach-cmp__dots {
+  position: absolute;
+  top: 50%;
+  right: calc(var(--space-12) + var(--space-2));
+  display: flex;
+  gap: calc(var(--space-4) + var(--space-2));
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+/* Hollow = not unlocked; filled = unlocked. You are review green, them journal purple. */
+.ach-cmp__dot {
+  display: block;
+  box-sizing: border-box;
+  width: calc(var(--space-8) + var(--space-2));
+  height: calc(var(--space-8) + var(--space-2));
+  border: var(--space-2) solid currentColor;
+  border-radius: var(--radius-full);
+  background: transparent;
+}
+
+.ach-cmp__dot--you {
+  color: var(--accent-review);
+}
+
+.ach-cmp__dot--them {
+  color: var(--accent-journal);
+}
+
+.ach-cmp__dot--on {
+  background: currentColor;
+}
+
+/* ---- Muted lines ---- */
+
+.ach-cmp__muted,
+.ach-cmp__empty {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--text-secondary);
+}
+
+.ach-cmp__muted {
+  padding: var(--space-16) 0;
+  text-align: center;
+}
+
+.ach-cmp__empty {
+  padding: var(--space-16);
+}
+
+/* ---- Skeleton ---- */
+
+.ach-cmp__sk-who {
+  height: calc(var(--space-48) * 2 + var(--space-8));
+  border-radius: var(--radius-lg);
+}
+
+.ach-cmp__sk-seg {
+  height: 52px;
+  border-radius: var(--radius-md);
+}
