@@ -68,11 +68,11 @@
 /* Bio, links, and empty-bio CTA inside ProfilePlayerCard `.ppc__more`. */
 
 .ppc__more .profile-ig-hero__bio-wrap {
-  margin-top: var(--space-8);
+  margin-top: 0;
 }
 
 .ppc__more .profile-ig-hero__bio-cta {
-  margin-top: var(--space-8);
+  margin-top: 0;
 }
 
 .profile-ig-hero__bio-wrap {
@@ -208,12 +208,13 @@ p.profile-ig-hero__bio {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  height: 42px;
-  padding: 0 16px;
-  border-radius: var(--radius-full);
+  gap: var(--space-4);
+  height: 40px;
+  min-width: 0;
+  padding: 0 var(--space-16);
+  border-radius: var(--radius-md);
   font-family: var(--font-body);
-  font-size: 15px;
+  font-size: 14px;
   font-weight: var(--font-weight-semibold);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -260,9 +261,10 @@ p.profile-ig-hero__bio {
   border-color: var(--border-strong);
 }
 
-.profile-ig-btn--compact {
+.profile-ig-btn--icon {
   flex: none;
-  padding: 0 18px;
+  width: 40px;
+  padding: 0;
 }
 
 .profile-tab__count {
@@ -359,7 +361,7 @@ p.profile-ig-hero__bio {
   justify-content: center;
   gap: var(--spacing-lg);
   padding: 0 var(--page-padding);
-  margin-top: 18px;
+  margin-top: var(--space-8);
   background: var(--bg-base);
   border-bottom: 1px solid var(--color-border);
 }

@@ -39,6 +39,33 @@ function useCompactAvatarLayout() {
   )
 }
 
+function ringOuterDiameter(photoSize) {
+  let stroke
+  let gap
+  if (photoSize >= 64) {
+    stroke = 3
+    gap = 3
+  } else if (photoSize >= 56) {
+    stroke = 2.5
+    gap = 2.5
+  } else if (photoSize >= 40) {
+    stroke = 2
+    gap = 2
+  } else if (photoSize >= 32) {
+    stroke = 2
+    gap = 1.5
+  } else {
+    stroke = 1.5
+    gap = 1
+  }
+  const edgeExtra = photoSize < 40 ? 1 : 1.5
+  const edgeStroke = stroke + edgeExtra
+  const r = photoSize / 2 + gap + stroke / 2
+  const rawSize = 2 * (r + edgeStroke / 2)
+  const ceiled = Math.ceil(rawSize)
+  return ceiled % 2 === 0 ? ceiled : ceiled + 1
+}
+
 function formatCompactCount(n) {
   const num = Number(n) || 0
   if (num >= 10000) return `${Math.round(num / 1000)}k`
@@ -213,8 +240,9 @@ export default function ProfilePlayerCard({
     avatarWasPending.current = avatarPending
   }, [avatarPending, reduced])
 
-  const avatarSize = compactAvatar ? 'xl' : 'xxl'
-  const avatarPhotoSize = compactAvatar ? 64 : 80
+  const avatarSize = compactAvatar ? 'lg' : 'xl'
+  const avatarPhotoSize = compactAvatar ? 56 : 64
+  const ringOuter = ringOuterDiameter(avatarPhotoSize)
 
   const { solid, named } = useProfileHeaderScroll({
     barRef,
@@ -291,33 +319,25 @@ export default function ProfilePlayerCard({
           <p className="ppc__bar-name">{nameText}</p>
         </div>
         <div className="ppc__bar-side ppc__bar-side--right">
-          {isOwnProfile && (
+          {!isOwnProfile && (
             <button
               type="button"
-              className="ppc__icon-btn ppc__icon-btn--messages"
-              onClick={onMessages}
-              aria-label={hasUnreadMessages ? 'Messages, unread' : 'Messages'}
+              className="ppc__icon-btn ppc__icon-btn--overflow"
+              onClick={onOverflow}
+              aria-label="More options"
             >
-              <LuMessageCircle size={20} aria-hidden="true" />
-              {hasUnreadMessages && (
-                <span className="ppc__messages-dot" aria-hidden="true" />
-              )}
+              <HiDotsVertical size={18} aria-hidden="true" />
             </button>
           )}
-          <button
-            type="button"
-            className="ppc__icon-btn ppc__icon-btn--overflow"
-            onClick={onOverflow}
-            aria-label="More options"
-          >
-            <HiDotsVertical size={18} aria-hidden="true" />
-          </button>
         </div>
       </header>
 
       <section ref={rootRef} className={sectionClass} aria-label="Profile summary">
-        <div className="ppc__top">
-          <div className="ppc__avatar-wrap">
+        <div className="ppc__identity">
+          <div
+            className="ppc__avatar-wrap"
+            style={{ '--ppc-ring-outer': `${ringOuter}px` }}
+          >
             {avatarBlock}
             {level != null && progress != null && (
               <LevelRing
@@ -338,49 +358,87 @@ export default function ProfilePlayerCard({
               </button>
             )}
           </div>
-          <div className="ppc__actions">{actions}</div>
+
+          <div className="ppc__who">
+            <h1
+              ref={nameRef}
+              className={`ppc__name${nameIsLong ? ' ppc__name--long' : ''}`}
+            >
+              <span className="ppc__name-text">{nameText}</span>
+              <PlusBadge active={plusActive} inline />
+            </h1>
+
+            {showHandle && (
+              <p className="ppc__handle">@{(username || '').trim()}</p>
+            )}
+
+            <div className="ppc__social">
+              {followLoading ? (
+                <>
+                  <Skeleton variant="text" width={14} height={14} />
+                  <Skeleton variant="text" width={14} height={14} />
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={onFollowersClick}
+                    aria-label={`${followersCount} ${followerWord}, view list`}
+                  >
+                    <b>{formatCompactCount(followersCount ?? 0)}</b> {followerWord}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onFollowingClick}
+                    aria-label={`${followingCount} following, view list`}
+                  >
+                    <b>{formatCompactCount(followingCount ?? 0)}</b> following
+                  </button>
+                </>
+              )}
+            </div>
+
+            {(joinedYear != null || tasteMatch) && (
+              <p className="ppc__meta">
+                {joinedYear != null && (
+                  <span className="ppc__since">Since {joinedYear}</span>
+                )}
+                {joinedYear != null && tasteMatch && (
+                  <span className="ppc__meta-sep" aria-hidden="true">
+                    {' · '}
+                  </span>
+                )}
+                {tasteMatch && <span className="ppc__match">{tasteMatch}</span>}
+              </p>
+            )}
+          </div>
         </div>
 
-        <h1
-          ref={nameRef}
-          className={`ppc__name${nameIsLong ? ' ppc__name--long' : ''}`}
-        >
-          {nameText}
-          <PlusBadge active={plusActive} inline />
-        </h1>
-
-        {showHandle && (
-          <p className="ppc__handle">@{(username || '').trim()}</p>
-        )}
-
-        <div className="ppc__social">
-          {followLoading ? (
-            <>
-              <Skeleton variant="text" width={14} height={14} />
-              <Skeleton variant="text" width={14} height={14} />
-            </>
-          ) : (
+        <div className="ppc__acts">
+          {actions}
+          {isOwnProfile && (
             <>
               <button
                 type="button"
-                onClick={onFollowersClick}
-                aria-label={`${followersCount} ${followerWord}, view list`}
+                className="profile-ig-btn profile-ig-btn--secondary profile-ig-btn--icon"
+                onClick={onMessages}
+                aria-label={hasUnreadMessages ? 'Messages, unread' : 'Messages'}
               >
-                <b>{formatCompactCount(followersCount ?? 0)}</b> {followerWord}
+                <LuMessageCircle size={19} aria-hidden="true" />
+                {hasUnreadMessages && (
+                  <span className="ppc__messages-dot" aria-hidden="true" />
+                )}
               </button>
               <button
                 type="button"
-                onClick={onFollowingClick}
-                aria-label={`${followingCount} following, view list`}
+                className="profile-ig-btn profile-ig-btn--secondary profile-ig-btn--icon"
+                onClick={onOverflow}
+                aria-label="More options"
               >
-                <b>{formatCompactCount(followingCount ?? 0)}</b> following
+                <HiDotsVertical size={18} aria-hidden="true" />
               </button>
             </>
           )}
-          {joinedYear != null && (
-            <span className="ppc__since">Since {joinedYear}</span>
-          )}
-          {tasteMatch && <span className="ppc__match">{tasteMatch}</span>}
         </div>
 
         <div className="ppc__more">{children}</div>

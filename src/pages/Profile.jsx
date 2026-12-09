@@ -120,7 +120,6 @@ import ProfileRatingsChart, { MIN_RATINGS_FOR_CHART, meanRating } from '../compo
 import ProfileTasteDNA from '../components/ProfileTasteDNA'
 import ContentSwap from '../components/motion/ContentSwap'
 import BadgesRow from '../components/BadgesRow'
-import ProfilePlatformsLink from '../components/ProfilePlatformsLink'
 import ProfileAchievementsCard from '../components/ProfileAchievementsCard'
 import { useFlagEnabled } from '../hooks/useFlagEnabled'
 import { getPlatformSummary } from '../services/platformService'
@@ -2092,10 +2091,6 @@ function Profile() {
   const openAchievements = (tab) =>
     navigate(`/user/${profilePathSegment}/achievements`, { state: { tab } })
 
-  const platformsLink = platformSummary.length ? (
-    <ProfilePlatformsLink rows={platformSummary} onOpenPlatform={openAchievements} />
-  ) : null
-
   const achievementsCard = (
     <ProfileAchievementsCard
       userId={targetUserId}
@@ -2108,7 +2103,7 @@ function Profile() {
   const profileCardActions = isOwnProfile ? (
     <button
       type="button"
-      className="profile-ig-btn profile-ig-btn--secondary profile-ig-btn--compact"
+      className="profile-ig-btn profile-ig-btn--secondary"
       onClick={() => setShowEditModal(true)}
     >
       Edit profile
@@ -2117,7 +2112,7 @@ function Profile() {
     <>
       <button
         type="button"
-        className={`profile-ig-btn profile-ig-btn--compact${
+        className={`profile-ig-btn${
           following
             ? ' profile-ig-btn--secondary profile-ig-btn--following'
             : ' profile-ig-btn--follow'
@@ -2133,7 +2128,7 @@ function Profile() {
       {showMessageAction && (
         <button
           type="button"
-          className="profile-ig-btn profile-ig-btn--secondary profile-ig-btn--compact"
+          className="profile-ig-btn profile-ig-btn--secondary"
           onClick={handleMessageUser}
           aria-label="Send message"
         >
@@ -2180,7 +2175,7 @@ function Profile() {
       })
     )
 
-  const hasProfileLinks = platformsLink || setSocials.length > 0
+  const hasProfileLinks = setSocials.length > 0
 
   const favoriteGames = profile.favoriteGames || []
 
@@ -2284,10 +2279,7 @@ function Profile() {
             )
           )}
           {hasProfileLinks && (
-            <div className="profile-links">
-              {platformsLink}
-              {setSocials.length > 0 ? profileSocialLinks : null}
-            </div>
+            <div className="profile-links">{profileSocialLinks}</div>
           )}
         </ProfilePlayerCard>
 
