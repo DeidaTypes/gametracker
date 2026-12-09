@@ -89,11 +89,13 @@
     u: 'A profile on Checkpoint',
     g: 'A game on Checkpoint',
     p: 'A post on Checkpoint',
+    a: 'Achievements on Checkpoint',
   }
   var ID_OK = /^[A-Za-z0-9._~-]{1,128}$/
+  var APP_ID_OK = /^[A-Za-z0-9._~-]{1,64}$/
 
   function readId() {
-    var match = window.location.pathname.match(/\/(?:r|l|q|u|g|p)\/([^/]+)\/?$/)
+    var match = window.location.pathname.match(/\/(?:r|l|q|u|g|p|a)\/([^/]+)\/?$/)
     var raw = match ? match[1] : ''
     // Opened as the file itself (local preview): fall back to ?id=
     if (!raw || raw === 'index.html') raw = new URLSearchParams(window.location.search).get('id')
@@ -120,8 +122,21 @@
     titleBox.hidden = false
   }
 
+  function achievementQuery() {
+    if (kind !== 'a') return ''
+    var params = new URLSearchParams(window.location.search)
+    var parts = []
+    var pv = params.get('pv')
+    if (pv === 'steam' || pv === 'xbox' || pv === 'psn') parts.push('pv=' + encodeURIComponent(pv))
+    var gm = params.get('gm')
+    var cl = params.get('cl')
+    if (gm && APP_ID_OK.test(gm)) parts.push('gm=' + encodeURIComponent(gm))
+    if (cl && APP_ID_OK.test(cl)) parts.push('cl=' + encodeURIComponent(cl))
+    return parts.length ? '?' + parts.join('&') : ''
+  }
+
   if (id && open) {
-    open.setAttribute('href', 'checkpoint://' + kind + '/' + encodeURIComponent(id))
+    open.setAttribute('href', 'checkpoint://' + kind + '/' + encodeURIComponent(id) + achievementQuery())
     open.hidden = false
     if (note) note.textContent = 'Open it in the Checkpoint app on your iPhone.'
   } else if (note) {

@@ -3,10 +3,10 @@
   "trailingSlash": false,
   "rewrites": [
     { "source": "/link/:p(steam|xbox)", "destination": "/api/link?p=:p" },
-    { "source": "/:k(r|l|q|u|g|p)/:id", "destination": "/api/page?k=:k&id=:id" }
+    { "source": "/:k(r|l|q|u|g|p|a)/:id", "destination": "/api/page?k=:k&id=:id" }
   ],
   "functions": {
-    "api/page.js": { "includeFiles": "{r,l,q,u,g,p}/index.html" }
+    "api/page.js": { "includeFiles": "{r,l,q,u,g,p,a}/index.html" }
   },
   "headers": [
     {
