@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
+  appsToGiveUp,
   changedApps,
   checkAuthBody,
   isValidCheckAuth,
@@ -9,6 +10,7 @@ import {
   pickIgdbMatches,
   readOpenIdReturn,
   steamAchievementOutcome,
+  steamErrorIsRateLimit,
   steamLevelFrom,
 } from './steam.js'
 
@@ -300,5 +302,42 @@ describe('steamAchievementOutcome', () => {
     assert.equal(steamAchievementOutcome(400, 42), 'none')
     assert.equal(steamAchievementOutcome(403, stats({ error: 7 })), 'none')
     assert.equal(steamAchievementOutcome(200, { playerstats: null }), 'none')
+  })
+})
+
+describe('steamErrorIsRateLimit', () => {
+  it('is true for a 429 message', () => {
+    assert.equal(steamErrorIsRateLimit('ISteamUserStats/GetPlayerAchievements/v1: status 429'), true)
+  })
+
+  it('is false for 5xx, network failures and non-strings', () => {
+    assert.equal(steamErrorIsRateLimit('ISteamUserStats/GetPlayerAchievements/v1: status 503'), false)
+    assert.equal(steamErrorIsRateLimit('ISteamUserStats/GetPlayerAchievements/v1: request failed'), false)
+    assert.equal(steamErrorIsRateLimit(null), false)
+    assert.equal(steamErrorIsRateLimit(undefined), false)
+    assert.equal(steamErrorIsRateLimit(429), false)
+    assert.equal(steamErrorIsRateLimit({ message: 'status 429' }), false)
+  })
+})
+
+describe('appsToGiveUp', () => {
+  it('returns only the failed apps at the limit', () => {
+    const failed = [111, 222, 333]
+    const fails = { 111: 3, 222: 2, 333: 4, 444: 9 }
+    assert.deepEqual(appsToGiveUp(failed, fails, 5), [111, 333])
+  })
+
+  it('honours a custom limit', () => {
+    assert.deepEqual(appsToGiveUp([111, 222], { 111: 1, 222: 2 }, 1, 2), [222])
+  })
+
+  it('is empty when nothing was saved this run', () => {
+    assert.deepEqual(appsToGiveUp([111], { 111: 3 }, 0), [])
+  })
+
+  it('survives odd input', () => {
+    assert.deepEqual(appsToGiveUp(null, { 111: 3 }, 2), [])
+    assert.deepEqual(appsToGiveUp([111], null, 2), [])
+    assert.deepEqual(appsToGiveUp([111], { 111: 3 }, undefined), [])
   })
 })

@@ -46,7 +46,14 @@
 // token or the NPSSO, or anything from OpenXBL (URLs carry xuids).
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { changedApps, pickIgdbMatches, steamAchievementOutcome, steamLevelFrom } from '../_shared/steam.js'
+import {
+  appsToGiveUp,
+  changedApps,
+  pickIgdbMatches,
+  steamAchievementOutcome,
+  steamErrorIsRateLimit,
+  steamLevelFrom,
+} from '../_shared/steam.js'
 import {
   changedTitles,
   gradeFromType,
@@ -124,6 +131,7 @@ const OK_INTERVAL_MS = 24 * HOUR
 const PRIVATE_INTERVAL_MS = 24 * HOUR
 const PRIVATE_FIRST_INTERVAL_MS = 1 * HOUR
 const STEAM_RETRY_RUN_MS = 10 * MINUTE
+const STEAM_APP_GIVE_UP = 3 // failed runs before one app is written empty and skipped
 const ERROR_BACKOFF_MS = 30 * MINUTE
 const ERROR_BACKOFF_MAX_MS = 6 * HOUR
 const ERROR_AFTER_ATTEMPTS = 5
@@ -430,6 +438,11 @@ async function syncSteamUser(db: any, row: any, deadline: number): Promise<strin
 
     const processed: number[] = []
     let retryLater = false
+    // appid -> runs Steam failed to answer for that one app (kept in state).
+    const appFails: Record<string, number> = state.appFails && typeof state.appFails === 'object' ? { ...state.appFails } : {}
+    state.appFails = appFails
+    const failedThisRun: number[] = []
+    let previousFailed = false
     while (state.pending.length && Date.now() < deadline) {
       const appid = state.pending[0]
       const game = byApp.get(appid)
@@ -438,11 +451,31 @@ async function syncSteamUser(db: any, row: any, deadline: number): Promise<strin
       // One app's answer never says more than that app, except Steam's own
       // "Profile is not public". No response at all counts as retry.
       let ach: { status: number; data: any } | null = null
+      let thrown: SteamError | null = null
       try {
         ach = await steam('ISteamUserStats/GetPlayerAchievements/v1', { steamid: steamId, appid, l: 'english' })
       } catch (err) {
         if (!(err instanceof SteamError)) throw err
+        thrown = err
       }
+      if (thrown && !steamErrorIsRateLimit(thrown.message)) {
+        // Steam would not answer for this one app (timeout, network, 5xx).
+        // Set it aside for this run so it cannot block the others. Two misses
+        // in a row mean Steam itself is probably down: use the retry path.
+        if (previousFailed) {
+          console.error('[platform-sync] steam app', appid, 'will retry: status none')
+          retryLater = true
+          break
+        }
+        const fails = (Number(appFails[String(appid)]) || 0) + 1
+        appFails[String(appid)] = fails
+        console.error(`[platform-sync] steam app ${appid} failed (${fails}/${STEAM_APP_GIVE_UP}): ${thrown.message}`)
+        state.pending.shift()
+        failedThisRun.push(appid)
+        previousFailed = true
+        continue
+      }
+      previousFailed = false
       let outcome = steamAchievementOutcome(ach?.status, ach?.data)
       if (outcome === 'retry') {
         console.error('[platform-sync] steam app', appid, 'will retry: status', ach?.status ?? 'none')
@@ -501,8 +534,36 @@ async function syncSteamUser(db: any, row: any, deadline: number): Promise<strin
       }
 
       seen[String(appid)] = lastPlayed
+      delete appFails[String(appid)]
       state.pending.shift()
       processed.push(appid)
+    }
+
+    // An app that failed 3 runs while Steam answered for others is the
+    // problem, not Steam: write it empty and move on. It comes back when it
+    // is next played, because its last played time moves.
+    for (const appid of appsToGiveUp(failedThisRun, appFails, processed.length, STEAM_APP_GIVE_UP)) {
+      const game = byApp.get(appid)
+      const lastPlayed = Number(game?.rtime_last_played) || 0
+      const titleRow: Record<string, unknown> = {
+        user_id: userId,
+        provider: 'steam',
+        external_game_id: String(appid),
+        unlocked: 0,
+        total: 0,
+        playtime_minutes: Math.max(0, Math.round(Number(game?.playtime_forever) || 0)),
+        last_played_at: lastPlayed > 0 ? iso(lastPlayed * 1000) : null,
+        updated_at: new Date().toISOString(),
+      }
+      const igdbId = igdbByApp.get(String(appid))
+      if (igdbId != null) titleRow.igdb_game_id = igdbId
+      const { error: titleErr } = await db.from('platform_titles')
+        .upsert(titleRow, { onConflict: 'user_id,provider,external_game_id' })
+      if (titleErr) throw new Error(`title upsert: ${titleErr.message}`)
+      seen[String(appid)] = lastPlayed
+      delete appFails[String(appid)]
+      processed.push(appid)
+      console.error(`[platform-sync] steam app ${appid} gave up after ${STEAM_APP_GIVE_UP} tries`)
     }
 
     if (processed.length && (await stillLinked(db, userId, steamId))) {
@@ -524,7 +585,14 @@ async function syncSteamUser(db: any, row: any, deadline: number): Promise<strin
     if (state.pending.length === 0) {
       const now = Date.now()
       await setAccount(db, userId, { sync_status: 'ok', last_synced_at: iso(now) })
-      await setQueue(db, userId, { state, next_run_at: iso(now + OK_INTERVAL_MS), attempts: 0 })
+      // An app Steam would not answer for is still unseen: look again soon
+      // instead of waiting a day.
+      const stillUnseen = failedThisRun.some((appid) => seen[String(appid)] == null)
+      await setQueue(db, userId, {
+        state,
+        next_run_at: iso(now + (stillUnseen ? STEAM_RETRY_RUN_MS : OK_INTERVAL_MS)),
+        attempts: 0,
+      })
       return 'ok'
     }
     await setQueue(db, userId, { state, next_run_at: iso(Date.now()), attempts: 0 })

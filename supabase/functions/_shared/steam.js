@@ -184,3 +184,24 @@ export function steamAchievementOutcome(status, body) {
   if (code >= 400) return 'none'
   return 'retry'
 }
+
+/**
+ * True only for a SteamError message that says Steam rate limited us
+ * ("<method>: status 429"). Timeouts, network errors and 5xx are not.
+ */
+export function steamErrorIsRateLimit(message) {
+  return typeof message === 'string' && /status 429/.test(message)
+}
+
+/**
+ * Appids to stop retrying: those in failedThisRun whose failure count in
+ * appFails (appid -> count) has reached `limit`. Only when savedThisRun > 0,
+ * because Steam answered for other games in the same run, so the problem is
+ * that one game and not Steam. Otherwise [].
+ */
+export function appsToGiveUp(failedThisRun, appFails, savedThisRun, limit = 3) {
+  if (!(Number(savedThisRun) > 0)) return []
+  const counts = appFails && typeof appFails === 'object' ? appFails : {}
+  return (Array.isArray(failedThisRun) ? failedThisRun : [])
+    .filter((appid) => Number(counts[appid]) >= limit)
+}
