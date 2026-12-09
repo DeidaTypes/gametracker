@@ -1,10 +1,12 @@
 /* ============================================================
-   Achievements collection popup (create and edit). Every control is an
-   AchUi kit component or the shared IOSSwitch; this file only lays them
-   out and styles the two text fields. The top bar and the textarea come
-   from qaComposerModal.css.
-   Off-grid sizes the design asks for (18) are calc() over the --space-*
-   tokens.
+   Achievements collection popup: New collection (two steps) and edit.
+   Every control is an AchUi kit component or the shared IOSSwitch, except
+   the pick rows, which are list rows (.ach-page__row) that carry the kit's
+   pressed, focus and Reduce Motion states themselves. This file lays them
+   out and styles the text fields. The top bar and the textarea come from
+   qaComposerModal.css.
+   Off-grid sizes the design asks for (18, 56) are calc() over the
+   --space-* tokens.
    ============================================================ */
 
 .ach-coll {
@@ -124,12 +126,221 @@
   justify-content: flex-end;
 }
 
+/* ---- New collection: the box keeps one size across both steps ---- */
+
+/* The stage holds the step that is showing. Its basis is 480, so the popup is
+   the same size on step 1 and step 2 and the 240 crossfade lands in a box
+   already at its final size; it shrinks (and the body scrolls) when the
+   screen or the keyboard leaves less room. */
+.ach-coll__stage {
+  display: flex;
+  flex: 1 1 calc(var(--space-64) * 7 + var(--space-32));
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ach-coll__stage > .ach-coll {
+  flex: 1;
+}
+
+/* Step 1: a fixed top (platform, step line, search) over a scrolling list. */
+.ach-coll__pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ach-coll__top {
+  flex: none;
+  padding: calc(var(--space-16) + var(--space-2)) calc(var(--space-16) + var(--space-2)) var(--space-8);
+  text-align: left;
+}
+
+.ach-coll__seg {
+  margin-bottom: var(--space-12);
+}
+
+.ach-coll__step {
+  margin: 0 0 var(--space-8);
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.3;
+  color: var(--text-secondary);
+}
+
+.ach-coll__step--first {
+  margin-bottom: var(--space-12);
+}
+
+/* 44 high, 14 radius, a 16px line icon at the left. 16px text keeps iOS from
+   zooming on focus. */
+.ach-coll__search {
+  position: relative;
+  display: block;
+  color: var(--text-tertiary);
+}
+
+.ach-coll__search > svg {
+  position: absolute;
+  top: 50%;
+  left: var(--space-12);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.ach-coll__search-input {
+  display: block;
+  width: 100%;
+  height: 44px;
+  padding: 0 var(--space-12) 0 var(--space-40);
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: calc(var(--radius-md) + var(--space-2));
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.4;
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+  box-sizing: border-box;
+  transition: border-color var(--motion-seg-out) var(--ease-fade);
+}
+
+.ach-coll__search-input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.ach-coll__search-input:focus {
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+}
+
+.ach-coll__search-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+
+.ach-coll__list {
+  padding: 0 calc(var(--space-16) + var(--space-2)) var(--space-8);
+  text-align: left;
+}
+
+.ach-coll__group {
+  margin: 0;
+  padding: var(--space-12) 0 var(--space-4);
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1.3;
+  color: var(--text-secondary);
+}
+
+/* A pick: the shared list row at 56 high, with no side padding of its own. */
+.ach-coll__pick {
+  box-sizing: border-box;
+  min-height: calc(var(--space-48) + var(--space-8));
+  padding: 0;
+  transition: opacity var(--motion-seg-out) var(--ease-fade);
+}
+
+.ach-coll__pick:active {
+  opacity: 0.7;
+}
+
+.ach-coll__pick:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* The 24px check circle at the right: ring when empty, accent fill and a
+   check when picked. */
+.ach-coll__check {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-24);
+  height: var(--space-24);
+  box-sizing: border-box;
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-full);
+  color: var(--color-on-accent);
+}
+
+.ach-coll__check--on {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.ach-coll__sentinel {
+  height: 1px;
+}
+
+.ach-coll__note {
+  margin: var(--space-16) 0;
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--text-secondary);
+}
+
+/* ---- New collection: step 2 summary ---- */
+
+.ach-coll__summary {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--space-8) + var(--space-2));
+  min-height: calc(var(--space-48) + var(--space-8));
+  margin-bottom: var(--space-12);
+  padding: 0 var(--space-12);
+  border-radius: calc(var(--radius-md) + var(--space-2));
+  background: var(--bg-surface-2);
+}
+
+.ach-coll__summary-icons {
+  display: flex;
+  flex: none;
+}
+
+.ach-coll__summary-icon {
+  display: inline-flex;
+  border: var(--space-2) solid var(--bg-surface-2);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-2);
+}
+
+.ach-coll__summary-icon + .ach-coll__summary-icon {
+  margin-left: calc(-1 * var(--space-8));
+}
+
+.ach-coll__summary-text {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.3;
+  color: var(--text-primary);
+}
+
+/* The one primary button sits under the body, never inside the scroll. */
+.ach-coll__foot {
+  flex: none;
+  padding: var(--space-12) calc(var(--space-16) + var(--space-2)) calc(var(--space-16) + var(--space-2));
+  border-top: 0.5px solid var(--border-subtle);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .ach-coll__input {
+  .ach-coll__input,
+  .ach-coll__search-input,
+  .ach-coll__pick {
     transition: none;
   }
 }
 
-body[data-reduce-motion='true'] .ach-coll__input {
+body[data-reduce-motion='true'] .ach-coll__input,
+body[data-reduce-motion='true'] .ach-coll__search-input,
+body[data-reduce-motion='true'] .ach-coll__pick {
   transition: none;
 }

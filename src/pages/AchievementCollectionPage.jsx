@@ -14,7 +14,7 @@ import {
   removeFromCollection,
   reorderCollection,
 } from '../services/platformService'
-import { itemKey } from '../utils/platformDisplay'
+import { PLATFORM_NAMES, achievementNoun, itemKey } from '../utils/platformDisplay'
 import { hapticImpact } from '../utils/haptics'
 import { AchButton, AchIconButton } from '../components/AchUi'
 import AchievementRow from '../components/AchievementRow'
@@ -37,6 +37,7 @@ import './AchievementCollectionPage.css'
 
 const LOAD_ERROR = "Couldn't load. Tap to retry."
 const SAVE_ERROR = "Couldn't save. Try again."
+const LAST_ERROR = 'A collection needs at least one'
 const SKELETON_ROWS_MAX = 6
 const NONE = []
 
@@ -53,8 +54,8 @@ function itemRef({ provider, gameId, achievementId }) {
   return { provider, gameId, achievementId }
 }
 
-function countLabel(n) {
-  return `${n} ${n === 1 ? 'achievement' : 'achievements'}`
+function countLabel(n, provider) {
+  return `${n} ${achievementNoun(provider, n)}`
 }
 
 function RowSkeletons({ count }) {
@@ -342,7 +343,15 @@ function AchievementCollectionPage() {
   const removeItem = (item) => {
     const index = itemsRef.current.findIndex((entry) => itemKey(entry) === itemKey(item))
     if (index < 0) return
+    // A collection is never left empty: the last achievement stays, and the
+    // server is not asked. (Delete collection is how to get rid of it.)
+    if (itemsRef.current.length <= 1) {
+      showToast(LAST_ERROR, 'info')
+      return
+    }
     hapticImpact('Light')
+    // Counted at once, so two quick taps cannot both pass the check above.
+    itemsRef.current = itemsRef.current.filter((entry) => itemKey(entry) !== itemKey(item))
     setItems((current) => current.filter((entry) => itemKey(entry) !== itemKey(item)))
     enqueue(async () => {
       try {
@@ -355,7 +364,8 @@ function AchievementCollectionPage() {
           next.splice(Math.min(index, next.length), 0, item)
           return next
         })
-        showToast(SAVE_ERROR, 'error')
+        if (err?.message === 'collection_last_item') showToast(LAST_ERROR, 'info')
+        else showToast(SAVE_ERROR, 'error')
       }
     })
   }
@@ -431,6 +441,8 @@ function AchievementCollectionPage() {
   if (isOwnProfile) visibility = collection?.isPublic ? 'On your profile' : 'Private'
   const VisIcon = isOwnProfile && !collection?.isPublic ? Lock : Globe
 
+  const platformName = collection ? PLATFORM_NAMES[collection.provider] || '' : ''
+
   const skeletonRows = Math.min(Math.max(collection?.itemCount || 1, 1), SKELETON_ROWS_MAX)
 
   let listBlock = null
@@ -475,11 +487,7 @@ function AchievementCollectionPage() {
                 />
               ))}
             </div>
-          ) : (
-            <p className="ach-cpage__empty">
-              {isOwnProfile ? 'Nothing here yet. Add achievements from their popup.' : 'Nothing here yet'}
-            </p>
-          )}
+          ) : null}
         </Arrive>
       )
     }
@@ -500,7 +508,7 @@ function AchievementCollectionPage() {
         <div className="ach-cpage__head">
           <p className="ach-cpage__vis">
             <VisIcon size={14} aria-hidden="true" />
-            <span>{`${visibility} · ${countLabel(total)}`}</span>
+            <span>{`${visibility} · ${countLabel(total, collection.provider)}`}</span>
           </p>
           <h2 className="ach-cpage__title">{collection.title}</h2>
           {collection.description ? <p className="ach-cpage__desc">{collection.description}</p> : null}
@@ -527,6 +535,7 @@ function AchievementCollectionPage() {
         />
         <div className="ach-page__header-center">
           <h1 className="ach-page__title text-title">Collection</h1>
+          {platformName ? <p className="ach-page__subtitle text-caption">{platformName}</p> : null}
         </div>
         {canManage ? (
           <AchIconButton

@@ -934,15 +934,17 @@ export function peekSavedViews(userId) {
 
 const NOTE_MAX = 500
 const TRACKED_MAX = 50
-const COLLECTIONS_MAX = 30
-const COLLECTION_ITEMS_MAX = 100
+export const COLLECTION_ITEMS_MAX = 100
 const COLLECTION_TITLE_MAX = 60
 const COLLECTION_DESCRIPTION_MAX = 280
 const COLLECTION_PREVIEW_MAX = 3
 const CIRCLE_MAX = 20
 const CIRCLE_CHUNK = 100
 const SESSIONS_MAX = 200
-const COLLECTION_COLUMNS = 'id, title, description, is_public, created_at, updated_at'
+// A collection row's columns. Reads come from get_platform_collections, which
+// returns these names plus item_count and preview.
+export const COLLECTION_COLUMNS = 'id, provider, title, description, is_public, created_at, updated_at'
+const COLLECTION_PROVIDERS = new Set(['steam', 'psn', 'xbox'])
 const ITEM_CONFLICT = 'collection_id,provider,external_game_id,achievement_id'
 
 const notesKey = (userId) => `plat:notes:${userId}`
@@ -1139,6 +1141,7 @@ export async function untrackAchievement(item) {
 function mapCollectionRow(row) {
   return {
     id: row.id,
+    provider: row.provider ?? null,
     title: row.title,
     description: row.description ?? '',
     isPublic: row.is_public === true,
@@ -1157,8 +1160,9 @@ function mapCollectionRow(row) {
  * achievements.
  *
  * @param {string} userId
- * @returns {Promise<Array<{ id: string, title: string, description: string, isPublic: boolean,
- *   updatedAt: string|null, itemCount: number, preview: Array<{ iconUrl: string|null, percent: number|null }> }>>}
+ * @returns {Promise<Array<{ id: string, provider: 'steam'|'psn'|'xbox', title: string, description: string,
+ *   isPublic: boolean, updatedAt: string|null, itemCount: number,
+ *   preview: Array<{ iconUrl: string|null, percent: number|null }> }>>}
  */
 export async function getPlatformCollections(userId) {
   if (!userId) return []
@@ -1217,39 +1221,84 @@ async function touchCollection(userId, collectionId) {
 }
 
 /**
- * Make a collection. Throws Error('bad_title') (1-60 characters),
- * Error('bad_description') (up to 280) or Error('collections_full') at 30.
+ * Make a collection together with its first achievements, in one server call:
+ * it is created with its items or not at all (nothing is ever saved empty).
+ * Items keep the order given; a repeat of one already listed is dropped.
  *
- * @param {{ title: string, description?: string, isPublic?: boolean }} input
- * @returns {Promise<{ id: string, title: string, description: string, isPublic: boolean,
- *   updatedAt: string|null, itemCount: number, preview: [] }>}
+ * Throws, before the call: Error('bad_provider'), Error('bad_title') (1-60
+ * characters), Error('bad_description') (up to 280), Error('bad_items') for no
+ * items, more than 100, a malformed one, or one on another platform. After it:
+ * Error('collections_full') at 30; Error('bad_items') when the server refuses
+ * the items.
+ *
+ * @param {{ provider: 'steam'|'psn'|'xbox', title: string, description?: string,
+ *   isPublic?: boolean,
+ *   items: Array<{ provider: string, gameId: string, achievementId: string,
+ *     iconUrl?: string|null, percent?: number|null }> }} input
+ * @returns {Promise<{ id: string, provider: string, title: string, description: string,
+ *   isPublic: boolean, updatedAt: string, itemCount: number,
+ *   preview: Array<{ iconUrl: string|null, percent: number|null }> }>}
  */
-export async function createCollection({ title, description = '', isPublic = false } = {}) {
+export async function createCollection({ provider, title, description = '', isPublic = false, items } = {}) {
+  if (!COLLECTION_PROVIDERS.has(provider)) throw new Error('bad_provider')
   const cleanedTitle = cleanTitle(title)
   const cleanedDescription = cleanDescription(description)
+
+  if (!Array.isArray(items)) throw new Error('bad_items')
+  const picked = []
+  const seen = new Set()
+  for (const item of items) {
+    let ref
+    try {
+      ref = cleanItemRef(item)
+    } catch {
+      throw new Error('bad_items')
+    }
+    if (ref.provider !== provider) throw new Error('bad_items')
+    const key = itemKey(ref)
+    if (seen.has(key)) continue
+    seen.add(key)
+    picked.push({ ref, item })
+  }
+  if (picked.length < 1 || picked.length > COLLECTION_ITEMS_MAX) throw new Error('bad_items')
   const userId = await requireUserId()
 
-  const { count, error: countError } = await supabase
-    .from('platform_collections')
-    .select('id', { count: 'exact', head: true })
-    .eq('user_id', userId)
-  if (countError) throw countError
-  if ((count || 0) >= COLLECTIONS_MAX) throw new Error('collections_full')
+  const { data, error } = await supabase.rpc('create_platform_collection', {
+    p_provider: provider,
+    p_title: cleanedTitle,
+    p_description: cleanedDescription,
+    p_is_public: isPublic === true,
+    p_items: picked.map(({ ref }) => ({ gameId: ref.gameId, achievementId: ref.achievementId })),
+  })
+  if (error) {
+    const message = String(error.message || '')
+    if (message.includes('collection limit reached')) throw new Error('collections_full')
+    if (
+      message.includes('a collection takes 1 to 100 achievements') ||
+      message.includes('collection item is not on this platform')
+    ) {
+      throw new Error('bad_items')
+    }
+    throw error
+  }
+  const id = typeof data === 'string' ? data : data?.id
+  if (!id) throw new Error('create_failed')
 
-  const { data, error } = await supabase
-    .from('platform_collections')
-    .insert({
-      user_id: userId,
-      title: cleanedTitle,
-      description: cleanedDescription,
-      is_public: isPublic === true,
-    })
-    .select(COLLECTION_COLUMNS)
-    .single()
-  if (error) throw error
-  invalidateCollections(userId, data.id)
+  invalidateCollections(userId, id)
   emitChanged(null)
-  return mapCollectionRow(data)
+  return {
+    id,
+    provider,
+    title: cleanedTitle,
+    description: cleanedDescription,
+    isPublic: isPublic === true,
+    updatedAt: new Date().toISOString(),
+    itemCount: picked.length,
+    preview: picked.slice(0, COLLECTION_PREVIEW_MAX).map(({ item }) => ({
+      iconUrl: httpsOrNull(item.iconUrl),
+      percent: numberOrNull(item.percent),
+    })),
+  }
 }
 
 /**
@@ -1295,8 +1344,9 @@ export async function deleteCollection(id) {
 /**
  * Add an achievement to the end of a collection (position = current highest
  * + 1). Adding one already in it changes nothing and resolves false.
- * Throws Error('collection_full') at 100, Error('bad_item') for a malformed
- * item.
+ * Throws Error('collection_full') at 100, Error('wrong_platform') for an
+ * achievement on another platform than the collection's, Error('bad_item') for
+ * a malformed item.
  *
  * @param {string} id
  * @param {{ provider: string, gameId: string, achievementId: string }} item
@@ -1335,6 +1385,8 @@ export async function addToCollection(id, item) {
   })
   if (error) {
     if (error.code === '23505') return false
+    // RLS: the item is not on this collection's platform.
+    if (error.code === '42501') throw new Error('wrong_platform')
     throw error
   }
   await touchCollection(userId, id)
@@ -1343,7 +1395,11 @@ export async function addToCollection(id, item) {
   return true
 }
 
-/** Take an achievement out of a collection. Not being in it is not an error. */
+/**
+ * Take an achievement out of a collection. Not being in it is not an error.
+ * Throws Error('collection_last_item') when it is the last one: a collection
+ * is never left empty (delete the collection instead).
+ */
 export async function removeFromCollection(id, item) {
   if (!id) throw new Error('bad_collection')
   const ref = cleanItemRef(item)
@@ -1356,7 +1412,10 @@ export async function removeFromCollection(id, item) {
     .eq('provider', ref.provider)
     .eq('external_game_id', ref.gameId)
     .eq('achievement_id', ref.achievementId)
-  if (error) throw error
+  if (error) {
+    if (error.code === '23514') throw new Error('collection_last_item')
+    throw error
+  }
   await touchCollection(userId, id)
   invalidateCollections(userId, id)
   emitChanged(ref.provider)

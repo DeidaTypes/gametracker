@@ -13,13 +13,14 @@ import {
   removeFromCollection,
 } from '../services/platformService'
 import { hapticImpact } from '../utils/haptics'
-import { itemKey } from '../utils/platformDisplay'
+import { PLATFORM_NAMES, achievementNoun, collectionsFor, itemKey } from '../utils/platformDisplay'
 import '../pages/qa/qaComposerModal.css'
 import '../pages/AchievementsPage.css'
 import './AchievementCollectPickerModal.css'
 
 const SAVE_ERROR = "Couldn't save. Try again."
 const FULL_ERROR = 'That collection is full (100)'
+const LAST_ERROR = 'A collection needs at least one'
 const LOAD_ERROR = "Couldn't load. Tap to retry."
 const EMPTY = new Map()
 
@@ -46,7 +47,8 @@ function seedMembership(collections, key) {
  * at once and goes back, with a toast, when the write fails.
  *
  * There is no "which collections hold this item" read, so each collection's
- * cached item list is read (and only while `enabled`).
+ * cached item list is read (and only while `enabled`). A collection belongs to
+ * one platform, so only the achievement's own platform's collections count.
  *
  * @param {string|null} userId the owner (always the signed-in player here)
  * @param {object|null} item an achievement row (provider, gameId, achievementId)
@@ -56,30 +58,35 @@ export function useCollectionMembership(userId, item, enabled) {
   const list = useCollectionList(userId, enabled)
   const key = item ? itemKey(item) : ''
   const ref = useMemo(() => (item ? itemRef(item) : null), [item])
-  const ids = useMemo(() => list.items.map((c) => c.id), [list.items])
+  // Only this achievement's platform's collections are offered.
+  const own = useMemo(
+    () => (item ? collectionsFor(list.items, item.provider) : []),
+    [list.items, item],
+  )
+  const ids = useMemo(() => own.map((c) => c.id), [own])
   const idsKey = ids.join('|')
 
   const [reads, setReads] = useState({ key: '', map: EMPTY })
   const current = reads.key === key ? reads.map : null
   const member = useMemo(() => {
     if (!enabled || !key) return EMPTY
-    const seeded = seedMembership(list.items, key)
+    const seeded = seedMembership(own, key)
     if (!current) return seeded
     for (const [id, value] of current) seeded.set(id, value)
     return seeded
-  }, [enabled, key, list.items, current])
+  }, [enabled, key, own, current])
 
   const setOne = useCallback(
     (id, value) => {
       setReads((prev) => {
-        const base = prev.key === key ? prev.map : seedMembership(list.items, key)
+        const base = prev.key === key ? prev.map : seedMembership(own, key)
         if (base.get(id) === value) return prev.key === key ? prev : { key, map: base }
         const next = new Map(base)
         next.set(id, value)
         return { key, map: next }
       })
     },
-    [key, list.items],
+    [key, own],
   )
 
   // Refresh each collection's cached items (a cache hit costs nothing).
@@ -123,9 +130,15 @@ export function useCollectionMembership(userId, item, enabled) {
   const toggle = useCallback(
     async (id) => {
       if (!ref || busy.current.has(id)) return
+      const was = member.get(id) === true
+      // A collection is never left empty: the only achievement in it stays,
+      // and the server is not asked.
+      if (was && (own.find((c) => c.id === id)?.itemCount ?? 0) <= 1) {
+        showToast(LAST_ERROR, 'info')
+        return
+      }
       busy.current.add(id)
       writing.current += 1
-      const was = member.get(id) === true
       hapticImpact('Light')
       setOne(id, !was)
       try {
@@ -135,42 +148,32 @@ export function useCollectionMembership(userId, item, enabled) {
       } catch (err) {
         console.error('[achievements] collect failed:', err)
         setOne(id, was)
-        showToast(err?.message === 'collection_full' ? FULL_ERROR : SAVE_ERROR, 'error')
+        if (err?.message === 'collection_last_item') showToast(LAST_ERROR, 'info')
+        else showToast(err?.message === 'collection_full' ? FULL_ERROR : SAVE_ERROR, 'error')
       } finally {
         writing.current -= 1
         busy.current.delete(id)
       }
     },
-    [ref, member, setOne, bump],
+    [ref, member, own, setOne, bump],
   )
 
-  // A collection that was just made, with the item already in it.
-  const addToCreated = useCallback(
-    async (created) => {
-      if (!ref) return
-      list.mutate((items) => [{ ...created, itemCount: 1 }, ...items.filter((c) => c.id !== created.id)])
-      writing.current += 1
+  // A collection that was just made: it already holds this achievement (it
+  // was created with it), so there is nothing to write.
+  const addCreated = useCallback(
+    (created) => {
+      list.mutate((items) => [created, ...items.filter((c) => c.id !== created.id)])
       setOne(created.id, true)
-      try {
-        await addToCollection(created.id, ref)
-      } catch (err) {
-        console.error('[achievements] collect failed:', err)
-        setOne(created.id, false)
-        list.mutate((items) => items.map((c) => (c.id === created.id ? { ...c, itemCount: 0 } : c)))
-        showToast(err?.message === 'collection_full' ? FULL_ERROR : SAVE_ERROR, 'error')
-      } finally {
-        writing.current -= 1
-      }
     },
-    [ref, list, setOne],
+    [list, setOne],
   )
 
   let inAny = false
   for (const value of member.values()) if (value) inAny = true
 
   return useMemo(
-    () => ({ list, member, inAny, toggle, addToCreated }),
-    [list, member, inAny, toggle, addToCreated],
+    () => ({ list, own, item, member, inAny, toggle, addCreated }),
+    [list, own, item, member, inAny, toggle, addCreated],
   )
 }
 
@@ -187,45 +190,50 @@ function RowSkeletons() {
 }
 
 /**
- * The "Add to collection" popup (opened from the achievement popup's Collect
- * tile). One row per collection with a check when the achievement is in it;
- * a tap adds or removes at once. "New collection" opens the create popup and
- * puts the achievement in what it makes. Done closes.
+ * The Collect popup (opened from the achievement popup's Collect tile). One
+ * row per collection on this achievement's platform, with a check when the
+ * achievement is in it; a tap adds or removes at once (the last achievement of
+ * a collection cannot be taken out). "New collection" opens the naming step
+ * with this achievement as the one pick. Done closes.
  *
  * Props:
  *   isOpen, onClose
  *   collect   useCollectionMembership(...) of the achievement being shown
  */
 function AchievementCollectPickerModal({ isOpen, onClose, collect }) {
-  const { list, member, toggle, addToCreated } = collect
+  const { list, own, item, member, toggle, addCreated } = collect
   const [createOpen, setCreateOpen] = useState(false)
 
-  // The create popup sits over this one: Escape closes only the top one.
+  // The naming popup sits over this one: Escape closes only the top one.
   const createOpenRef = useRef(false)
   createOpenRef.current = createOpen
   const closePicker = useCallback(() => {
     if (!createOpenRef.current) onClose()
   }, [onClose])
 
+  const platform = item ? PLATFORM_NAMES[item.provider] || item.provider : ''
+  const caption = item ? [item.name, platform].filter(Boolean).join(' · ') : ''
+
   return (
     <>
-      <CenteredModal isOpen={isOpen} onClose={closePicker} ariaLabel="Add to collection" maxWidth={360} grab={false}>
+      <CenteredModal isOpen={isOpen} onClose={closePicker} ariaLabel="Collect" maxWidth={360} grab={false}>
         <div className="qa-cmp-topbar">
           <span className="ach-collect__slot" aria-hidden="true" />
-          <span className="qa-cmp-topbar-title">Add to collection</span>
+          <span className="qa-cmp-topbar-title">Collect</span>
           <span className="ach-collect__slot ach-collect__slot--end">
             <AchTextAction onClick={onClose}>Done</AchTextAction>
           </span>
         </div>
 
         <div className="cm-scroll ach-collect">
+          {caption ? <p className="ach-collect__caption">{caption}</p> : null}
           {list.error ? (
             <InlineErrorBanner message={LOAD_ERROR} onRetry={list.retry} />
           ) : !list.loaded ? (
             <RowSkeletons />
-          ) : list.items.length > 0 ? (
+          ) : own.length > 0 ? (
             <div className="ach-collect__list">
-              {list.items.map((collection) => {
+              {own.map((collection) => {
                 const on = member.get(collection.id) === true
                 const n = collection.itemCount
                 return (
@@ -239,7 +247,7 @@ function AchievementCollectPickerModal({ isOpen, onClose, collect }) {
                     <span className="ach-page__row-text">
                       <span className="ach-page__row-name">{collection.title}</span>
                       <span className="ach-page__row-sub">
-                        {n} {n === 1 ? 'achievement' : 'achievements'}
+                        {n} {achievementNoun(collection.provider, n)}
                       </span>
                     </span>
                     <span className="ach-collect__check" aria-hidden="true">
@@ -249,11 +257,9 @@ function AchievementCollectPickerModal({ isOpen, onClose, collect }) {
                 )
               })}
             </div>
-          ) : (
-            <p className="ach-collect__note">No collections yet</p>
-          )}
+          ) : null}
 
-          <AchButton fullWidth icon={<Plus />} onClick={() => setCreateOpen(true)}>
+          <AchButton fullWidth icon={<Plus />} disabled={!item} onClick={() => setCreateOpen(true)}>
             New collection
           </AchButton>
         </div>
@@ -262,7 +268,9 @@ function AchievementCollectPickerModal({ isOpen, onClose, collect }) {
       <AchievementCollectionModal
         isOpen={createOpen}
         onClose={() => setCreateOpen(false)}
-        onSaved={addToCreated}
+        provider={item?.provider}
+        seed={item}
+        onSaved={addCreated}
       />
     </>
   )

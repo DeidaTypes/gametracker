@@ -30,6 +30,8 @@ import {
   validViewConfig,
   itemKey,
   showcaseFor,
+  collectionsFor,
+  achievementNoun,
   buildTimeline,
   compareAchievements,
   askTitle,
@@ -941,4 +943,42 @@ test('showcaseFor', () => {
   const before = picks.slice()
   showcaseFor(picks, 'all', ['xbox', 'psn', 'steam'])
   assert.deepEqual(picks, before)
+})
+
+test('collectionsFor', () => {
+  const made = (id, provider) => ({ id, provider })
+  // newest first, as the server hands them back
+  const list = [made('c1', 'xbox'), made('c2', 'psn'), made('c3', 'xbox'), made('c4', 'steam')]
+  const ids = (items) => items.map((c) => c.id)
+
+  // one platform: only its collections, order unchanged
+  assert.deepEqual(ids(collectionsFor(list, 'xbox')), ['c1', 'c3'])
+  assert.deepEqual(ids(collectionsFor(list, 'psn')), ['c2'])
+  assert.deepEqual(ids(collectionsFor(list, 'steam')), ['c4'])
+  // a platform with none shows nothing (never a fallback)
+  assert.deepEqual(collectionsFor([made('c1', 'xbox')], 'steam'), [])
+  // 'all', null and undefined: every collection, order unchanged
+  assert.deepEqual(ids(collectionsFor(list, 'all')), ['c1', 'c2', 'c3', 'c4'])
+  assert.deepEqual(ids(collectionsFor(list, null)), ['c1', 'c2', 'c3', 'c4'])
+  assert.deepEqual(ids(collectionsFor(list, undefined)), ['c1', 'c2', 'c3', 'c4'])
+  // one with no provider is never on a platform tab, but is on All
+  const odd = [made('a', null), made('b', 'xbox')]
+  assert.deepEqual(ids(collectionsFor(odd, 'xbox')), ['b'])
+  assert.deepEqual(ids(collectionsFor(odd, 'all')), ['a', 'b'])
+  // bad input is an empty list, and the input is never changed
+  assert.deepEqual(collectionsFor(undefined, 'xbox'), [])
+  assert.deepEqual(collectionsFor(null, 'all'), [])
+  const before = list.slice()
+  const out = collectionsFor(list, 'all')
+  assert.notEqual(out, list)
+  assert.deepEqual(list, before)
+})
+
+test('achievementNoun', () => {
+  assert.equal(achievementNoun('xbox', 2), 'achievements')
+  assert.equal(achievementNoun('steam', 1), 'achievement')
+  assert.equal(achievementNoun('psn', 2), 'trophies')
+  assert.equal(achievementNoun('psn', 1), 'trophy')
+  assert.equal(achievementNoun('psn', 0), 'trophies')
+  assert.equal(achievementNoun('xbox'), 'achievements')
 })

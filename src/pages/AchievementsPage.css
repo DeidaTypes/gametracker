@@ -560,12 +560,6 @@
   margin-left: calc(-1 * var(--space-8));
 }
 
-.ach-page__ccard-empty {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-}
-
 .ach-page__ccard-title {
   display: -webkit-box;
   margin-top: calc(var(--space-8) + var(--space-2));

@@ -339,6 +339,27 @@ export function showcaseFor(picks, provider, providers) {
 }
 
 /**
+ * One platform's collections, or every collection for the All tab. A provider
+ * id keeps only the collections made on that platform; 'all' or null keeps
+ * them all. The order given is kept. Returns a new array.
+ */
+export function collectionsFor(collections, provider) {
+  const list = Array.isArray(collections) ? collections.filter(Boolean) : []
+  if (!provider || provider === 'all') return list
+  return list.filter((collection) => collection.provider === provider)
+}
+
+/**
+ * "achievement(s)" or, on PlayStation, "trophy / trophies". `count` picks the
+ * singular (1) or the plural (anything else).
+ */
+export function achievementNoun(provider, count = 2) {
+  const one = count === 1
+  if (provider === 'psn') return one ? 'trophy' : 'trophies'
+  return one ? 'achievement' : 'achievements'
+}
+
+/**
  * One game's list for a tab ('unlocked' | 'locked') and chip ('all' | 'rare' |
  * 'notes'). 'rare' keeps rare, very rare and ultra rare (an unknown percent is
  * not rare). 'notes' keeps items whose itemKey is in `noteKeys` (a Set; no Set

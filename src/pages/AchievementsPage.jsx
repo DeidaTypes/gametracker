@@ -1,7 +1,7 @@
 import React, { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { LuChevronLeft } from 'react-icons/lu'
-import { Gamepad2, Layers, Pin, Plus, SlidersHorizontal } from 'lucide-react'
+import { Gamepad2, Pin, Plus, SlidersHorizontal } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { useProfileRouteUser } from '../hooks/useProfileRouteUser'
 import { getProfile } from '../services/profileService'
@@ -29,6 +29,8 @@ import {
   ACHIEVEMENT_PROVIDERS,
   PLATFORM_NAMES,
   RARITY_LABEL,
+  achievementNoun,
+  collectionsFor,
   formatCount,
   formatHours,
   formatLastPlayed,
@@ -258,6 +260,9 @@ function AllTab({
   notes,
   showcase,
   showcaseOn,
+  collections,
+  collectionsOn,
+  onNewCollection,
   isOwnProfile,
   onRetryShowcase,
   onSelectTab,
@@ -266,6 +271,7 @@ function AllTab({
   initialCount,
   onViewChange,
 }) {
+  const openCollection = useOpenCollection(onViewChange)
   const [sort, setSort] = useState(() => validSort(UNLOCK_SORTS, initialSort, 'rarest'))
   const [sortOpen, setSortOpen] = useState(false)
   const [retry, setRetry] = useState(0)
@@ -381,6 +387,17 @@ function AllTab({
           isOwnProfile={isOwnProfile}
           onRetry={onRetryShowcase}
           onOpenItem={onOpenItem}
+        />
+      ) : null}
+
+      {collectionsOn ? (
+        <CollectionsSection
+          collections={collections}
+          provider="all"
+          isOwnProfile={isOwnProfile}
+          labeled
+          onNew={onNewCollection}
+          onOpen={openCollection}
         />
       ) : null}
 
@@ -645,33 +662,94 @@ function RareCard({ item, onOpen, platform }) {
   )
 }
 
-/** One collection in the Collections row: up to three overlapping icons, title, count. */
-function CollectionCard({ collection, own, onOpen }) {
+/**
+ * One collection in the Collections row: up to three overlapping icons, title,
+ * count ("trophies" on PlayStation). `platform` puts the small platform label
+ * under it (the All tab), like the pins.
+ */
+function CollectionCard({ collection, own, platform, onOpen }) {
   const count = collection.itemCount
-  const sub = `${count} ${count === 1 ? 'achievement' : 'achievements'}`
+  const sub = `${count} ${achievementNoun(collection.provider, count)}`
   return (
     <button type="button" className="ach-page__ccard" onClick={() => onOpen(collection)}>
       <span className="ach-page__ccard-icons" aria-hidden="true">
-        {collection.preview.length > 0 ? (
-          collection.preview.map((entry, i) => (
-            <span key={i} className="ach-page__ccard-icon">
-              <AchievementIcon iconUrl={entry.iconUrl} size={34} radius={10} trophySize={16} />
-            </span>
-          ))
-        ) : (
-          <span className="ach-page__ccard-icon">
-            <span className="ach-icon ach-icon--well ach-page__ccard-empty">
-              <Layers size={16} />
-            </span>
+        {collection.preview.map((entry, i) => (
+          <span key={i} className="ach-page__ccard-icon">
+            <AchievementIcon iconUrl={entry.iconUrl} size={34} radius={10} trophySize={16} />
           </span>
-        )}
+        ))}
       </span>
       <span className="ach-page__ccard-title">{collection.title}</span>
       <span className="ach-page__ccard-sub">
         {sub}
         {own && !collection.isPublic ? ' · private' : ''}
       </span>
+      {platform ? <span className="ach-page__rcard-platform">{platform}</span> : null}
     </button>
+  )
+}
+
+/**
+ * Opens a collection's page. Records where the list is first, so Back lands
+ * here. Both tabs use it.
+ */
+function useOpenCollection(onViewChange) {
+  const navigate = useNavigate()
+  const location = useLocation()
+  return useCallback(
+    (collection) => {
+      onViewChange({ scrollTop: mainScrollTop() })
+      navigate(
+        `${location.pathname.replace(/\/+$/, '')}/collection/${encodeURIComponent(collection.id)}`,
+        { state: { collection } },
+      )
+    },
+    [navigate, location.pathname, onViewChange],
+  )
+}
+
+/**
+ * The Collections section of a tab. A platform tab shows that platform's
+ * collections only; All shows every one, each with its platform label
+ * (`labeled`). The owner always gets the section, with the New card at the end;
+ * a visitor gets it only when there is a public one to show.
+ */
+function CollectionsSection({ collections, provider, isOwnProfile, labeled, onNew, onOpen }) {
+  const shown = collectionsFor(collections.items, provider).filter(
+    (collection) => isOwnProfile || collection.isPublic,
+  )
+  if (!isOwnProfile && !(collections.loaded && shown.length > 0)) return null
+  return (
+    <>
+      <div className="ach-page__section">
+        <h2 className="ach-page__section-title">Collections</h2>
+      </div>
+      {collections.error ? (
+        <div className="ach-page__inline">
+          <InlineErrorBanner message={LOAD_ERROR} onRetry={collections.retry} />
+        </div>
+      ) : (
+        <Arrive ready={collections.loaded} placeholder={<CollectionSkeletons />}>
+          <div className="ach-page__rare">
+            {shown.map((collection) => (
+              <CollectionCard
+                key={collection.id}
+                collection={collection}
+                own={isOwnProfile}
+                platform={labeled ? PLATFORM_NAMES[collection.provider] || collection.provider : undefined}
+                onOpen={onOpen}
+              />
+            ))}
+            {isOwnProfile ? (
+              <button type="button" className="ach-page__ccard ach-page__ccard--new" onClick={onNew}>
+                <Plus size={20} aria-hidden="true" />
+                <span>New</span>
+              </button>
+            ) : null}
+          </div>
+        </Arrive>
+      )}
+    </>
   )
 }
 
@@ -1077,6 +1155,7 @@ function PlatformTab({
 }) {
   const navigate = useNavigate()
   const location = useLocation()
+  const openCollection = useOpenCollection(onViewChange)
   const provider = row.provider
   const [retry, setRetry] = useState(0)
   const [gamesSort, setGamesSort] = useState(() => validSort(GAME_SORTS, initialSort, 'recent'))
@@ -1271,57 +1350,18 @@ function PlatformTab({
     />
   )
 
-  // Collections: the owner's own (private ones too) with a New card at the end;
-  // a visitor gets the public ones, and nothing at all when there are none.
-  const openCollection = (collection) => {
-    // Record where the list is before leaving, so Back lands here.
-    onViewChange({ scrollTop: mainScrollTop() })
-    navigate(
-      `${location.pathname.replace(/\/+$/, '')}/collection/${encodeURIComponent(collection.id)}`,
-      { state: { collection } },
-    )
-  }
-  const shownCollections = isOwnProfile
-    ? collections.items
-    : collections.items.filter((collection) => collection.isPublic)
-  let collectionsBlock = null
-  if (isOwnProfile || (collections.loaded && shownCollections.length > 0)) {
-    collectionsBlock = (
-      <>
-        <div className="ach-page__section">
-          <h2 className="ach-page__section-title">Collections</h2>
-        </div>
-        {collections.error ? (
-          <div className="ach-page__inline">
-            <InlineErrorBanner message={LOAD_ERROR} onRetry={collections.retry} />
-          </div>
-        ) : (
-          <Arrive ready={collections.loaded} placeholder={<CollectionSkeletons />}>
-            <div className="ach-page__rare">
-              {shownCollections.map((collection) => (
-                <CollectionCard
-                  key={collection.id}
-                  collection={collection}
-                  own={isOwnProfile}
-                  onOpen={openCollection}
-                />
-              ))}
-              {isOwnProfile ? (
-                <button
-                  type="button"
-                  className="ach-page__ccard ach-page__ccard--new"
-                  onClick={onNewCollection}
-                >
-                  <Plus size={20} aria-hidden="true" />
-                  <span>New</span>
-                </button>
-              ) : null}
-            </div>
-          </Arrive>
-        )}
-      </>
-    )
-  }
+  // Collections: only this platform's. The owner's include private ones and
+  // end with a New card; a visitor gets the public ones, or nothing at all.
+  const collectionsBlock = (
+    <CollectionsSection
+      collections={collections}
+      provider={provider}
+      isOwnProfile={isOwnProfile}
+      labeled={false}
+      onNew={onNewCollection}
+      onOpen={openCollection}
+    />
+  )
 
   const rarestBlock =
     !rareReady || rare.items.length > 0 ? (
@@ -1546,6 +1586,8 @@ function AchievementsPage() {
   )
   // The Showcase section's switch in Customize also hides it on the All tab.
   const showcaseOn = layout.sections.find((section) => section.id === 'showcase')?.on !== false
+  // Likewise the Collections section's switch hides it on the All tab.
+  const collectionsOn = layout.sections.find((section) => section.id === 'collections')?.on !== false
 
   // Every platform's pins (each tab shows its own, All shows them all). The
   // owner and a visitor read the same thing: only what was pinned.
@@ -1779,6 +1821,9 @@ function AchievementsPage() {
               notes={marks.notes}
               showcase={showcase}
               showcaseOn={showcaseOn}
+              collections={collections}
+              collectionsOn={collectionsOn}
+              onNewCollection={() => setCollectionOpen(true)}
               isOwnProfile={isOwnProfile}
               onRetryShowcase={() => setShowcaseRetry((n) => n + 1)}
               onSelectTab={pick}
@@ -1868,6 +1913,9 @@ function AchievementsPage() {
           <AchievementCollectionModal
             isOpen={collectionOpen}
             onClose={() => setCollectionOpen(false)}
+            userId={userId}
+            provider={tab === 'all' ? null : tab}
+            providers={visibleRows.map((row) => row.provider)}
             onSaved={(created) =>
               collections.mutate((items) => [created, ...items.filter((c) => c.id !== created.id)])
             }
