@@ -194,13 +194,32 @@ export function steamErrorIsRateLimit(message) {
 }
 
 /**
- * Appids to stop retrying: those in failedThisRun whose failure count in
- * appFails (appid -> count) has reached `limit`. Only when savedThisRun > 0,
- * because Steam answered for other games in the same run, so the problem is
- * that one game and not Steam. Otherwise [].
+ * Reorders pending appids so games Steam never failed on come first, in their
+ * existing order, then failing games by fail count ascending (ties keep their
+ * order). appFails is appid -> count. Never drops or adds an appid.
  */
-export function appsToGiveUp(failedThisRun, appFails, savedThisRun, limit = 3) {
-  if (!(Number(savedThisRun) > 0)) return []
+export function orderPendingByFails(pending, appFails) {
+  const list = Array.isArray(pending) ? pending : []
+  const counts = appFails && typeof appFails === 'object' ? appFails : {}
+  const failsOf = (appid) => {
+    const n = Number(counts[appid])
+    return n > 0 ? n : 0
+  }
+  return list
+    .map((appid, index) => ({ appid, index, fails: failsOf(appid) }))
+    .sort((a, b) => a.fails - b.fails || a.index - b.index)
+    .map(({ appid }) => appid)
+}
+
+/**
+ * Appids to stop retrying: those in failedThisRun whose failure count in
+ * appFails (appid -> count) has reached `limit`. Only when Steam has answered
+ * for this account, either in this run (savedThisRun > 0) or in an earlier one
+ * (savedBefore > 0), because then the problem is that one game and not Steam.
+ * Otherwise [].
+ */
+export function appsToGiveUp(failedThisRun, appFails, savedThisRun, savedBefore, limit = 3) {
+  if (!(Number(savedThisRun) > 0) && !(Number(savedBefore) > 0)) return []
   const counts = appFails && typeof appFails === 'object' ? appFails : {}
   return (Array.isArray(failedThisRun) ? failedThisRun : [])
     .filter((appid) => Number(counts[appid]) >= limit)

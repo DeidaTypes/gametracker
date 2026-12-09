@@ -7,6 +7,7 @@ import {
   isValidCheckAuth,
   newNonce,
   openIdLoginUrl,
+  orderPendingByFails,
   pickIgdbMatches,
   readOpenIdReturn,
   steamAchievementOutcome,
@@ -324,20 +325,72 @@ describe('appsToGiveUp', () => {
   it('returns only the failed apps at the limit', () => {
     const failed = [111, 222, 333]
     const fails = { 111: 3, 222: 2, 333: 4, 444: 9 }
-    assert.deepEqual(appsToGiveUp(failed, fails, 5), [111, 333])
+    assert.deepEqual(appsToGiveUp(failed, fails, 5, 0), [111, 333])
   })
 
   it('honours a custom limit', () => {
-    assert.deepEqual(appsToGiveUp([111, 222], { 111: 1, 222: 2 }, 1, 2), [222])
+    assert.deepEqual(appsToGiveUp([111, 222], { 111: 1, 222: 2 }, 1, 0, 2), [222])
   })
 
-  it('is empty when nothing was saved this run', () => {
-    assert.deepEqual(appsToGiveUp([111], { 111: 3 }, 0), [])
+  it('gives up when only an earlier run saved titles', () => {
+    assert.deepEqual(appsToGiveUp([111, 222], { 111: 3, 222: 1 }, 0, 4), [111])
+  })
+
+  it('gives up when both this run and earlier runs saved titles', () => {
+    assert.deepEqual(appsToGiveUp([111], { 111: 3 }, 2, 7), [111])
+  })
+
+  it('is empty when Steam has never answered for this account', () => {
+    assert.deepEqual(appsToGiveUp([111], { 111: 3 }, 0, 0), [])
+    assert.deepEqual(appsToGiveUp([111], { 111: 3 }, 0, undefined), [])
   })
 
   it('survives odd input', () => {
-    assert.deepEqual(appsToGiveUp(null, { 111: 3 }, 2), [])
-    assert.deepEqual(appsToGiveUp([111], null, 2), [])
-    assert.deepEqual(appsToGiveUp([111], { 111: 3 }, undefined), [])
+    assert.deepEqual(appsToGiveUp(null, { 111: 3 }, 2, 0), [])
+    assert.deepEqual(appsToGiveUp([111], null, 2, 0), [])
+    assert.deepEqual(appsToGiveUp([111], { 111: 3 }, undefined, undefined), [])
+    assert.deepEqual(appsToGiveUp([111], { 111: 3 }, 'x', null), [])
+  })
+})
+
+describe('orderPendingByFails', () => {
+  it('keeps never-failed apps first in their order, then failing by count', () => {
+    const pending = [10, 20, 30, 40, 50, 60]
+    const fails = { 10: 2, 30: 1, 50: 1 }
+    assert.deepEqual(orderPendingByFails(pending, fails), [20, 40, 60, 30, 50, 10])
+  })
+
+  it('is stable for equal counts', () => {
+    assert.deepEqual(orderPendingByFails([3, 1, 2], { 1: 2, 2: 2, 3: 2 }), [3, 1, 2])
+  })
+
+  it('leaves the order alone when nothing failed', () => {
+    assert.deepEqual(orderPendingByFails([5, 4, 6], {}), [5, 4, 6])
+    assert.deepEqual(orderPendingByFails([5, 4, 6], { 9: 3 }), [5, 4, 6])
+  })
+
+  it('treats zero, negative and junk counts as no failures', () => {
+    assert.deepEqual(orderPendingByFails([1, 2, 3, 4], { 1: 0, 2: -1, 3: 'x', 4: 1 }), [1, 2, 3, 4])
+    assert.deepEqual(orderPendingByFails([4, 1, 2], { 4: 1, 1: 0 }), [1, 2, 4])
+  })
+
+  it('never drops or adds appids', () => {
+    const pending = [7, 8, 9, 8]
+    const out = orderPendingByFails(pending, { 7: 5, 9: 1, 99: 2 })
+    assert.deepEqual([...out].sort(), [...pending].sort())
+    assert.equal(out.length, pending.length)
+  })
+
+  it('does not mutate its input', () => {
+    const pending = [1, 2, 3]
+    orderPendingByFails(pending, { 1: 1 })
+    assert.deepEqual(pending, [1, 2, 3])
+  })
+
+  it('survives odd input', () => {
+    assert.deepEqual(orderPendingByFails([], { 1: 1 }), [])
+    assert.deepEqual(orderPendingByFails(null, {}), [])
+    assert.deepEqual(orderPendingByFails(undefined, undefined), [])
+    assert.deepEqual(orderPendingByFails([2, 1], null), [2, 1])
   })
 })

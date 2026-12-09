@@ -49,6 +49,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import {
   appsToGiveUp,
   changedApps,
+  orderPendingByFails,
   pickIgdbMatches,
   steamAchievementOutcome,
   steamErrorIsRateLimit,
@@ -423,7 +424,12 @@ async function syncSteamUser(db: any, row: any, deadline: number): Promise<strin
 
     // Apps already processed have seen[appid] updated, so this is exactly
     // what is left of the stored pending list plus anything played since.
-    const pending = changedApps(games, seen)
+    // Games Steam never failed on go first, so a stuck game cannot keep
+    // the front of the line.
+    // appid -> runs Steam failed to answer for that one app (kept in state).
+    const appFails: Record<string, number> = state.appFails && typeof state.appFails === 'object' ? { ...state.appFails } : {}
+    state.appFails = appFails
+    const pending = orderPendingByFails(changedApps(games, seen), appFails)
     state.pending = pending
 
     const igdbByApp = new Map<string, number>()
@@ -438,11 +444,8 @@ async function syncSteamUser(db: any, row: any, deadline: number): Promise<strin
 
     const processed: number[] = []
     let retryLater = false
-    // appid -> runs Steam failed to answer for that one app (kept in state).
-    const appFails: Record<string, number> = state.appFails && typeof state.appFails === 'object' ? { ...state.appFails } : {}
-    state.appFails = appFails
     const failedThisRun: number[] = []
-    let previousFailed = false
+    let failedInARow = 0
     while (state.pending.length && Date.now() < deadline) {
       const appid = state.pending[0]
       const game = byApp.get(appid)
@@ -460,22 +463,29 @@ async function syncSteamUser(db: any, row: any, deadline: number): Promise<strin
       }
       if (thrown && !steamErrorIsRateLimit(thrown.message)) {
         // Steam would not answer for this one app (timeout, network, 5xx).
-        // Set it aside for this run so it cannot block the others. Two misses
-        // in a row mean Steam itself is probably down: use the retry path.
-        if (previousFailed) {
-          console.error('[platform-sync] steam app', appid, 'will retry: status none')
+        // Set it aside for this run so it cannot block the others. Three in a
+        // row with nothing saved this run mean Steam itself is probably down:
+        // use the retry path, and do not hold those misses against the apps.
+        if (failedInARow >= 2 && processed.length === 0) {
+          console.error('[platform-sync] steam: 3 apps failed in a row, will retry')
+          for (const failed of failedThisRun) {
+            const left = (Number(appFails[String(failed)]) || 0) - 1
+            if (left > 0) appFails[String(failed)] = left
+            else delete appFails[String(failed)]
+          }
+          failedThisRun.length = 0
           retryLater = true
           break
         }
+        failedInARow++
         const fails = (Number(appFails[String(appid)]) || 0) + 1
         appFails[String(appid)] = fails
         console.error(`[platform-sync] steam app ${appid} failed (${fails}/${STEAM_APP_GIVE_UP}): ${thrown.message}`)
         state.pending.shift()
         failedThisRun.push(appid)
-        previousFailed = true
         continue
       }
-      previousFailed = false
+      failedInARow = 0
       let outcome = steamAchievementOutcome(ach?.status, ach?.data)
       if (outcome === 'retry') {
         console.error('[platform-sync] steam app', appid, 'will retry: status', ach?.status ?? 'none')
@@ -539,10 +549,19 @@ async function syncSteamUser(db: any, row: any, deadline: number): Promise<strin
       processed.push(appid)
     }
 
-    // An app that failed 3 runs while Steam answered for others is the
-    // problem, not Steam: write it empty and move on. It comes back when it
-    // is next played, because its last played time moves.
-    for (const appid of appsToGiveUp(failedThisRun, appFails, processed.length, STEAM_APP_GIVE_UP)) {
+    // An app that failed 3 runs while Steam has answered for this account
+    // (in this run or before) is the problem, not Steam: write it empty and
+    // move on. It comes back when it is next played, because its last played
+    // time moves.
+    let savedBefore = 0
+    if (failedThisRun.length) {
+      const { count, error: countErr } = await db.from('platform_titles')
+        .select('external_game_id', { count: 'exact', head: true })
+        .eq('user_id', userId).eq('provider', 'steam')
+      if (countErr) throw new Error(`title count: ${countErr.message}`)
+      savedBefore = count || 0
+    }
+    for (const appid of appsToGiveUp(failedThisRun, appFails, processed.length, savedBefore, STEAM_APP_GIVE_UP)) {
       const game = byApp.get(appid)
       const lastPlayed = Number(game?.rtime_last_played) || 0
       const titleRow: Record<string, unknown> = {
