@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import { LuBell } from 'react-icons/lu'
 import { Search, ChevronRight } from 'lucide-react'
 import AppShell from '../components/AppShell'
@@ -92,6 +92,7 @@ function readLoggedGamesCount() {
 
 function Home() {
   const navigate = useNavigate()
+  const location = useLocation()
   const { user } = useAuth()
   // Seeded synchronously from localStorage — there is nothing async to
   // wait on for these, so there is no reason to start the page on a
@@ -215,6 +216,49 @@ function Home() {
   // bypassing `refresh` it exposes) — this ref is only so pull-to-
   // refresh here can trigger that refetch without lifting the hook up.
   const pulseFeedRef = useRef(null)
+  const statusBarRef = useRef(null)
+
+  // Frosted status-bar strip: class toggled on the element (no setState per
+  // scroll). Same passive rAF-throttled listener pattern as HomePulseFeed.
+  const syncStatusBar = useCallback(() => {
+    const bar = statusBarRef.current
+    const main = document.querySelector('.main-content')
+    if (!bar || !main) return
+    const layer = bar.closest('.route-layer')
+    if (layer?.classList.contains('route-layer--kept')) {
+      bar.classList.remove('home-status-bar--visible')
+      return
+    }
+    const threshold =
+      parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue('--motion-tab-rise')
+      ) || 8
+    bar.classList.toggle('home-status-bar--visible', main.scrollTop > threshold)
+  }, [])
+
+  useEffect(() => {
+    const main = document.querySelector('.main-content')
+    if (!main) return undefined
+    let frame = 0
+    const onScroll = () => {
+      if (frame) return
+      frame = window.requestAnimationFrame(() => {
+        frame = 0
+        syncStatusBar()
+      })
+    }
+    main.addEventListener('scroll', onScroll, { passive: true })
+    syncStatusBar()
+    return () => {
+      main.removeEventListener('scroll', onScroll)
+      if (frame) window.cancelAnimationFrame(frame)
+    }
+  }, [syncStatusBar])
+
+  // Tab return restores scrollTop without necessarily firing scroll.
+  useEffect(() => {
+    syncStatusBar()
+  }, [location.pathname, syncStatusBar])
 
   // Re-reads the same synchronous localStorage sources used to seed
   // initial state above. There is no network here and never a reason to
@@ -312,7 +356,7 @@ function Home() {
     <AppShell>
       <PullToRefresh onRefresh={handlePullToRefresh}>
       <div className="home">
-        <div className="home-status-bar" aria-hidden="true" />
+        <div className="home-status-bar" ref={statusBarRef} aria-hidden="true" />
         <div className="home-body">
 
           {/* ── a. Header — compact single row ────────────────────────────

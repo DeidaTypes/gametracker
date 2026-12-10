@@ -15,19 +15,48 @@
   overflow-x: clip;
 }
 
-/* Frosted strip over the system status bar — no layout height; content
-   still scrolls beneath but no longer shows through the clock area. */
+/* Frosted strip over the system status bar — no layout height; hidden at
+   scroll top (opacity 0) and revealed once .main-content scrolls past
+   --motion-tab-rise. Parent .route-layer--kept hides it on other tabs. */
 .home-status-bar {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
   z-index: 10;
-  height: var(--safe-area-inset-top);
+  height: calc(var(--safe-area-inset-top) + var(--space-16));
   background: color-mix(in srgb, var(--color-bg-primary) 78%, transparent);
   backdrop-filter: blur(var(--blur-md));
   -webkit-backdrop-filter: blur(var(--blur-md));
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    black 0,
+    black calc(100% - var(--space-16)),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    black 0,
+    black calc(100% - var(--space-16)),
+    transparent 100%
+  );
+  opacity: 0;
+  transition: opacity var(--motion-tab-in) var(--ease-fade);
   pointer-events: none;
+}
+
+.home-status-bar--visible {
+  opacity: 1;
+}
+
+.route-layer--kept .home-status-bar {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-status-bar {
+    transition: none;
+  }
 }
 
 /* Ambient multi-hue wash — cobalt + purple + green glows behind the top
