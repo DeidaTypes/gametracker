@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Plus, X } from 'lucide-react'
+import { Check, X } from 'lucide-react'
 import CenteredModal from './CenteredModal'
-import { AchButton, AchChip, AchIconButton, AchTextAction } from './AchUi'
+import { AchButton, AchIconButton, AchTextAction } from './AchUi'
 import { showToast } from './Toast'
 import {
   deleteSavedView,
@@ -58,6 +58,36 @@ function onFlags(flags) {
 
 function gamesLabel(n) {
   return n === 1 ? 'Show 1 game' : `Show ${n} games`
+}
+
+const DEFAULT_SORT = 'recent'
+const DEFAULT_GROUP = 'none'
+
+// Short labels so three segments fit on one line; the full label stays the
+// accessible name.
+const GROUP_SHORT = { none: 'None', year: 'Year', progress: 'Progress' }
+
+const ARROW_STEP = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }
+
+/** Arrow keys move the choice (and focus) through a radiogroup, wrapping. */
+function moveChoice(e, ids, current, choose) {
+  const step = ARROW_STEP[e.key]
+  if (!step) return
+  e.preventDefault()
+  const at = Math.max(0, ids.indexOf(current))
+  const to = (at + step + ids.length) % ids.length
+  choose(ids[to])
+  e.currentTarget.querySelectorAll('[role="radio"]')[to]?.focus()
+}
+
+/** "Completion · 2 filters" from a saved view's real settings. */
+function viewSummary(view) {
+  const config = validViewConfig(view.config)
+  if (!config) return ''
+  const sortLabel = GAME_SORTS.find((s) => s.id === config.sort)?.label || ''
+  const n = GAME_FILTERS.filter((f) => config.flags[f.id]).length
+  const filtersLabel = n === 0 ? '' : n === 1 ? '1 filter' : `${n} filters`
+  return [sortLabel, filtersLabel].filter(Boolean).join(' \u00b7 ')
 }
 
 /**
@@ -123,8 +153,25 @@ function AchievementViewModal({ isOpen, onClose, games, value, onApply, userId, 
 
   const filters = GAME_FILTERS.filter((f) => !f.ownerOnly || isOwnProfile)
   const count = useMemo(() => filterGames(games, flags).length, [games, flags])
+  // How many games each filter matches on its own, by the same logic as above.
+  const filterCounts = useMemo(() => {
+    const out = {}
+    GAME_FILTERS.forEach((f) => {
+      if (f.ownerOnly && !isOwnProfile) return
+      out[f.id] = filterGames(games, { [f.id]: true }).length
+    })
+    return out
+  }, [games, isOwnProfile])
+  const dirty =
+    sort !== DEFAULT_SORT || group !== DEFAULT_GROUP || GAME_FILTERS.some((f) => flags[f.id])
 
   const toggle = (id) => setFlags((prev) => ({ ...prev, [id]: !prev[id] }))
+
+  const reset = () => {
+    setSort(DEFAULT_SORT)
+    setGroup(DEFAULT_GROUP)
+    setFlags(cleanFlags({}))
+  }
 
   const apply = () => {
     onApply({ sort, group, flags })
@@ -176,133 +223,201 @@ function AchievementViewModal({ isOpen, onClose, games, value, onApply, userId, 
     setSaving(false)
   }
 
+  const sortIds = GAME_SORTS.map((o) => o.id)
+  const groupIds = GAME_GROUPS.map((o) => o.id)
+  const showViews = isOwnProfile && (views.length > 0 || adding)
+
   return (
     <CenteredModal isOpen={isOpen} onClose={onClose} ariaLabel="View" maxWidth={360} grab={false}>
-      <div className="qa-cmp-topbar">
+      <div className="qa-cmp-topbar ach-view__bar">
         <span className="ach-view__slot">
-          <AchTextAction onClick={onClose}>Cancel</AchTextAction>
+          <AchTextAction className="ach-view__bar-btn" onClick={onClose}>
+            Cancel
+          </AchTextAction>
         </span>
         <span className="qa-cmp-topbar-title">View</span>
         <span className="ach-view__slot ach-view__slot--end">
-          <AchTextAction onClick={apply}>Done</AchTextAction>
+          <AchTextAction className="ach-view__bar-btn ach-view__bar-btn--done" onClick={apply}>
+            Done
+          </AchTextAction>
         </span>
       </div>
 
       <div className="cm-scroll ach-view">
         <p className="ach-view__label" id="ach-view-sort">
-          Sort
+          Sort by
         </p>
-        <div className="ach-view__chips" role="group" aria-labelledby="ach-view-sort">
-          {GAME_SORTS.map((option) => (
-            <AchChip
-              key={option.id}
-              selected={sort === option.id}
-              onClick={() => setSort(option.id)}
-            >
-              {option.label}
-            </AchChip>
-          ))}
+        <div
+          className="ach-view__group"
+          role="radiogroup"
+          aria-labelledby="ach-view-sort"
+          onKeyDown={(e) => moveChoice(e, sortIds, sort, setSort)}
+        >
+          {GAME_SORTS.map((option) => {
+            const on = sort === option.id
+            return (
+              <button
+                key={option.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                tabIndex={on ? 0 : -1}
+                className="ach-view__row"
+                onClick={() => setSort(option.id)}
+              >
+                <span className="ach-view__row-text">{option.label}</span>
+                <Check className="ach-view__tick" aria-hidden="true" strokeWidth={2.4} />
+              </button>
+            )
+          })}
         </div>
 
         <p className="ach-view__label" id="ach-view-group">
           Group by
         </p>
-        <div className="ach-view__chips" role="group" aria-labelledby="ach-view-group">
-          {GAME_GROUPS.map((option) => (
-            <AchChip
-              key={option.id}
-              selected={group === option.id}
-              onClick={() => setGroup(option.id)}
-            >
-              {option.label}
-            </AchChip>
-          ))}
+        <div
+          className="ach-view__seg"
+          role="radiogroup"
+          aria-labelledby="ach-view-group"
+          onKeyDown={(e) => moveChoice(e, groupIds, group, setGroup)}
+        >
+          {GAME_GROUPS.map((option) => {
+            const on = group === option.id
+            return (
+              <button
+                key={option.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                aria-label={option.label}
+                tabIndex={on ? 0 : -1}
+                className="ach-view__seg-option"
+                onClick={() => setGroup(option.id)}
+              >
+                {GROUP_SHORT[option.id] || option.label}
+              </button>
+            )
+          })}
         </div>
 
         <p className="ach-view__label" id="ach-view-show">
           Show only
         </p>
-        <div className="ach-view__chips" role="group" aria-labelledby="ach-view-show">
-          {filters.map((option) => (
-            <AchChip
-              key={option.id}
-              selected={flags[option.id]}
-              onClick={() => toggle(option.id)}
-            >
-              {option.label}
-            </AchChip>
-          ))}
+        <div className="ach-view__group" role="group" aria-labelledby="ach-view-show">
+          {filters.map((option) => {
+            const n = filterCounts[option.id]
+            return (
+              <button
+                key={option.id}
+                type="button"
+                role="checkbox"
+                aria-checked={Boolean(flags[option.id])}
+                aria-label={`${option.label}, ${n === 1 ? '1 game' : `${n} games`}`}
+                className="ach-view__row"
+                onClick={() => toggle(option.id)}
+              >
+                <span className="ach-view__row-text">{option.label}</span>
+                <span className="ach-view__count" aria-hidden="true">
+                  {n}
+                </span>
+                <span className="ach-view__box" aria-hidden="true">
+                  <Check className="ach-view__box-tick" strokeWidth={2.4} />
+                </span>
+              </button>
+            )
+          })}
         </div>
 
         {isOwnProfile ? (
           <>
-            <p className="ach-view__label" id="ach-view-saved">
-              Saved views
-            </p>
-            {views.length > 0 ? (
-              <ul className="ach-view__views" aria-labelledby="ach-view-saved">
-                {views.map((view) => (
-                  <li key={view.id} className="ach-view__view">
-                    <span className="ach-view__view-name">{view.name}</span>
-                    <AchTextAction
-                      disabled={!validViewConfig(view.config)}
-                      onClick={() => applyView(view)}
-                    >
-                      Apply
-                    </AchTextAction>
-                    <AchIconButton
-                      label="Delete view"
-                      icon={<X aria-hidden="true" />}
-                      onClick={() => removeView(view)}
-                    />
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-
-            {adding ? (
-              <div className="ach-view__add">
-                <input
-                  className="ach-view__name"
-                  type="text"
-                  value={name}
-                  maxLength={VIEW_NAME_MAX}
-                  placeholder="View name"
-                  aria-label="View name"
-                  autoFocus
-                  onChange={(e) => setName(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') submitView()
-                  }}
-                />
-                <AchButton
-                  variant="primary"
-                  disabled={saving || trimmed.length < 1}
-                  onClick={submitView}
-                >
-                  Save
-                </AchButton>
-              </div>
-            ) : (
-              <AchButton
-                fullWidth
-                icon={<Plus />}
+            <div className="ach-view__label ach-view__label--action">
+              <span id="ach-view-saved">Saved views</span>
+              <AchTextAction
+                className="ach-view__head-action"
+                disabled={adding}
                 onClick={() => {
                   setAdding(true)
                   setFull(false)
                 }}
               >
-                Save this view
-              </AchButton>
-            )}
+                Save current
+              </AchTextAction>
+            </div>
+            {showViews ? (
+              <ul className="ach-view__group ach-view__views" aria-labelledby="ach-view-saved">
+                {adding ? (
+                  <li className="ach-view__add">
+                    <input
+                      className="ach-view__name"
+                      type="text"
+                      value={name}
+                      maxLength={VIEW_NAME_MAX}
+                      placeholder="View name"
+                      aria-label="View name"
+                      autoFocus
+                      onChange={(e) => setName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') submitView()
+                      }}
+                    />
+                    <AchTextAction
+                      className="ach-view__inline-action"
+                      disabled={saving || trimmed.length < 1}
+                      onClick={submitView}
+                    >
+                      Save
+                    </AchTextAction>
+                    <AchTextAction
+                      className="ach-view__inline-action ach-view__inline-action--quiet"
+                      onClick={() => {
+                        setAdding(false)
+                        setName('')
+                        setFull(false)
+                      }}
+                    >
+                      Cancel
+                    </AchTextAction>
+                  </li>
+                ) : null}
+                {views.map((view) => {
+                  const valid = Boolean(validViewConfig(view.config))
+                  const summary = viewSummary(view)
+                  return (
+                    <li key={view.id} className="ach-view__view">
+                      <button
+                        type="button"
+                        className="ach-view__row ach-view__view-apply"
+                        disabled={!valid}
+                        onClick={() => applyView(view)}
+                      >
+                        <span className="ach-view__row-text">{view.name}</span>
+                        {summary ? <span className="ach-view__count">{summary}</span> : null}
+                      </button>
+                      <AchIconButton
+                        className="ach-view__delete"
+                        label={`Delete view ${view.name}`}
+                        icon={<X aria-hidden="true" />}
+                        onClick={() => removeView(view)}
+                      />
+                    </li>
+                  )
+                })}
+              </ul>
+            ) : null}
             {full ? <p className="ach-view__error">{VIEWS_FULL}</p> : null}
           </>
         ) : null}
+      </div>
 
+      <div className="ach-view__foot">
+        {dirty ? (
+          <AchTextAction className="ach-view__reset" onClick={reset}>
+            Reset
+          </AchTextAction>
+        ) : null}
         <AchButton
           variant="primary"
-          fullWidth
-          className="ach-view__apply"
+          className="ach-view__go"
           disabled={count === 0}
           onClick={apply}
         >

@@ -1,92 +1,278 @@
 /* ============================================================
    Achievements View popup (sort, group and filter for the Games list,
-   plus your saved views). Every control is an AchUi kit component; this
-   file only lays them out. The top bar comes from qaComposerModal.css.
+   plus your saved views). Layout from
+   docs/design/checkpoint_view_popup.html. The top bar comes from
+   qaComposerModal.css; text actions and the primary button are AchUi kit
+   components, restyled here only for size.
    ============================================================ */
 
-.ach-view {
+/* ---- Top bar: Cancel · View · Done ---- */
+
+.ach-view__bar {
+  padding: 0 var(--space-4);
+}
+
+/* Equal widths keep the title centered. */
+.ach-view__slot {
   display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  padding: var(--space-16);
+  align-items: center;
+  min-width: var(--space-64);
+}
+
+.ach-view__slot--end {
+  justify-content: flex-end;
+}
+
+.ach-ui-text.ach-view__bar-btn {
+  padding: 0 var(--space-12);
+  font-size: 16px;
+  font-weight: var(--font-weight-normal);
+  color: var(--theme-primary-ink);
+}
+
+.ach-ui-text.ach-view__bar-btn--done {
+  font-weight: var(--font-weight-semibold);
+}
+
+/* ---- Body (the only part that scrolls) ---- */
+
+.ach-view {
+  padding: 0 var(--space-16) var(--space-16);
   text-align: left;
 }
 
 .ach-view__label {
-  margin: 0 0 var(--space-4);
+  margin: var(--space-16) var(--space-4) var(--space-8);
   font-family: var(--font-body);
   font-size: 13px;
-  font-weight: var(--font-weight-bold);
+  font-weight: var(--font-weight-semibold);
   line-height: 1.3;
   color: var(--text-secondary);
 }
 
-/* The chips draw 34 high inside a 44 tap area, so the row of them already
-   carries its own breathing room. */
-.ach-view__chips {
+.ach-view__label--action {
   display: flex;
-  flex-wrap: wrap;
-  column-gap: var(--space-8);
-  margin-bottom: var(--space-8);
+  align-items: baseline;
+  justify-content: space-between;
 }
 
-.ach-view__chips + .ach-view__label,
-.ach-view__views + .ach-view__label {
-  margin-top: var(--space-8);
+/* The action keeps its 44 tap area without making the heading taller. */
+.ach-ui-text.ach-view__head-action {
+  margin: calc(-1 * var(--space-12)) 0;
+  padding: 0 var(--space-4);
+  font-size: 13px;
+  color: var(--theme-primary-ink);
 }
 
-/* ---- Saved views: 52 high rows ---- */
+/* ---- Inset group and its rows ---- */
 
-.ach-view__views {
-  margin: 0 0 var(--space-8);
+.ach-view__group {
+  margin: 0;
   padding: 0;
   list-style: none;
-  border-radius: var(--radius-lg);
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
   overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: calc(var(--radius-md) + var(--space-2));
+  background: var(--bg-base);
 }
 
-.ach-view__view {
+.ach-view__row {
   display: flex;
   align-items: center;
-  gap: var(--space-4);
   box-sizing: border-box;
-  min-height: 52px;
-  padding: 0 var(--space-4) 0 calc(var(--space-12) + var(--space-2));
+  width: 100%;
+  min-height: 46px;
+  margin: 0;
+  padding: 0 var(--space-16);
+  gap: var(--space-12);
+  border: none;
+  background: none;
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: 15.5px;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.ach-view__view + .ach-view__view {
+.ach-view__row[aria-checked='true'] {
+  font-weight: var(--font-weight-semibold);
+}
+
+.ach-view__row:active:not(:disabled) {
+  background: var(--theme-fill);
+}
+
+.ach-view__row:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.ach-view__row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.ach-view__group > .ach-view__row + .ach-view__row,
+.ach-view__group > li + li {
   border-top: 1px solid var(--border-subtle);
 }
 
-.ach-view__view-name {
+.ach-view__row-text {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Sort: the check shows only on the current choice. */
+.ach-view__tick {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--theme-primary-ink);
+  visibility: hidden;
+}
+
+.ach-view__row[aria-checked='true'] .ach-view__tick {
+  visibility: visible;
+}
+
+/* Show only counts and saved view summaries. */
+.ach-view__count {
+  flex: none;
+  max-width: 55%;
   overflow: hidden;
-  font-size: 15px;
-  font-weight: var(--font-weight-semibold);
-  color: var(--text-primary);
+  font-size: 13.5px;
+  font-weight: var(--font-weight-normal);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* ---- Save this view: name field beside the primary Save ---- */
+/* Show only: the 22 checkbox. */
+.ach-view__box {
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid var(--text-secondary);
+  border-radius: 7px;
+}
 
+.ach-view__box-tick {
+  width: 14px;
+  height: 14px;
+  color: var(--color-on-accent);
+  visibility: hidden;
+}
+
+.ach-view__row[aria-checked='true'] .ach-view__box {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.ach-view__row[aria-checked='true'] .ach-view__box-tick {
+  visibility: visible;
+}
+
+/* ---- Group by: one segmented control ---- */
+
+.ach-view__seg {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: calc(var(--space-4) * 0.75);
+  padding: calc(var(--space-4) * 0.75);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-base);
+}
+
+.ach-view__seg-option {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 38px;
+  margin: 0;
+  padding: 0 var(--space-4);
+  overflow: hidden;
+  border: none;
+  border-radius: 9px;
+  background: none;
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: 14.5px;
+  font-weight: var(--font-weight-medium);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--motion-seg-out) var(--ease-fade),
+    color var(--motion-seg-out) var(--ease-fade);
+}
+
+.ach-view__seg-option[aria-checked='true'] {
+  background: var(--bg-surface);
+  box-shadow: 0 0 0 1px var(--border-subtle);
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.ach-view__seg-option:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---- Saved views ---- */
+
+.ach-view__view {
+  display: flex;
+  align-items: center;
+}
+
+.ach-view__view-apply {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+.ach-view__view-apply:focus-visible {
+  outline-offset: -2px;
+}
+
+.ach-ui-icon-btn.ach-view__delete {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.ach-view__delete svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* The name entry is a row in the same group. */
 .ach-view__add {
   display: flex;
   align-items: center;
-  gap: var(--space-8);
+  box-sizing: border-box;
+  min-height: 46px;
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-8);
+  gap: var(--space-4);
 }
 
 .ach-view__name {
   flex: 1;
   min-width: 0;
   box-sizing: border-box;
-  height: 48px;
-  padding: 0 var(--space-16);
+  height: 38px;
+  padding: 0 var(--space-12);
   border: 1px solid var(--border-subtle);
-  border-radius: calc(var(--radius-md) + var(--space-2));
+  border-radius: var(--radius-sm);
   background: var(--bg-surface);
   color: var(--text-primary);
   font-family: var(--font-body);
@@ -101,30 +287,59 @@
   border-color: var(--accent);
 }
 
+.ach-ui-text.ach-view__inline-action {
+  flex: none;
+  padding: 0 var(--space-8);
+  font-size: 15px;
+  color: var(--theme-primary-ink);
+}
+
+.ach-ui-text.ach-view__inline-action--quiet {
+  font-weight: var(--font-weight-normal);
+  color: var(--text-secondary);
+}
+
 .ach-view__error {
-  margin: var(--space-8) 0 0;
+  margin: var(--space-8) var(--space-4) 0;
   font-size: 13px;
   line-height: 1.3;
   color: var(--text-secondary);
 }
 
-.ach-view__apply {
-  margin-top: var(--space-16);
-}
+/* ---- Footer: pinned under the scrolling body ---- */
 
-/* Top bar slots: equal widths keep the title centered. */
-.ach-view__slot {
+.ach-view__foot {
   display: flex;
+  flex: none;
   align-items: center;
-  min-width: var(--space-64);
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-16);
+  border-top: 0.5px solid var(--border-subtle);
 }
 
-.ach-view__slot--end {
-  justify-content: flex-end;
+.ach-ui-text.ach-view__reset {
+  flex: none;
+  min-height: 48px;
+  padding: 0 var(--space-4);
+  font-size: 15px;
+  color: var(--text-secondary);
+}
+
+.ach-ui-btn.ach-view__go {
+  flex: 1;
+  min-width: 0;
+  border-radius: calc(var(--radius-md) + var(--space-2));
+  font-size: 16px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ach-view__name {
+  .ach-view__name,
+  .ach-view__seg-option {
     transition: none;
   }
+}
+
+body[data-reduce-motion='true'] .ach-view__name,
+body[data-reduce-motion='true'] .ach-view__seg-option {
+  transition: none;
 }
