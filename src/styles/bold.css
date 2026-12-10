@@ -61,6 +61,8 @@ html[data-look="bold"] .home-now {
 /* ── Home: review cards in the pulse feed ── */
 html[data-look="bold"] .pulse-feed .home-review-card {
   background: var(--card-tint-review);
+  border-color: transparent;
+  border-left-color: transparent;
   box-shadow:
     inset 0 0 0 1px var(--card-edge-review),
     inset 0 1px 0 var(--card-sheen);
@@ -119,6 +121,12 @@ html[data-look="bold"] .pinned-list-row {
   border-color: var(--card-edge-journal);
 }
 
+/* Outer shelf keeps the tint/edge; rows inside read as one card surface. */
+html[data-look="bold"] .pinned-lists-section .pinned-list-row {
+  background: transparent;
+  border-color: transparent;
+}
+
 html[data-look="bold"] .profile-lists .profile-list-row {
   background: var(--card-tint-journal);
   box-shadow:
@@ -167,6 +175,21 @@ html[data-look="bold"] :is(.game-detail, .rd-page, .gra-page, .dra-page, .rc-pag
   .review-card-shell {
   background: var(--card-tint-review);
   border-color: transparent;
+  box-shadow:
+    inset 0 0 0 1px var(--card-edge-review),
+    inset 0 1px 0 var(--card-sheen);
+}
+
+/* Shell + HomeReviewCard share one root — do not stack shell chrome with
+   home-review-card’s own surface/border (per-type left bar included). */
+html[data-look="bold"] :is(.game-detail, .rd-page, .gra-page, .dra-page, .rc-page)
+  .review-card-shell.home-review-card {
+  border-left-color: transparent;
+}
+
+/* Comments hero: Pulse card only (no ReviewCardShell). */
+html[data-look="bold"] .rc-page .pulse-card {
+  background: var(--card-tint-review);
   box-shadow:
     inset 0 0 0 1px var(--card-edge-review),
     inset 0 1px 0 var(--card-sheen);
