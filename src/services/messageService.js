@@ -205,14 +205,14 @@ export async function getInbox() {
  *   read_at: string | null,
  *   created_at: string,
  *   reply_to_id: string | null,
- *   reply_to: { id: string, body: string|null, sender_id: string, attachment: object|null } | null,
  *   sender: { id: string, username: string, display_name: string, avatar_url: string } | null,
  * }>>}
  *
- * reply_to is the quoted message, read through the self relation in the same
- * query (no extra round-trip). It is null when reply_to_id is null, and also
- * when the original is gone or removed (RLS hides removed rows), which is how
- * the thread knows to show "Message unavailable".
+ * reply_to is not read here: the thread resolves the quoted message from the
+ * rows it already has (every message of the pair is loaded). PostgREST refused
+ * the self-relation embed (PGRST200), which emptied threads and blocked sends.
+ * A reply whose original is not among the loaded rows is gone or removed, and
+ * the thread shows "Message unavailable".
  */
 export async function getThread(otherUserId) {
   if (!otherUserId) return []
@@ -241,7 +241,6 @@ export async function getThread(otherUserId) {
         read_at,
         created_at,
         reply_to_id,
-        reply_to:direct_messages!direct_messages_reply_to_id_fkey(id, body, sender_id, attachment),
         sender:users!sender_id(id, username, display_name, avatar_url)
       `
     )
@@ -441,7 +440,6 @@ export async function sendMessage({ recipientId, body, attachment = null, replyT
         read_at,
         created_at,
         reply_to_id,
-        reply_to:direct_messages!direct_messages_reply_to_id_fkey(id, body, sender_id, attachment),
         sender:users!sender_id(id, username, display_name, avatar_url)
       `
     )
