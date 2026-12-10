@@ -81,3 +81,146 @@ html[data-look="bold"] .pulse-card--page {
     inset 0 0 0 1px var(--card-edge-journal),
     inset 0 1px 0 var(--card-sheen);
 }
+
+/* ── Profile: player stats strip ── */
+html[data-look="bold"] .ppc__numbers {
+  background: var(--card-tint-app);
+  border-color: var(--card-edge-app);
+}
+
+/* ── Profile: level / challenge / badges, achievements teaser, How I rate ── */
+html[data-look="bold"] .profile-home__section--card.profile-challenge-cell,
+html[data-look="bold"] .profile-home__section--card.ach-card {
+  background: var(--card-tint-app);
+  border-color: var(--card-edge-app);
+}
+
+html[data-look="bold"] .profile-home__section--card.profile-home__taste-rate {
+  background: var(--card-tint-review);
+  border-color: var(--card-edge-review);
+}
+
+/* ── Profile: reviews tab rows (not ReviewCardShell — scoped here, not globally) ── */
+html[data-look="bold"] .profile-reviews .profile-review-row {
+  background: var(--card-tint-review);
+  box-shadow:
+    inset 0 0 0 1px var(--card-edge-review),
+    inset 0 1px 0 var(--card-sheen);
+}
+
+/* ── Profile: lists tab + pinned shelf on Home ── */
+html[data-look="bold"] .pinned-lists-section {
+  background: var(--card-tint-journal);
+  border-color: var(--card-edge-journal);
+}
+
+html[data-look="bold"] .pinned-list-row {
+  background: color-mix(in srgb, var(--accent-journal) 6%, var(--bg-surface));
+  border-color: var(--card-edge-journal);
+}
+
+html[data-look="bold"] .profile-lists .profile-list-row {
+  background: var(--card-tint-journal);
+  box-shadow:
+    inset 0 0 0 1px var(--card-edge-journal),
+    inset 0 1px 0 var(--card-sheen);
+  border-radius: var(--radius-lg);
+}
+
+html[data-look="bold"] .profile-lists__start-card {
+  background: var(--card-tint-journal);
+  border-color: var(--card-edge-journal);
+}
+
+/* ── Library: status strip + list rows (not cover-art pinned hero) ── */
+html[data-look="bold"] .library-page .lib-statcell {
+  background: var(--card-tint-app);
+  border-color: var(--card-edge-app);
+}
+
+html[data-look="bold"] .library-page .lib-gamerow {
+  background: var(--card-tint-app);
+}
+
+html[data-look="bold"] .library-page .lib-gamerow--dragged {
+  border-color: var(--card-edge-app);
+}
+
+/* ── Game detail: status bar, reviews, circle card ── */
+html[data-look="bold"] .game-detail .gd-status-row .gd-status-grid {
+  background: var(--card-tint-app);
+  border-color: var(--card-edge-app);
+}
+
+html[data-look="bold"] .game-detail .gd-reviews-empty {
+  background: var(--card-tint-review);
+  border-color: var(--card-edge-review);
+}
+
+html[data-look="bold"] .game-detail .gd-pulse-card {
+  background: var(--card-tint-journal);
+  border-color: var(--card-edge-journal);
+}
+
+/* ReviewCardShell is shared with Search — page-scope only. */
+html[data-look="bold"] :is(.game-detail, .rd-page, .gra-page, .dra-page, .rc-page)
+  .review-card-shell {
+  background: var(--card-tint-review);
+  border-color: transparent;
+  box-shadow:
+    inset 0 0 0 1px var(--card-edge-review),
+    inset 0 1px 0 var(--card-sheen);
+}
+
+/* ── Achievements: headline, game lists, rare cards, collections ── */
+html[data-look="bold"] .ach-page .ach-page__box.ach-page__headline,
+html[data-look="bold"] .ach-page .ach-page__box:has(.ach-page__game),
+html[data-look="bold"] .ach-page .ach-page__box:has(.ach-page__row) {
+  background: var(--card-tint-app);
+  border-color: var(--card-edge-app);
+}
+
+html[data-look="bold"] .ach-page .ach-page__rcard {
+  background: var(--card-tint-app);
+  border-color: var(--card-edge-app);
+}
+
+html[data-look="bold"] .ach-page .ach-page__ccard {
+  background: var(--card-tint-journal);
+  border-color: var(--card-edge-journal);
+}
+
+html[data-look="bold"] .ach-cpage .ach-page__box {
+  background: var(--card-tint-journal);
+  border-color: var(--card-edge-journal);
+}
+
+html[data-look="bold"] .ach-page .ach-game__circle {
+  background: var(--card-tint-app);
+  border-color: var(--card-edge-app);
+}
+
+/* ── Explore: reviews + collection cards (Search tab results stay plain) ── */
+html[data-look="bold"] .explore-page .review-card-shell {
+  background: var(--card-tint-review);
+  border-color: transparent;
+  box-shadow:
+    inset 0 0 0 1px var(--card-edge-review),
+    inset 0 1px 0 var(--card-sheen);
+}
+
+/* ── Q&A: question, answers, grouped lists ── */
+html[data-look="bold"] .qa-qcard,
+html[data-look="bold"] .qa-best,
+html[data-look="bold"] .qa-agroup,
+html[data-look="bold"] .qa-group {
+  background: var(--card-tint-journal);
+  border-color: var(--card-edge-journal);
+}
+
+/* ── Social rows: followers + message inbox ── */
+html[data-look="bold"] .follows-page .follow-row,
+html[data-look="bold"] .dm-inbox-row {
+  background: var(--card-tint-journal);
+  box-shadow: inset 0 0 0 1px var(--card-edge-journal);
+}
