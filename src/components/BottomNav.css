@@ -1,7 +1,10 @@
 /* =============================================
-   BOTTOM NAV — Cobalt Modern floating pill
-   4 icon-only tabs (Home, Discover, Library, Profile)
-   with a sliding cobalt indicator behind the active icon.
+   BOTTOM NAV — glass floating pill
+   5 icon-only tabs (Home, Discover, Q&A, Library, Profile) over a
+   translucent, blurred bar, with one gradient bubble behind the open
+   tab. The bubble is moved only with transform (BottomNav.jsx sets it
+   from the measured tab slots) and can be pressed and slid along the bar.
+   Glass values are the --nav-glass-* tokens in theme.css.
    ============================================= */
 
 .bottom-nav {
@@ -18,12 +21,23 @@
   transform: translateX(-50%);
   z-index: 1000;
 
-  /* Pill chrome — cobalt surface with a subtle hairline border so the
-     bar reads as a discrete, floating control above the page. */
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
+  /* Glass: a translucent surface over a blurred, saturated page, one 1px
+     edge, a light inner top edge and a soft drop shadow. Bold tints the
+     edge colour in bold.css; nothing adds a second border. */
+  background: var(--nav-glass-bg);
+  -webkit-backdrop-filter: var(--nav-glass-filter);
+  backdrop-filter: var(--nav-glass-filter);
+  border: 1px solid var(--nav-glass-edge);
   border-radius: 28px;
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--nav-glass-sheen), var(--nav-glass-shadow);
+
+  /* Press and slide owns every touch that starts on the bar, and only the
+     bar: the page outside it scrolls as usual. No callout, selection or
+     drag image when a tab is held. */
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 
   align-items: center;
   justify-content: space-between;
@@ -35,6 +49,14 @@
   width: min(280px, calc(100vw - 32px));
 
   transition: transform 220ms cubic-bezier(0.4, 0, 0.2, 1), opacity 220ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* No backdrop-filter (older WebViews): a near-opaque surface instead, so the
+   icons never sit on unblurred content. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .bottom-nav {
+    background: var(--nav-glass-solid);
+  }
 }
 
 /* ---- Long-press drag-to-reorder (ListDetail) ----
@@ -170,7 +192,7 @@ body[data-reduce-motion='true'].nav-pill-return .bottom-nav {
 
 /* ---- Tab item ----
    Each tab is at least 44 × 44 px including padding (Apple HIG minimum
-   touch target). The layoutId pill sits behind the icon via z-index. */
+   touch target). The bubble sits behind the icon via z-index. */
 .bottom-nav-item {
   position: relative;
   display: inline-flex;
@@ -182,8 +204,12 @@ body[data-reduce-motion='true'].nav-pill-return .bottom-nav {
   padding: 10px 12px;
   border-radius: 22px;
   text-decoration: none;
-  color: var(--text-secondary);
+  color: var(--nav-icon-idle);
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
   transition: color 180ms ease;
 }
 
@@ -191,55 +217,79 @@ body[data-reduce-motion='true'].nav-pill-return .bottom-nav {
   color: var(--text-primary);
 }
 
-/* The active pill — a single shared element across all tabs. Framer
-   Motion's layoutId animates its position/size from the previously
-   active tab to the new one; the fill itself tints per screen via the
-   [data-tab] overrides below, while the bar's own chrome never changes.
-   Falls back to --grad-brand if a future tab is added without its own
-   --grad-nav-* token. */
-.bottom-nav-pill {
+/* The bubble: one element for the whole bar. BottomNav.jsx sizes it to a tab
+   slot and moves it with transform alone (inline translate + scale, glide on
+   --motion-nav-pill with --ease-move). It sits under the icons (z-index 0) and
+   never takes a touch. It tints per screen by the tab it rests on (data-tab,
+   below) and carries the prototype's gloss strip. Hidden while no tab is open. */
+.bottom-nav-bubble {
   position: absolute;
-  inset: 0;
-  background: var(--grad-brand);
-  border-radius: 22px;
+  top: 0;
+  left: 0;
   z-index: 0;
-  /* Sit just under the icon and above the tab's own background. */
-  box-shadow: 0 4px 14px var(--glow-nav-home, rgba(59, 130, 246, 0.35));
-  /* Smooths the gradient/glow swap when the pill mounts on a new tab
-     (Framer Motion already owns the position/size half of the move). */
-  transition: background 260ms ease, box-shadow 260ms ease;
+  border-radius: var(--radius-full);
+  background: var(--grad-brand);
+  box-shadow: var(--nav-bubble-inset), 0 4px 14px var(--nav-bubble-glow, var(--glow-nav-home));
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform;
+  /* Baseline; BottomNav.jsx overrides the transform part inline per move
+     (the glide, the lift, the settle, or none under Reduce Motion). */
+  transition:
+    transform var(--motion-nav-pill) var(--ease-move),
+    opacity var(--motion-seg-out) var(--ease-fade);
 }
 
-/* ---- Per-screen active pill identity ----
-   Bar chrome (background, border, inactive icons, shape) is untouched —
-   only these two properties differ, and only on the currently-active tab. */
-.bottom-nav-item[data-tab='home'] .bottom-nav-pill {
+.bottom-nav-bubble[data-shown='true'] {
+  opacity: 1;
+}
+
+/* Top gloss highlight. */
+.bottom-nav-bubble::after {
+  content: '';
+  position: absolute;
+  inset: var(--space-4) var(--space-8) auto var(--space-8);
+  height: 42%;
+  border-radius: var(--radius-full);
+  background: var(--nav-bubble-gloss);
+}
+
+/* Lifted while scrubbing: the glow reaches further. */
+.bottom-nav--scrub .bottom-nav-bubble {
+  box-shadow: var(--nav-bubble-inset), 0 10px 26px var(--nav-bubble-glow, var(--glow-nav-home));
+}
+
+/* ---- Per-screen bubble identity ----
+   Bar chrome is untouched; only the bubble's fill and glow differ, following
+   the tab it rests on (or, while scrubbing, the tab under it). Falls back to
+   --grad-brand if a future tab is added without its own --grad-nav-* token. */
+.bottom-nav-bubble[data-tab='home'] {
   background: var(--grad-nav-home);
-  box-shadow: 0 4px 14px var(--glow-nav-home);
+  --nav-bubble-glow: var(--glow-nav-home);
 }
 
-.bottom-nav-item[data-tab='discover'] .bottom-nav-pill {
+.bottom-nav-bubble[data-tab='discover'] {
   background: var(--grad-nav-discover);
-  box-shadow: 0 4px 14px var(--glow-nav-discover);
+  --nav-bubble-glow: var(--glow-nav-discover);
 }
 
-.bottom-nav-item[data-tab='library'] .bottom-nav-pill {
+.bottom-nav-bubble[data-tab='library'] {
   background: var(--grad-nav-library);
-  box-shadow: 0 4px 14px var(--glow-nav-library);
+  --nav-bubble-glow: var(--glow-nav-library);
 }
 
-.bottom-nav-item[data-tab='profile'] .bottom-nav-pill {
+.bottom-nav-bubble[data-tab='profile'] {
   background: var(--grad-nav-profile);
-  box-shadow: 0 4px 14px var(--glow-nav-profile);
+  --nav-bubble-glow: var(--glow-nav-profile);
 }
 
-.bottom-nav-item[data-tab='qa'] .bottom-nav-pill {
+.bottom-nav-bubble[data-tab='qa'] {
   background: var(--grad-nav-qa);
-  box-shadow: 0 4px 14px var(--glow-nav-qa);
+  --nav-bubble-glow: var(--glow-nav-qa);
 }
 
-/* Icon wrap stays above the pill so it visually rides on top of the
-   cobalt fill. */
+/* Icon wrap stays above the bubble so it visually rides on top of the
+   fill. */
 @keyframes bottomNavTabNudge {
   0%   { transform: scale(1); }
   50%  { transform: scale(1.12); }
@@ -262,20 +312,65 @@ body[data-reduce-motion='true'].nav-pill-return .bottom-nav {
 .bottom-nav-icon {
   width: 22px;
   height: 22px;
-  /* Inherit color from .bottom-nav-item so :hover / .active swaps
+  /* Inherit color from .bottom-nav-item so :hover / .is-hot swaps
      just work without per-state overrides. */
   color: currentColor;
-  transition: color 180ms ease;
+  transition: color 180ms ease, transform var(--motion-seg-out) var(--ease-move);
 }
 
-/* Active state — icon flips to deep midnight so it pops against the
-   cobalt pill fill. */
-.bottom-nav-item.active {
-  color: var(--bg-base);
+/* The active look: the icon under the bubble, whether that is the open tab
+   or the tab a scrub is passing over. Ink on gradient, like every other
+   gradient surface, so it reads in every theme. */
+.bottom-nav-item.is-hot,
+.bottom-nav-item.is-hot:hover {
+  color: var(--theme-on-grad);
 }
 
-.bottom-nav-item.active:hover {
-  color: var(--bg-base);
+.bottom-nav-item.is-hot .bottom-nav-icon {
+  transform: scale(1.06);
+}
+
+/* ---- Scrub label ----
+   A small glass chip above the bar naming the tab under the bubble. A sibling
+   of the bar (not a child) so its blur sees the page. --bn-nav-h is the bar's
+   measured height and --bn-label-shift the tab's centre from the bar's centre,
+   both set by BottomNav.jsx. */
+.bottom-nav-label {
+  position: fixed;
+  left: 50%;
+  bottom: calc(
+    env(safe-area-inset-bottom, 0px) + var(--space-12) + var(--bn-nav-h, var(--bottom-nav-height)) + var(--space-8)
+  );
+  z-index: 1001;
+  padding: var(--space-8) var(--space-16);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--text-primary);
+  background: var(--nav-label-bg);
+  -webkit-backdrop-filter: var(--nav-glass-filter);
+  backdrop-filter: var(--nav-glass-filter);
+  border: 1px solid var(--nav-label-edge);
+  box-shadow: var(--nav-label-shadow);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(calc(-50% + var(--bn-label-shift, 0px)), var(--space-4));
+  transition:
+    opacity var(--motion-seg-out) var(--ease-fade),
+    transform var(--motion-seg-out) var(--ease-move);
+}
+
+.bottom-nav-label.is-on {
+  opacity: 1;
+  transform: translate(calc(-50% + var(--bn-label-shift, 0px)), 0);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .bottom-nav-label {
+    background: var(--nav-glass-solid);
+  }
 }
 
 /* ---- Unread DM dot ----
@@ -292,7 +387,7 @@ body[data-reduce-motion='true'].nav-pill-return .bottom-nav {
   background: var(--status-warning);
   box-shadow:
     0 0 0 2px var(--bg-surface),
-    0 0 6px rgba(251, 191, 36, 0.55);
+    0 0 6px color-mix(in srgb, var(--status-warning) 55%, transparent);
   pointer-events: none;
 }
 
@@ -312,8 +407,19 @@ body[data-reduce-motion='true'].nav-pill-return .bottom-nav {
   .bottom-nav,
   .bottom-nav-item,
   .bottom-nav-icon,
-  .bottom-nav-pill {
+  .bottom-nav-bubble,
+  .bottom-nav-label {
     transition: none;
+  }
+
+  /* No lift: the label still shows, it just does not rise into place. */
+  .bottom-nav-item.is-hot .bottom-nav-icon {
+    transform: none;
+  }
+
+  .bottom-nav-label,
+  .bottom-nav-label.is-on {
+    transform: translate(calc(-50% + var(--bn-label-shift, 0px)), 0);
   }
 
   body.nav-pill-away .bottom-nav,
@@ -328,4 +434,17 @@ body[data-reduce-motion='true'].nav-pill-return .bottom-nav {
 
 body[data-reduce-motion='true'] .bottom-nav-icon-wrap.is-tab-nudge {
   animation: none;
+}
+
+/* In-app Reduce motion mirrors the OS setting above. */
+body[data-reduce-motion='true'] :is(.bottom-nav-bubble, .bottom-nav-label, .bottom-nav-icon) {
+  transition: none;
+}
+
+body[data-reduce-motion='true'] .bottom-nav-item.is-hot .bottom-nav-icon {
+  transform: none;
+}
+
+body[data-reduce-motion='true'] :is(.bottom-nav-label, .bottom-nav-label.is-on) {
+  transform: translate(calc(-50% + var(--bn-label-shift, 0px)), 0);
 }

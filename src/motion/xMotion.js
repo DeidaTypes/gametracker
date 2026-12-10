@@ -12,6 +12,7 @@
 
 export const MOTION = {
   slide: 340,
+  navPill: 220, // the tab bar's bubble travelling between tabs (--motion-nav-pill)
   tabOut: 200,
   tabIn: 300,
   tabRise: 8,

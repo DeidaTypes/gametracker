@@ -579,6 +579,32 @@ body[data-larger-text='true'] {
   --grad-nav-qa: linear-gradient(135deg, var(--accent-journal) 0%, var(--accent-review) 100%); /* list → review */
   --glow-nav-qa: color-mix(in srgb, var(--accent-review) 40%, transparent);
 
+  /* ---- Bottom-nav glass (checkpoint_glass_nav) ----
+     Dark-theme values; the light-themes block below overrides them.
+     The tint is deliberately firmer than the prototype's 42%: Navy/Black
+     icons stay at >= 3:1 even over a white cover, where 42% fell to ~2:1.
+     - bg      translucent surface (blurred page shows through)
+     - solid   opaque stand-in where backdrop-filter is unsupported
+     - edge    the single 1px border; Bold tints this, never adds a second
+     - sheen   light inner top edge + faint inner bottom shade
+     - shadow  soft drop shadow
+     - filter  blur + saturation of what sits behind the bar
+     - icon-idle  unselected icon ink, translucent so it reads on any content */
+  --nav-glass-bg: color-mix(in srgb, var(--bg-surface) 66%, transparent);
+  --nav-glass-solid: var(--theme-nav-bg);
+  --nav-glass-edge: rgba(255, 255, 255, 0.16);
+  --nav-glass-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -1px 0 rgba(0, 0, 0, 0.3);
+  --nav-glass-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  --nav-glass-filter: blur(22px) saturate(190%);
+  --nav-icon-idle: color-mix(in srgb, var(--text-primary) 82%, transparent);
+  /* The bubble: lit top edge, inner bottom shade, and the gloss strip. */
+  --nav-bubble-inset: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 -2px 6px rgba(0, 0, 0, 0.16);
+  --nav-bubble-gloss: linear-gradient(rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0));
+  /* The scrub label above the bar. */
+  --nav-label-bg: color-mix(in srgb, var(--bg-surface) 72%, transparent);
+  --nav-label-edge: rgba(255, 255, 255, 0.26);
+  --nav-label-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+
   /* Q&A segmented control + list preview copy (checkpoint_community_qa_v5) */
   --qa-seg-track: var(--bg-surface);
   --qa-seg-thumb: var(--bg-surface-2);
@@ -674,6 +700,8 @@ body[data-larger-text='true'] {
   --ease-fade: cubic-bezier(0.25, 0.1, 0.25, 1);
   --ease-leave: cubic-bezier(0.4, 0, 1, 1);
   --motion-slide: 340ms;
+  /* The tab bar's bubble travelling between tabs. Quicker than a screen slide. */
+  --motion-nav-pill: 220ms;
   --motion-tab-out: 200ms;
   --motion-tab-in: 300ms;
   --motion-tab-rise: 8px;
@@ -1383,6 +1411,13 @@ html[data-app-theme="paper"] {
   --pulse-wash: 0.2;
   --card-sheen: rgba(255, 255, 255, 0.7);
   --card-shade: rgba(15, 20, 40, 0.3);
+
+  /* Bottom-nav glass, light variants. Dark ink on a lighter tint. */
+  --nav-glass-bg: color-mix(in srgb, var(--bg-surface) 58%, transparent);
+  --nav-glass-edge: rgba(255, 255, 255, 0.34);
+  --nav-glass-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -1px 0 rgba(0, 0, 0, 0.12);
+  --nav-glass-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+  --nav-label-bg: color-mix(in srgb, var(--bg-surface) 70%, transparent);
 }
 
 /* The Navy page wash is the existing ambient gradient. Every other
