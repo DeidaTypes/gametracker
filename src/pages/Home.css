@@ -15,6 +15,21 @@
   overflow-x: clip;
 }
 
+/* Frosted strip over the system status bar — no layout height; content
+   still scrolls beneath but no longer shows through the clock area. */
+.home-status-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  height: var(--safe-area-inset-top);
+  background: color-mix(in srgb, var(--color-bg-primary) 78%, transparent);
+  backdrop-filter: blur(var(--blur-md));
+  -webkit-backdrop-filter: blur(var(--blur-md));
+  pointer-events: none;
+}
+
 /* Ambient multi-hue wash — cobalt + purple + green glows behind the top
    ~400px of the page only. Sits behind .home-body (z-index below content)
    and never intercepts pointer events or affects text contrast, since it

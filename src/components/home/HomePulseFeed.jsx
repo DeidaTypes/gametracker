@@ -5,7 +5,6 @@ import useHomeFeed from '../../hooks/useHomeFeed'
 import { useSeenOnce } from '../../hooks/useSeenOnce'
 import { useMotionPreference } from '../../hooks/useMotionPreference'
 import { coverLoadingProps } from '../../services/imageUtils'
-import HomeReviewCard from './HomeReviewCard'
 import PulsePost from './PulsePosts'
 import EmptyState from '../EmptyState'
 import FindFriendsModal from '../FindFriendsModal'
@@ -352,15 +351,6 @@ const HomePulseFeed = forwardRef(function HomePulseFeed(_props, ref) {
                     flatIndex += 1
                     const coverPriority = coverLoadingProps(index, 3)
                     const key = pulseEntryKey(entry)
-                    if (entry.kind === 'review') {
-                      return (
-                        <WindowedListItem key={key} className="pulse-feed__item pulse-feed__item--full">
-                          <PulseArrive id={key}>
-                            <HomeReviewCard item={entry.item} coverPriority={coverPriority} />
-                          </PulseArrive>
-                        </WindowedListItem>
-                      )
-                    }
                     return (
                       <WindowedListItem key={key} className="pulse-feed__item pulse-feed__item--post">
                         <PulseArrive id={key}>

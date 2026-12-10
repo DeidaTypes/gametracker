@@ -1,6 +1,5 @@
 import React, { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Check } from 'lucide-react'
 import Avatar from '../Avatar'
 import SpoilerOverlay from '../SpoilerOverlay'
 import StarRatingDisplay from '../StarRatingDisplay'
@@ -10,7 +9,7 @@ import { getSizedImageUrl } from '../../services/imageUtils'
 import { useReactions } from '../../hooks/useReactions'
 import { useLikeState, publishLikeState } from '../../hooks/useLikeState'
 import { likeReview, unlikeReview } from '../../services/likeService'
-import { ActionRow, EVENT_REACTION_EMOJI, ViewerStatusLine } from './HomeReviewCard'
+import { ActionRow, EVENT_REACTION_EMOJI } from './HomeReviewCard'
 import {
   getPostState,
   pulseSaveTarget,
@@ -23,7 +22,6 @@ import { formatActivityDate } from '../../utils/formatActivityDate'
 import { useListPreview } from '../../hooks/useListPreview'
 import ListArt from '../ListArt'
 import { resolveCover } from '../../utils/listCover'
-import { useViewerGameStatus } from '../../hooks/useViewerGameStatus'
 import { warmQaQuestion } from '../../pages/qa/qaCache'
 import { showToast } from '../Toast'
 import { hapticImpact } from '../../utils/haptics'
@@ -158,6 +156,7 @@ function PulseActions({
 
   return (
     <ActionRow
+      layout="pulse"
       likeActive={active}
       likeInteractive={!heartReadOnly}
       likeCount={count}
@@ -181,9 +180,8 @@ function PulseActions({
  * A control is never inside the body button, so its tap cannot open the
  * card or start the press scale.
  */
-function PulseCard({ size, finished = false, children }) {
-  const className = `pulse-card pulse-card--${size}${finished ? ' pulse-card--finished' : ''}`
-  return <article className={className}>{children}</article>
+function PulseCard({ finished = false, children }) {
+  return <article className={`pulse-card${finished ? ' pulse-card--finished' : ''}`}>{children}</article>
 }
 
 function CoverLight({ image }) {
@@ -246,18 +244,19 @@ function MetaLine({
   )
 }
 
-function CardCover({ game, big = false, foil = false, coverPriority }) {
+const PULSE_COVER_W = 64
+const PULSE_COVER_H = 85
+
+function CardCover({ game, foil = false, coverPriority }) {
   if (!game) return null
-  const w = big ? 72 : 46
-  const h = big ? 96 : 61
   return (
     <span className="pulse-card__art">
       <img
         className="pulse-card__cover"
-        src={game.image ? getSizedImageUrl(game.image, w) : COVER_FALLBACK}
+        src={game.image ? getSizedImageUrl(game.image, PULSE_COVER_W) : COVER_FALLBACK}
         alt=""
-        width={w}
-        height={h}
+        width={PULSE_COVER_W}
+        height={PULSE_COVER_H}
         onError={handleImgError}
         {...(coverPriority || LAZY_IMG)}
       />
@@ -266,41 +265,60 @@ function CardCover({ game, big = false, foil = false, coverPriority }) {
   )
 }
 
-/** Slim and big cards: cover on the left, a text column on the right. */
+function CardCoverFallback({ coverPriority }) {
+  return (
+    <span className="pulse-card__art">
+      <img
+        className="pulse-card__cover"
+        src={COVER_FALLBACK}
+        alt=""
+        width={PULSE_COVER_W}
+        height={PULSE_COVER_H}
+        {...(coverPriority || LAZY_IMG)}
+      />
+    </span>
+  )
+}
+
+/** One layout for every post: cover left, text column right. */
 function CoverCard({
-  big = false,
   finished = false,
   lightImage,
   tap,
   art,
   meta,
   title,
-  stars,
-  subline,
-  viewerStatus,
+  detail,
+  excerpt,
+  belowDetail,
   actions,
 }) {
   return (
-    <PulseCard size={big ? 'big' : 'slim'} finished={finished}>
+    <PulseCard finished={finished}>
       <CoverLight image={lightImage} />
       {tap}
       {art}
       <div className="pulse-card__text">
         {meta}
         {title && <p className="pulse-card__title">{title}</p>}
-        {stars}
-        {subline && <p className="pulse-card__sub">{subline}</p>}
-        {viewerStatus}
+        {detail}
+        {belowDetail}
+        {excerpt}
         {actions}
       </div>
     </PulseCard>
   )
 }
 
+function DetailLine({ children }) {
+  if (children == null || children === '') return null
+  return <p className="pulse-card__detail">{children}</p>
+}
+
 function CardStars({ rating }) {
   if (rating == null) return null
   return (
-    <span className="pulse-card__stars">
+    <span className="pulse-card__detail pulse-card__stars">
       <StarRatingDisplay rating={rating} size={14} />
     </span>
   )
@@ -323,17 +341,15 @@ function FinishedPost({ item, coverPriority, navigate }) {
   }
   return (
     <CoverCard
-      big
       finished
       lightImage={item.game?.image}
       tap={gameTap(navigate, item.game)}
-      art={<CardCover game={item.game} big foil coverPriority={coverPriority} />}
+      art={<CardCover game={item.game} foil coverPriority={coverPriority} />}
       meta={
         <MetaLine navigate={navigate} author={item.author} name={actorLabel(item)} verb="finished" when={when} />
       }
       title={item.game?.title}
-      stars={<CardStars rating={item.rating} />}
-      viewerStatus={<ViewerStatusLine gameId={item.game?.id} isOwn={item.isOwn} />}
+      detail={<CardStars rating={item.rating} />}
       actions={
         item.isOwn ? (
           <PulseActions item={item} onComments={onComments} heartReadOnly />
@@ -353,10 +369,9 @@ function RatedPost({ item, coverPriority, navigate }) {
   }
   return (
     <CoverCard
-      big
       lightImage={item.game?.image}
       tap={gameTap(navigate, item.game)}
-      art={<CardCover game={item.game} big coverPriority={coverPriority} />}
+      art={<CardCover game={item.game} coverPriority={coverPriority} />}
       meta={
         <MetaLine
           navigate={navigate}
@@ -368,9 +383,8 @@ function RatedPost({ item, coverPriority, navigate }) {
         />
       }
       title={item.game?.title}
-      stars={<CardStars rating={item.rating} />}
-      viewerStatus={<ViewerStatusLine gameId={item.game?.id} isOwn={item.isOwn} />}
-      actions={<PulseActions item={item} isReviewType onComments={onComments} />}
+      detail={<CardStars rating={item.rating} />}
+      actions={<PulseActions item={item} isReviewType onComments={onComments} showBacklog />}
     />
   )
 }
@@ -385,10 +399,9 @@ function ClusterPost({ entry, coverPriority, navigate }) {
   }
   return (
     <CoverCard
-      big
       lightImage={lead.game?.image}
       tap={gameTap(navigate, lead.game)}
-      art={<CardCover game={lead.game} big coverPriority={coverPriority} />}
+      art={<CardCover game={lead.game} coverPriority={coverPriority} />}
       meta={
         <MetaLine
           navigate={navigate}
@@ -400,8 +413,7 @@ function ClusterPost({ entry, coverPriority, navigate }) {
         />
       }
       title={lead.game?.title}
-      subline={joinNames(members)}
-      viewerStatus={<ViewerStatusLine gameId={lead.game?.id} isOwn={lead.isOwn} />}
+      detail={<DetailLine>{joinNames(members)}</DetailLine>}
       actions={<PulseActions item={lead} onComments={onComments} showBacklog />}
     />
   )
@@ -424,6 +436,7 @@ function StartedPost({ item, coverPriority, navigate }) {
       art={<CardCover game={item.game} coverPriority={coverPriority} />}
       meta={<MetaLine navigate={navigate} author={item.author} name={actorLabel(item)} verb="started" when={when} />}
       title={item.game?.title}
+      detail={<DetailLine>Started playing</DetailLine>}
       actions={<PulseActions item={item} onComments={onComments} showBacklog />}
     />
   )
@@ -452,7 +465,7 @@ function SessionsPost({ entry, coverPriority, navigate }) {
         />
       }
       title={item.game?.title}
-      subline={sessionsSubline(items)}
+      detail={<DetailLine>{sessionsSubline(items)}</DetailLine>}
       actions={<PulseActions item={item} onComments={onComments} showBacklog />}
     />
   )
@@ -512,7 +525,7 @@ function CompactPost({ item, coverPriority, navigate }) {
         />
       }
       title={title}
-      subline={subline}
+      detail={subline ? <DetailLine>{subline}</DetailLine> : null}
       actions={
         <PulseActions item={item} onComments={onComments} showBacklog={Boolean(item.game) && !isListed} />
       }
@@ -535,11 +548,23 @@ function PulseListGate({ item, coverPriority, navigate }) {
   )
 }
 
-/** The list's cover at 60, in the same 60 x 61 slot the old stack held. Space is held while the list loads. */
+function listDetailLine(gameCount, preview) {
+  if (gameCount == null) return null
+  const count = `${gameCount} game${gameCount === 1 ? '' : 's'}`
+  const titles = (preview?.games || [])
+    .map((g) => g?.title)
+    .filter(Boolean)
+    .slice(0, 2)
+    .join(', ')
+  if (titles) return `${count} · ${titles}`
+  return count
+}
+
+/** List fan scaled to the shared 64×85 cover box. */
 function ListCover({ list, coverPriority }) {
   return (
-    <span className="pulse-card__stack">
-      {list ? <ListArt list={list} size={60} eager={coverPriority?.loading === 'eager'} /> : null}
+    <span className="pulse-card__fan">
+      {list ? <ListArt list={list} size={PULSE_COVER_W} eager={coverPriority?.loading === 'eager'} /> : null}
     </span>
   )
 }
@@ -581,49 +606,24 @@ function ListPost({ item, preview, gameCount, coverPriority, navigate }) {
         />
       }
       title={listName || 'Untitled list'}
-      subline={gameCount != null ? `${gameCount} game${gameCount === 1 ? '' : 's'}` : null}
+      detail={<DetailLine>{listDetailLine(gameCount, preview)}</DetailLine>}
       actions={<PulseActions item={item} onComments={onComments} />}
     />
   )
 }
 
 /* ------------------------------------------------------------------ */
-/* Page: runs, question, post                                          */
+/* Runs, question, review, post                                        */
 /* ------------------------------------------------------------------ */
 
-function RailCover({ game, isOwn, navigate, coverPriority }) {
-  const status = useViewerGameStatus(isOwn ? null : game?.id)
-  if (!game) return null
-  const yours = status != null && status !== 'dropped'
-  return (
-    <button
-      type="button"
-      className="pulse-card__rail-item"
-      onClick={(e) => goGame(navigate, game, e)}
-      aria-label={yours ? `${game.title}, in your library` : game.title}
-    >
-      <span className="pulse-card__rail-art">
-        <img
-          className="pulse-card__rail-cover"
-          src={game.image ? getSizedImageUrl(game.image, 76) : COVER_FALLBACK}
-          alt=""
-          width={76}
-          height={101}
-          onError={handleImgError}
-          {...(coverPriority || LAZY_IMG)}
-        />
-        {yours && (
-          <span className="pulse-card__yours" aria-hidden="true">
-            <Check size={12} strokeWidth={2.6} />
-          </span>
-        )}
-      </span>
-      <span className="pulse-card__rail-caption">{game.title}</span>
-    </button>
-  )
+function runDetailLine(items) {
+  const titles = items.map((it) => it.game?.title).filter(Boolean)
+  if (titles.length < 2) return null
+  const n = titles.length
+  return `${n} games · ${titles.join(', ')}`
 }
 
-/** startedRun / backlogRun: several games by one person, as a rail of covers. */
+/** startedRun / backlogRun: several games by one person — one cover, names in the detail line. */
 function RunPost({ entry, coverPriority, navigate }) {
   const items = entry.items
   const item = items[0]
@@ -637,69 +637,51 @@ function RunPost({ entry, coverPriority, navigate }) {
   }
 
   return (
-    <PulseCard size="page">
-      <CoverLight image={item.game?.image} />
-      <MetaLine
-        navigate={navigate}
-        author={item.author}
-        name={name}
-        verb={isStarted ? `started ${n} games` : `added ${n} to Backlog`}
-        when={when}
-        onVerbClick={
-          isStarted
-            ? (e) => {
-                e.stopPropagation()
-                goUserActivity(navigate, item.author)
-              }
-            : undefined
-        }
-        verbLabel={isStarted ? `See ${name}'s activity` : undefined}
-      />
-      <div className="pulse-card__rail">
-        {items.map((it, i) => (
-          <RailCover
-            key={it.id}
-            game={it.game}
-            isOwn={item.isOwn}
-            navigate={navigate}
-            coverPriority={i === 0 ? coverPriority : undefined}
-          />
-        ))}
-      </div>
-      <PulseActions item={item} onComments={onComments} />
-    </PulseCard>
-  )
-}
-
-function ChipCover({ image }) {
-  if (!image) return null
-  return (
-    <img
-      className="pulse-card__chip-cover"
-      src={getSizedImageUrl(image, 18)}
-      alt=""
-      width={18}
-      height={24}
-      onError={handleImgError}
-      {...LAZY_IMG}
+    <CoverCard
+      lightImage={item.game?.image}
+      art={<CardCover game={item.game} coverPriority={coverPriority} />}
+      meta={
+        <MetaLine
+          navigate={navigate}
+          author={item.author}
+          name={name}
+          verb={isStarted ? `started ${n} games` : `added ${n} to Backlog`}
+          when={when}
+          onVerbClick={
+            isStarted
+              ? (e) => {
+                  e.stopPropagation()
+                  goUserActivity(navigate, item.author)
+                }
+              : undefined
+          }
+          verbLabel={isStarted ? `See ${name}'s activity` : undefined}
+        />
+      }
+      title={item.game?.title}
+      detail={<DetailLine>{runDetailLine(items)}</DetailLine>}
+      actions={<PulseActions item={item} onComments={onComments} showBacklog={Boolean(item.game)} />}
     />
   )
 }
 
-const QA_STATUS_HINT = {
-  played: "You've played this",
-  currently: "You're playing this",
+function qaDetailLine(item) {
+  const gameTitle = item.qa?.gameTitle
+  const raw = item.qa?.answerCount ?? item.answerCount
+  const n = raw != null && Number.isFinite(Number(raw)) ? Number(raw) : null
+  if (gameTitle && n != null) {
+    return `${gameTitle} · ${n} answer${n === 1 ? '' : 's'}`
+  }
+  return gameTitle || null
 }
 
-function QaPost({ item, navigate }) {
+function QaPost({ item, coverPriority, navigate }) {
   const { questionId, title, igdbGameId, gameTitle, gameCoverImageId } = item.qa
   const isBest = item.type === 'qa_best'
   const name = item.author?.displayName || 'Player'
   const actor = isBest ? `${name}\u2019s` : name
   const verbText = isBest ? 'answer was picked as best on' : 'asked about'
   const when = formatActivityDate(item.createdAt, { pulse: true })
-  const status = useViewerGameStatus(igdbGameId ?? null)
-  const statusHint = QA_STATUS_HINT[status] || null
 
   const openQuestion = (e) => {
     e?.stopPropagation?.()
@@ -713,50 +695,27 @@ function QaPost({ item, navigate }) {
     navigate(`/qa/q/${questionId}`)
   }
 
-  const chipInner = (
-    <>
-      <ChipCover image={item.game?.image} />
-      <span className="pulse-card__chip-name">{gameTitle}</span>
-    </>
-  )
+  const onComments = (e) => {
+    e?.stopPropagation?.()
+    openQuestion(e)
+  }
 
   return (
-    <PulseCard size="page">
-      <CoverLight image={item.game?.image} />
-      <CardTap label={`Open question: ${title}`} onClick={openQuestion} />
-      <MetaLine navigate={navigate} author={item.author} name={actor} verb={verbText} tone="journal" when={when} />
-      {gameTitle &&
-        (isBest ? (
-          <span className="pulse-card__chip">{chipInner}</span>
+    <CoverCard
+      lightImage={item.game?.image}
+      tap={<CardTap label={`Open question: ${title}`} onClick={openQuestion} />}
+      art={
+        item.game ? (
+          <CardCover game={item.game} coverPriority={coverPriority} />
         ) : (
-          <button
-            type="button"
-            className="pulse-card__chip pulse-card__chip--link"
-            onClick={(e) => {
-              e.stopPropagation()
-              if (igdbGameId != null) {
-                navigate(`/game/${igdbGameId}`, {
-                  state: getGameNavStub({ id: igdbGameId, title: gameTitle, image: item.game?.image }),
-                })
-              }
-            }}
-          >
-            {chipInner}
-          </button>
-        ))}
-      <p className="pulse-card__title">{title}</p>
-      {!isBest && statusHint && (
-        <div className="pulse-card__qa-foot">
-          <span className="pulse-card__qa-hint">
-            <Check aria-hidden="true" />
-            {statusHint}
-          </span>
-          <button type="button" className="pulse-card__ans" onClick={openQuestion}>
-            <span className="pulse-card__ans-pill">Answer</span>
-          </button>
-        </div>
-      )}
-    </PulseCard>
+          <CardCoverFallback coverPriority={coverPriority} />
+        )
+      }
+      meta={<MetaLine navigate={navigate} author={item.author} name={actor} verb={verbText} tone="journal" when={when} />}
+      title={title}
+      detail={<DetailLine>{qaDetailLine(item)}</DetailLine>}
+      actions={<PulseActions item={item} onComments={onComments} showBacklog={Boolean(item.game)} />}
+    />
   )
 }
 
@@ -801,7 +760,88 @@ function PostExcerpt({ post, hidden }) {
  * pages hide the meta line (.pulse-post__head) and the game chip
  * (.pulse-post__grow) through those class names.
  */
-function PostPost({ item, navigate }) {
+function ReviewExcerpt({ body, hidden }) {
+  const ref = useRef(null)
+  const [clipped, setClipped] = useState(false)
+
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    setClipped(el.scrollHeight > el.clientHeight + 1)
+  }, [body])
+
+  const text = <p ref={ref} className="pulse-card__exc">{body}</p>
+  return (
+    <>
+      {hidden ? <SpoilerOverlay label={'Spoilers \u00b7 tap to show'}>{text}</SpoilerOverlay> : text}
+      {clipped && <span className="pulse-card__more">Read more</span>}
+    </>
+  )
+}
+
+function ReviewPost({ item, coverPriority, navigate }) {
+  const body = (item.body || '').trim()
+  const when = formatActivityDate(item.createdAt, { pulse: true })
+  const blurred = item.isSpoiler && !item.isOwn && body.length > 0
+  const onComments = (e) => {
+    e?.stopPropagation?.()
+    navigate(`/reviews/${item.id}/comments`)
+  }
+
+  return (
+    <CoverCard
+      lightImage={item.game?.image}
+      tap={
+        <CardTap
+          label={`Open review: ${item.game?.title || 'game'}`}
+          onClick={(e) => {
+            e?.stopPropagation?.()
+            navigate(`/review/${item.id}`)
+          }}
+        />
+      }
+      art={
+        item.game ? (
+          <CardCover game={item.game} coverPriority={coverPriority} />
+        ) : (
+          <CardCoverFallback coverPriority={coverPriority} />
+        )
+      }
+      meta={
+        <MetaLine
+          navigate={navigate}
+          author={item.author}
+          name={actorLabel(item)}
+          verb="reviewed"
+          tone="opinion"
+          when={when}
+        />
+      }
+      title={item.game?.title}
+      detail={<CardStars rating={item.rating} />}
+      excerpt={body ? <ReviewExcerpt body={body} hidden={blurred} /> : null}
+      actions={<PulseActions item={item} isReviewType onComments={onComments} showBacklog />}
+    />
+  )
+}
+
+function PostActions({ item, live, onHeart, onReplies }) {
+  return (
+    <ActionRow
+      layout="pulse"
+      likeActive={live.liked}
+      likeInteractive
+      likeCount={live.likeCount}
+      commentCount={live.replyCount}
+      onLike={onHeart}
+      onComment={onReplies}
+      backlogGame={!item.isOwn ? item.game : null}
+      backlogSaveTarget={!item.isOwn ? pulseSaveTarget(item) : null}
+    />
+  )
+}
+
+function PostPost({ item, coverPriority, navigate }) {
   const { post } = item
   const live = usePostLive(item)
   const { poll } = live
@@ -809,7 +849,6 @@ function PostPost({ item, navigate }) {
   const when = formatActivityDate(item.createdAt, { pulse: true })
   const name = item.author ? actorLabel(item) : '[deleted user]'
   const verb = poll && !hasText ? 'started a poll' : 'posted'
-  // Same rule as a review: the author is not asked to click through their own spoiler.
   const blurred = post.isSpoiler && !item.isOwn && hasText
 
   const openPost = () => navigate(`/post/${item.id}`)
@@ -835,37 +874,36 @@ function PostPost({ item, navigate }) {
     openPost()
   }
 
+  const gameStub = item.game || (post.gameTitle ? { title: post.gameTitle, image: item.game?.image } : null)
+
   return (
-    <PulseCard size="page">
-      <CoverLight image={item.game?.image} />
-      <CardTap label={`Open post: ${post.title}`} onClick={openPost} />
-      <MetaLine
-        className="pulse-post__head"
-        navigate={navigate}
-        author={item.author}
-        name={name}
-        verb={verb}
-        tone="journal"
-        when={when}
-      />
-      <span className="pulse-card__chip pulse-post__grow">
-        <ChipCover image={item.game?.image} />
-        <span className="pulse-card__chip-name">{post.gameTitle}</span>
-      </span>
-      <p className="pulse-card__title">{post.title}</p>
-      {hasText && <PostExcerpt post={post} hidden={blurred} />}
-      {poll && <PostPoll postId={item.id} poll={poll} isOwn={item.isOwn} />}
-      <ActionRow
-        likeActive={live.liked}
-        likeInteractive
-        likeCount={live.likeCount}
-        commentCount={live.replyCount}
-        onLike={onHeart}
-        onComment={onReplies}
-        backlogGame={!item.isOwn ? item.game : null}
-        backlogSaveTarget={!item.isOwn ? pulseSaveTarget(item) : null}
-      />
-    </PulseCard>
+    <CoverCard
+      lightImage={item.game?.image}
+      tap={<CardTap label={`Open post: ${post.title}`} onClick={openPost} />}
+      art={
+        gameStub ? (
+          <CardCover game={gameStub} coverPriority={coverPriority} />
+        ) : (
+          <CardCoverFallback coverPriority={coverPriority} />
+        )
+      }
+      meta={
+        <MetaLine
+          className="pulse-post__head"
+          navigate={navigate}
+          author={item.author}
+          name={name}
+          verb={verb}
+          tone="journal"
+          when={when}
+        />
+      }
+      title={post.title}
+      detail={post.gameTitle ? <DetailLine>{post.gameTitle}</DetailLine> : null}
+      excerpt={hasText ? <PostExcerpt post={post} hidden={blurred} /> : null}
+      belowDetail={poll ? <PostPoll postId={item.id} poll={poll} isOwn={item.isOwn} /> : null}
+      actions={<PostActions item={item} live={live} onHeart={onHeart} onReplies={onReplies} />}
+    />
   )
 }
 
@@ -885,9 +923,11 @@ export default function PulsePost({ entry, coverPriority }) {
     case 'cluster':
       return <ClusterPost entry={entry} coverPriority={coverPriority} navigate={navigate} />
     case 'qa':
-      return <QaPost item={entry.item} navigate={navigate} />
+      return <QaPost item={entry.item} coverPriority={coverPriority} navigate={navigate} />
+    case 'review':
+      return <ReviewPost item={entry.item} coverPriority={coverPriority} navigate={navigate} />
     case 'post':
-      return <PostPost item={entry.item} navigate={navigate} />
+      return <PostPost item={entry.item} coverPriority={coverPriority} navigate={navigate} />
     case 'sessions':
       return <SessionsPost entry={entry} coverPriority={coverPriority} navigate={navigate} />
     case 'list':

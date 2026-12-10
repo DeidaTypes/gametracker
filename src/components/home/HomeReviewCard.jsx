@@ -207,6 +207,7 @@ export function ActionRow({
   onComment,
   backlogGame,
   backlogSaveTarget = null,
+  layout = 'default',
 }) {
   const { reduced } = useMotionPreference()
 
@@ -281,48 +282,71 @@ export function ActionRow({
     </>
   )
 
+  const likeControl = likeInteractive ? (
+    <Pressable
+      className={likeClass}
+      onClick={(e) => {
+        const now = performance.now()
+        likeTapAtRef.current = now
+        if (!likeActive) burstArmedAtRef.current = now
+        onLike(e)
+        if (e.detail !== 0) e.currentTarget.blur()
+      }}
+      aria-pressed={likeActive}
+      aria-label={likeActive ? 'Remove reaction' : 'Like'}
+    >
+      {likeInner}
+    </Pressable>
+  ) : (
+    <span
+      className={likeClass}
+      aria-disabled="true"
+      aria-label={likeCount > 0 ? `${likeCount} reactions` : 'Reactions'}
+    >
+      {likeInner}
+    </span>
+  )
+
+  const commentControl = (
+    <Pressable
+      className="home-review-card__fb home-review-card__fb--comment"
+      onClick={(e) => {
+        onComment(e)
+        if (e.detail !== 0) e.currentTarget.blur()
+      }}
+      aria-label={commentCount > 0 ? `${commentCount} replies` : 'Reply'}
+    >
+      <span className="home-review-card__fb-icon" aria-hidden="true">
+        <HiOutlineChat />
+      </span>
+      {commentCount > 0 && <span className="home-review-card__fb-count">{commentCount}</span>}
+    </Pressable>
+  )
+
+  const backlogControl = backlogGame ? (
+    <BacklogPill game={backlogGame} saveTarget={backlogSaveTarget} />
+  ) : null
+
+  const actionsClass =
+    layout === 'pulse'
+      ? 'home-review-card__actions home-review-card__actions--pulse'
+      : 'home-review-card__actions'
+
+  if (layout === 'pulse') {
+    return (
+      <div className={actionsClass}>
+        <div className="home-review-card__action-slot">{likeControl}</div>
+        <div className="home-review-card__action-slot">{commentControl}</div>
+        <div className="home-review-card__action-slot">{backlogControl}</div>
+      </div>
+    )
+  }
+
   return (
-    <div className="home-review-card__actions">
-      {likeInteractive ? (
-        <Pressable
-          className={likeClass}
-          onClick={(e) => {
-            const now = performance.now()
-            likeTapAtRef.current = now
-            if (!likeActive) burstArmedAtRef.current = now
-            onLike(e)
-            if (e.detail !== 0) e.currentTarget.blur()
-          }}
-          aria-pressed={likeActive}
-          aria-label={likeActive ? 'Remove reaction' : 'Like'}
-        >
-          {likeInner}
-        </Pressable>
-      ) : (
-        <span
-          className={likeClass}
-          aria-disabled="true"
-          aria-label={likeCount > 0 ? `${likeCount} reactions` : 'Reactions'}
-        >
-          {likeInner}
-        </span>
-      )}
-
-      <Pressable
-        className="home-review-card__fb home-review-card__fb--comment"
-        onClick={(e) => {
-          onComment(e)
-          if (e.detail !== 0) e.currentTarget.blur()
-        }}
-        aria-label={commentCount > 0 ? `${commentCount} replies` : 'Reply'}
-      >
-        <span className="home-review-card__fb-icon" aria-hidden="true">
-          <HiOutlineChat />
-        </span>
-        {commentCount > 0 && <span className="home-review-card__fb-count">{commentCount}</span>}
-      </Pressable>
-
-      {backlogGame ? <BacklogPill game={backlogGame} saveTarget={backlogSaveTarget} /> : null}
+    <div className={actionsClass}>
+      {likeControl}
+      {commentControl}
+      {backlogControl}
     </div>
   )
 }

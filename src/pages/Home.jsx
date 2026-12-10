@@ -312,6 +312,7 @@ function Home() {
     <AppShell>
       <PullToRefresh onRefresh={handlePullToRefresh}>
       <div className="home">
+        <div className="home-status-bar" aria-hidden="true" />
         <div className="home-body">
 
           {/* ── a. Header — compact single row ────────────────────────────
