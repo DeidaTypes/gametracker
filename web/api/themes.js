@@ -20,11 +20,11 @@ export const THEMES = Object.freeze({
   light: theme('light', '#edf2fd', '#ffffff', '#135cfe'),
   sky: theme('light', '#c2dffe', '#eaf3fd', '#0061d7'),
   pink: theme('light', '#fec8da', '#fdebf1', '#d20660'),
-  cream: theme('light', '#f1d69a', '#feeecd', '#035a9e'),
+  cream: theme('light', '#f5ecd7', '#fffaf0', '#035a9e'),
   lavender: theme('light', '#e5dafd', '#f6f3fe', '#701af7'),
   sage: theme('light', '#d1e7c4', '#eafae0', '#0b6f3c'),
   lemonade: theme('light', '#feed5e', '#fffae2', '#3c07d8'),
-  paper: theme('light', '#f4eddb', '#ffffff', '#1a1a1a'),
+  paper: theme('light', '#f4f3f0', '#ffffff', '#1a1a1a'),
 })
 
 const TEXT = { dark: '#f0f3fa', light: '#1b1f2a' }

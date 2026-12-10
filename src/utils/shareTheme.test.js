@@ -95,7 +95,7 @@ test('shareThemeVars maps a theme and derives the two inks', () => {
   assert.match(forest['--share-line'], /#f0f3fa 12%/)
 
   const cream = shareThemeVars('cream')
-  assert.equal(cream['--share-bg'], '#f1d69a')
+  assert.equal(cream['--share-bg'], '#f5ecd7')
   assert.equal(cream['--share-text'], '#1b1f2a')
 
   const navy = shareThemeVars('navy')

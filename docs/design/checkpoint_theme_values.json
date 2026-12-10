@@ -585,19 +585,19 @@
     "on-grad": "#ffffff"
    },
    "bold": {
-    "base": "#f1d69a",
-    "surface": "#feeecd",
-    "surface-2": "#ecc679",
-    "muted": "#615338",
+    "base": "#f5ecd7",
+    "surface": "#fffaf0",
+    "surface-2": "#ebdfc6",
+    "muted": "#62563f",
     "primary": "#035a9e",
     "review": "#0b7c37",
     "journal": "#952a8d",
     "primary-ink": "#0e4e86",
     "review-ink": "#086029",
     "journal-ink": "#822b7c",
-    "glow": "rgba(3, 90, 158, 0.40)",
-    "glow-2": "rgba(149, 42, 141, 0.30)",
-    "nav-bg": "rgba(254, 238, 205, 0.94)",
+    "glow": "rgba(3, 90, 158, 0.24)",
+    "glow-2": "rgba(149, 42, 141, 0.16)",
+    "nav-bg": "rgba(255, 250, 240, 0.94)",
     "on-grad": "#ffffff"
    }
   },
@@ -785,9 +785,9 @@
     "on-grad": "#ffffff"
    },
    "bold": {
-    "base": "#f4eddb",
+    "base": "#f4f3f0",
     "surface": "#ffffff",
-    "surface-2": "#ebdec4",
+    "surface-2": "#e7e5e0",
     "muted": "#525252",
     "primary": "#1a1a1a",
     "review": "#076d42",
@@ -797,7 +797,7 @@
     "journal-ink": "#8229b5",
     "glow": "rgba(7, 109, 66, 0.12)",
     "glow-2": "rgba(135, 14, 193, 0.30)",
-    "nav-bg": "rgba(255, 255, 255, 0.94)",
+    "nav-bg": "rgba(255, 255, 255, 0.95)",
     "on-grad": "#ffffff"
    }
   }
