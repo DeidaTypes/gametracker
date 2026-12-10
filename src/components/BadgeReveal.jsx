@@ -64,6 +64,7 @@ function levelView(item) {
     primaryCta: 'Share it',
     dismissCta: 'Not now',
     shareText: `I just hit Level ${item.level} on Checkpoint!`,
+    share: { kind: 'level', number: item.level },
   }
 }
 
@@ -72,6 +73,7 @@ function badgeView(badge) {
   const Icon = props.Icon
   return {
     ...props,
+    share: { kind: 'badge', id: badge.id },
     icon: Icon ? <Icon size={44} strokeWidth={1.75} aria-hidden="true" /> : null,
   }
 }
@@ -215,6 +217,7 @@ export default function BadgeReveal() {
       dismissCta={view?.dismissCta}
       shareTitle={view?.shareTitle}
       shareText={view?.shareText}
+      share={view?.share}
     />
   )
 }

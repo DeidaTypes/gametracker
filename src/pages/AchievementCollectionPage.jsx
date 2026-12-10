@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Reorder, useDragControls } from 'motion/react'
 import { LuChevronLeft } from 'react-icons/lu'
-import { ArrowUpDown, Equal, Globe, Lock, MoreVertical, Pencil, Trash2, X } from 'lucide-react'
+import { ArrowUpDown, Equal, Globe, Lock, MoreVertical, Pencil, Share, Trash2, X } from 'lucide-react'
 import { runAfterSlide } from '../motion/xMotion'
 import { useMotionPreference } from '../hooks/useMotionPreference'
 import {
@@ -11,11 +11,13 @@ import {
   getPlatformCollectionsCached,
   peekPlatformCollectionItems,
   peekPlatformCollections,
+  peekPlatformCovers,
   removeFromCollection,
   reorderCollection,
 } from '../services/platformService'
 import { PLATFORM_NAMES, achievementNoun, itemKey } from '../utils/platformDisplay'
 import { hapticImpact } from '../utils/haptics'
+import { buildAttachment } from '../utils/dmAttachment'
 import { AchButton, AchIconButton } from '../components/AchUi'
 import AchievementRow from '../components/AchievementRow'
 import AchievementDetailModal, {
@@ -26,6 +28,7 @@ import AchievementDetailModal, {
 import AchievementShowcaseModal from '../components/AchievementShowcaseModal'
 import AchievementCollectionModal, { useCollectionList } from '../components/AchievementCollectionModal'
 import MenuSheet from '../components/MenuSheet'
+import ShareMenu from '../components/ShareMenu'
 import { useConfirmSheet } from '../components/ConfirmSheet'
 import { showToast } from '../components/Toast'
 import InlineErrorBanner from '../components/InlineErrorBanner'
@@ -56,6 +59,32 @@ function itemRef({ provider, gameId, achievementId }) {
 
 function countLabel(n, provider) {
   return `${n} ${achievementNoun(provider, n)}`
+}
+
+/**
+ * The games a collection spans, in order, each once: [{ id, title, igdbId }].
+ * Rows without a game title are skipped.
+ */
+function collectionGames(items) {
+  const seen = new Set()
+  const games = []
+  for (const item of items) {
+    if (!item?.gameTitle) continue
+    const id = `${item.provider}:${item.gameId}`
+    if (seen.has(id)) continue
+    seen.add(id)
+    games.push({ id, title: item.gameTitle, igdbId: item.igdbGameId ?? null })
+  }
+  return games
+}
+
+/** "Hades", "Hades and Celeste", "Hades, Celeste and 3 more". '' for no games. */
+function gamesLine(games) {
+  const names = games.slice(0, 2).map((game) => game.title)
+  if (names.length === 0) return ''
+  const more = games.length - names.length
+  if (more > 0) return `${names.join(', ')} and ${more} more`
+  return names.join(' and ')
 }
 
 function RowSkeletons({ count }) {
@@ -372,6 +401,7 @@ function AchievementCollectionPage() {
 
   // ── The owner's menu, edit popup and delete ──
   const [menuOpen, setMenuOpen] = useState(false)
+  const [shareOpen, setShareOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const [selected, setSelected] = useState(null)
   const [confirm, confirmSheet] = useConfirmSheet()
@@ -421,7 +451,38 @@ function AchievementCollectionPage() {
       : undefined
 
   const canManage = isOwnProfile && Boolean(collection) && !missing && !failed
+
+  // Send in Checkpoint: only a public collection. The card carries its title,
+  // its count, the first two games and, when their covers are already in the
+  // cache, those covers (nothing is fetched). Opening it goes to this
+  // collection's page on THIS player's profile.
+  let shareAttachment = null
+  if (collection && collection.isPublic === true && userId && !missing && !failed) {
+    const games = itemsReady && !itemsState.error ? collectionGames(items) : []
+    const found = peekPlatformCovers(games.slice(0, 2).map((game) => game.igdbId))
+    const covers = games
+      .slice(0, 2)
+      .map((game) => found.get(String(game.igdbId)))
+      .filter(Boolean)
+    shareAttachment = buildAttachment('collection', {
+      id: collectionId,
+      title: collection.title,
+      subtitle: total > 0 ? countLabel(total, collection.provider) : undefined,
+      detail: gamesLine(games) || undefined,
+      visual: covers.length > 0 ? 'covers' : 'medal',
+      covers: covers.length > 0 ? covers : undefined,
+      provider: collection.provider || undefined,
+      url_path: `/user/id/${encodeURIComponent(userId)}/achievements/collection/${encodeURIComponent(collectionId)}`,
+    })
+  }
+
   const menuItems = [
+    ...(shareAttachment
+      ? [
+          { icon: <Share aria-hidden="true" />, label: 'Share', onClick: () => setShareOpen(true) },
+          { divider: true },
+        ]
+      : []),
     { icon: <Pencil aria-hidden="true" />, label: 'Edit', onClick: () => setEditOpen(true) },
     {
       icon: <ArrowUpDown aria-hidden="true" />,
@@ -543,6 +604,12 @@ function AchievementCollectionPage() {
             icon={<MoreVertical aria-hidden="true" />}
             onClick={() => setMenuOpen(true)}
           />
+        ) : shareAttachment ? (
+          <AchIconButton
+            label="Share"
+            icon={<Share aria-hidden="true" />}
+            onClick={() => setShareOpen(true)}
+          />
         ) : (
           <span className="ach-page__spacer" aria-hidden="true" />
         )}
@@ -563,6 +630,15 @@ function AchievementCollectionPage() {
         marks={marks}
         showcase={showcaseCtx}
       />
+
+      {shareAttachment ? (
+        <ShareMenu
+          isOpen={shareOpen}
+          onClose={() => setShareOpen(false)}
+          menuTitle="Share collection"
+          attachment={shareAttachment}
+        />
+      ) : null}
 
       {isOwnProfile ? (
         <AchievementShowcaseModal

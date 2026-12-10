@@ -1,11 +1,14 @@
-import React, { useEffect } from 'react'
+import React, { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react'
 import { Flame } from 'lucide-react'
 import { shareContent } from '../../utils/share'
 import { SITE_URL, siteLink } from '../../config/site'
 import { getProfile } from '../../services/profileService'
+import { useAuth } from '../../contexts/AuthContext'
 import { hapticSuccess } from '../../utils/haptics'
+import { buildAttachment } from '../../utils/dmAttachment'
+import ShareMenu from '../ShareMenu'
 import './UnlockCelebration.css'
 
 /**
@@ -15,6 +18,13 @@ import './UnlockCelebration.css'
  * Parameterized overlay: icon, ring color, tier chip, eyebrow, title,
  * category, description, progress dots (3 or 5), Share + dismiss CTAs.
  * progressDots={null} hides the dots row. Omitting it keeps the default.
+ *
+ * `share` ({ kind: 'badge', id } or { kind: 'level', number }) makes the
+ * primary button open the app's ShareMenu instead of sharing straight away:
+ * Share… (the same share as before), Copy link (the player's profile link,
+ * when there is one) and Send in Checkpoint, which sends a card built from
+ * what this screen shows: the title, the tier label and the description.
+ * Without `share` (the streak milestones) the button shares as it always did.
  */
 export default function UnlockCelebration({
   open = false,
@@ -33,8 +43,13 @@ export default function UnlockCelebration({
   shareTitle,
   shareText,
   shareUrl,
+  share,
 }) {
   const reducedMotion = useReducedMotion()
+  const { user: authUser } = useAuth()
+  const [shareOpen, setShareOpen] = useState(false)
+  // The friend picker the share menu opens (ShareMenu reports it).
+  const [sendOpen, setSendOpen] = useState(false)
 
   useEffect(() => {
     if (!open) return undefined
@@ -49,21 +64,50 @@ export default function UnlockCelebration({
   useEffect(() => {
     if (!open) return undefined
     function onKey(e) {
-      if (e.key === 'Escape') onDismiss?.()
+      // The share menu and the friend picker handle their own Escape.
+      if (e.key === 'Escape' && !shareOpen && !sendOpen) onDismiss?.()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, onDismiss])
+  }, [open, onDismiss, shareOpen, sendOpen])
+
+  const shareLabel = shareTitle || title
+  let username = ''
+  try {
+    const name = getProfile()?.username
+    username = typeof name === 'string' ? name.trim() : ''
+  } catch {
+    username = ''
+  }
+
+  // Send in Checkpoint. Both cards open the sender's own pages: a level goes
+  // to their profile, a badge to their badges page.
+  const senderBase = authUser?.id
+    ? `/user/id/${encodeURIComponent(authUser.id)}`
+    : username
+      ? `/user/${encodeURIComponent(username)}`
+      : null
+  let shareAttachment = null
+  if (open && senderBase && share?.kind === 'level') {
+    shareAttachment = buildAttachment('level', {
+      title,
+      detail: tierLabel || undefined,
+      visual: 'ring',
+      number: share.number,
+      url_path: senderBase,
+    })
+  } else if (open && senderBase && share?.kind === 'badge') {
+    shareAttachment = buildAttachment('badge', {
+      id: share.id,
+      title,
+      subtitle: tierLabel || undefined,
+      detail: description || undefined,
+      visual: 'badge',
+      url_path: `${senderBase}/badges`,
+    })
+  }
 
   const handleShare = async () => {
-    const shareLabel = shareTitle || title
-    let username = ''
-    try {
-      const name = getProfile()?.username
-      username = typeof name === 'string' ? name.trim() : ''
-    } catch {
-      username = ''
-    }
     const profileUrl = username ? siteLink('profile', username, { title: shareLabel }) : ''
     await shareContent({
       title: shareLabel,
@@ -184,7 +228,7 @@ export default function UnlockCelebration({
               <button
                 type="button"
                 className="uc-primary"
-                onClick={handleShare}
+                onClick={shareAttachment ? () => setShareOpen(true) : handleShare}
               >
                 {primaryCta}
               </button>
@@ -202,5 +246,23 @@ export default function UnlockCelebration({
     </AnimatePresence>
   )
 
-  return createPortal(content, document.body)
+  return (
+    <>
+      {createPortal(content, document.body)}
+      {shareAttachment ? (
+        <ShareMenu
+          isOpen={shareOpen}
+          onClose={() => setShareOpen(false)}
+          kind="profile"
+          id={username}
+          title={shareLabel}
+          canLink={!!username}
+          menuTitle={share.kind === 'level' ? 'Share level' : 'Share badge'}
+          attachment={shareAttachment}
+          onShare={handleShare}
+          onSendOpenChange={setSendOpen}
+        />
+      ) : null}
+    </>
+  )
 }

@@ -23,6 +23,7 @@ import {
 } from 'react-icons/lu'
 import { useAuth } from '../../contexts/AuthContext'
 import ActionSheet from '../../components/ActionSheet'
+import ShareMenu from '../../components/ShareMenu'
 import Avatar from '../../components/Avatar'
 import EmptyState from '../../components/EmptyState'
 import ReportSheet from '../../components/ReportSheet'
@@ -46,6 +47,7 @@ import {
   unmarkBest,
 } from '../../services/qaService'
 import { hapticImpact, hapticSuccess } from '../../utils/haptics'
+import { buildAttachment } from '../../utils/dmAttachment'
 import {
   applyBest,
   removeAnswerLocal,
@@ -208,7 +210,7 @@ function ContextRow({ question, pill }) {
   )
 }
 
-function NoAnswersCard({ question }) {
+function NoAnswersCard({ question, onShare }) {
   return (
     <div className="qa-noans">
       <span className="qa-noans__icon" aria-hidden="true">
@@ -221,7 +223,7 @@ function NoAnswersCard({ question }) {
             {`Players who've played ${question.game_title} see it at the top of their Unanswered list.`}
           </p>
         ) : null}
-        <button type="button" className="qa-act-btn" onClick={() => shareQaQuestion(question)}>
+        <button type="button" className="qa-act-btn" onClick={onShare}>
           <Share size={15} aria-hidden="true" />
           Share question
         </button>
@@ -277,6 +279,9 @@ export default function QaQuestion() {
 
   const [showAllAnswers, setShowAllAnswers] = useState(false)
   const [menu, setMenu] = useState(null)
+  // Share menu (Share…, Copy link, Send in Checkpoint): the footer button, the
+  // "No answers yet" button and the asker's ⋯ "Share" row all open it.
+  const [shareOpen, setShareOpen] = useState(false)
   const [confirm, setConfirm] = useState(null)
   const [report, setReport] = useState(null)
   const [blockBusy, setBlockBusy] = useState(false)
@@ -391,6 +396,24 @@ export default function QaQuestion() {
           helpfulCount: bestAnswer.helpful_count,
         })
       : ''
+
+  // Send in Checkpoint: the question, its game and its cover and answer count
+  // as shown on this screen (a count that has not loaded is left out).
+  const shareCover = question?.game_cover_image_id
+    ? coverUrlFromImageId(question.game_cover_image_id, 'cover_small')
+    : null
+  const shareAttachment = question?.id
+    ? buildAttachment('question', {
+        id: question.id,
+        title: question.title,
+        subtitle: question.game_title || undefined,
+        detail:
+          answerCount != null ? `${answerCount} ${answerCount === 1 ? 'answer' : 'answers'}` : undefined,
+        visual: 'cover',
+        cover_url: shareCover || undefined,
+        url_path: `/qa/q/${encodeURIComponent(question.id)}`,
+      })
+    : null
 
   const composerText = viewerIsAsker
     ? 'Figured it out? Answer it yourself'
@@ -650,7 +673,7 @@ export default function QaQuestion() {
           {
             label: 'Share',
             icon: <LuShare2 size={18} />,
-            onClick: () => shareQaQuestion(question),
+            onClick: () => setShareOpen(true),
           },
           ...(QA_LINKS_AVAILABLE
             ? [{
@@ -901,7 +924,7 @@ export default function QaQuestion() {
                       type="button"
                       className="qa-qfoot__share"
                       aria-label="Share question"
-                      onClick={() => shareQaQuestion(question)}
+                      onClick={() => setShareOpen(true)}
                     >
                       <Share size={18} aria-hidden="true" />
                     </button>
@@ -927,7 +950,7 @@ export default function QaQuestion() {
 
             {showAnswers ? (
               <SwapIn armed={armed} className="qa-answers">
-                {noAnswers && question ? <NoAnswersCard question={question} /> : null}
+                {noAnswers && question ? <NoAnswersCard question={question} onShare={() => setShareOpen(true)} /> : null}
 
                 {showWaiting ? (
                   <div className="qa-wait" role="note">
@@ -997,6 +1020,21 @@ export default function QaQuestion() {
         subtitle={question?.title}
         items={questionItems}
       />
+      {shareAttachment ? (
+        <ShareMenu
+          isOpen={shareOpen}
+          onClose={() => setShareOpen(false)}
+          kind="question"
+          id={question.id}
+          title={question.title}
+          subtitle={question.game_title ? `Question about ${question.game_title}` : ''}
+          covers={[question.game_cover_image_id]}
+          text={question.title}
+          canLink={QA_LINKS_AVAILABLE}
+          attachment={shareAttachment}
+          onShare={() => shareQaQuestion(question)}
+        />
+      ) : null}
       <ActionSheet
         isOpen={!!menuAnswer}
         onClose={() => setMenu(null)}

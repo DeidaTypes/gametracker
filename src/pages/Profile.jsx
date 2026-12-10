@@ -83,6 +83,8 @@ import { shareCard } from '../services/share'
 import { compileWrappedSummary } from '../services/dnaService'
 import { blockUser } from '../services/blockService'
 import ActionSheet from '../components/ActionSheet'
+import ShareMenu from '../components/ShareMenu'
+import { buildAttachment } from '../utils/dmAttachment'
 import PullToRefresh from '../components/PullToRefresh'
 import SettingsSheet from '../components/SettingsSheet'
 import ReportSheet from '../components/ReportSheet'
@@ -950,6 +952,8 @@ function Profile() {
 
   // Header overflow (⋯) bottom sheet — replaces the old inline kebab dropdown
   const [overflowSheetOpen, setOverflowSheetOpen] = useState(false)
+  // Share menu (Share…, Copy link, Send in Checkpoint) opened from the ⋯ sheet.
+  const [profileShareOpen, setProfileShareOpen] = useState(false)
   const [photoMenuOpen, setPhotoMenuOpen] = useState(false)
   const [headerPreview, setHeaderPreview] = useState(EMPTY_PROFILE_HEADER_PREVIEW)
   // Blob URL shown in the header while a photo upload is in flight.
@@ -2082,6 +2086,26 @@ function Profile() {
     ? encodeURIComponent(profile.username)
     : `id/${encodeURIComponent(targetUserId || '')}`
 
+  // Send in Checkpoint: the name, avatar, games and level the header shows
+  // right now (a number that has not loaded yet is left out). Opening the
+  // card goes to this profile, by username or, when there is none, by id.
+  const shareLevel = levelLoading || typeof playerLevel !== 'number' ? null : playerLevel
+  const shareDetail = [
+    typeof gamesCount === 'number' ? `${gamesCount.toLocaleString('en-US')} ${gamesCount === 1 ? 'game' : 'games'}` : null,
+    shareLevel != null ? `Level ${shareLevel}` : null,
+  ].filter(Boolean).join(' \u00b7 ')
+  const profileShareAttachment = targetUserId
+    ? buildAttachment('profile', {
+        id: profile.id || targetUserId,
+        title: profile.displayName || profile.username,
+        detail: shareDetail || undefined,
+        visual: 'avatar',
+        cover_url: shownAvatarUrl || undefined,
+        ring: shareLevel ?? undefined,
+        url_path: `/user/${profilePathSegment}`,
+      })
+    : null
+
   const setSocials = SOCIAL_PLATFORMS.filter(
     (p) => (profile[p.profileField] || '').trim().length > 0
   )
@@ -2294,7 +2318,7 @@ function Profile() {
             isOpen={overflowSheetOpen}
             onClose={() => setOverflowSheetOpen(false)}
             onEditProfile={() => setShowEditModal(true)}
-            onShareProfile={handleShareProfile}
+            onShareProfile={() => setProfileShareOpen(true)}
             onWrapped={() => handleShareWrapped('year')}
             onGetPlus={
               PLUS_PURCHASES_AVAILABLE && TERMS_URL && PRIVACY_URL && !ownPlusActive
@@ -2327,7 +2351,7 @@ function Profile() {
                 label: 'Share profile',
                 icon: <LuShare2 size={18} />,
                 tone: 'purple',
-                onClick: handleShareProfile,
+                onClick: () => setProfileShareOpen(true),
               },
               ...(SHARE_LINKS_ENABLED && profile.username
                 ? [{
@@ -2355,6 +2379,20 @@ function Profile() {
             ]}
           />
         )}
+
+        {profileShareAttachment ? (
+          <ShareMenu
+            isOpen={profileShareOpen}
+            onClose={() => setProfileShareOpen(false)}
+            kind="profile"
+            id={profile.username}
+            title={profile.displayName}
+            subtitle={profile.username ? `@${profile.username} on Checkpoint` : ''}
+            canLink={!!profile.username}
+            attachment={profileShareAttachment}
+            onShare={handleShareProfile}
+          />
+        ) : null}
 
         {/* ═════════════════════════════════════════════════════════
             TAB STRIP — Home / Reviews / Lists with sliding cobalt

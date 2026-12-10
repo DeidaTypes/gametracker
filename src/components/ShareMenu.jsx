@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { LuLink, LuSend, LuShare2 } from 'react-icons/lu'
 import MenuSheet from './MenuSheet'
 import DmShareSheet from './DmShareSheet'
@@ -11,6 +11,8 @@ const TITLES = Object.freeze({
   list: 'Share list',
   game: 'Share game',
   post: 'Share post',
+  profile: 'Share profile',
+  question: 'Share question',
 })
 
 /**
@@ -54,7 +56,8 @@ async function openShareSheet({ title, text, url }) {
 /**
  * ShareMenu — the one Share menu for a review, a list, a game or a post.
  *
- *   Share…            iPhone share sheet (only when there is a link)
+ *   Share…            iPhone share sheet (when there is a link), or the
+ *                     screen's own share when it passes onShare
  *   Copy link         (only when there is a link)
  *   Send in Checkpoint  the DM picker (DmShareSheet), always
  *
@@ -71,6 +74,16 @@ async function openShareSheet({ title, text, url }) {
  *   attachment  the card DmShareSheet sends
  *   menuTitle   optional sheet title, replaces the "Share …" title
  *   extraItems  optional MenuSheet rows, appended after a divider
+ *   onShare     optional () => void. A screen that already shares something
+ *               of its own (a picture card, a plain text share) passes it
+ *               here: "Share…" then runs it instead of the iPhone sheet,
+ *               and shows even when there is no link. It is called exactly
+ *               as the screen called it before.
+ *   layer       'base' (default) or 'top'. 'top' opens the menu above a
+ *               CenteredModal, for a screen that is itself a popup.
+ *   onSendOpenChange  optional (open: boolean) => void, told when the friend
+ *               picker opens and closes (so a popup under it can leave
+ *               Escape to the picker).
  *
  * Opening and closing is in-page state only: no navigation, no URL change.
  */
@@ -87,13 +100,32 @@ export default function ShareMenu({
   attachment = null,
   menuTitle,
   extraItems,
+  onShare,
+  layer = 'base',
+  onSendOpenChange,
 }) {
   const [dmOpen, setDmOpen] = useState(false)
+
+  const reportSendOpen = useRef(onSendOpenChange)
+  reportSendOpen.current = onSendOpenChange
+  const firstReport = useRef(true)
+  useEffect(() => {
+    // Nothing to report on mount: the picker starts closed.
+    if (firstReport.current) {
+      firstReport.current = false
+      return
+    }
+    reportSendOpen.current?.(dmOpen)
+  }, [dmOpen])
 
   const url = siteLink(kind, id, { title, subtitle, covers })
   const linkable = !!canLink && !!url
 
   const handleShare = () => {
+    if (onShare) {
+      onShare()
+      return
+    }
     openShareSheet({ title, text, url })
   }
 
@@ -107,7 +139,7 @@ export default function ShareMenu({
   }
 
   const items = [
-    ...(linkable
+    ...(linkable || onShare
       ? [
           {
             icon: <LuShare2 size={18} />,
@@ -115,8 +147,10 @@ export default function ShareMenu({
             detail: 'Messages, X, any app',
             onClick: handleShare,
           },
-          { icon: <LuLink size={18} />, label: 'Copy link', onClick: handleCopy },
         ]
+      : []),
+    ...(linkable
+      ? [{ icon: <LuLink size={18} />, label: 'Copy link', onClick: handleCopy }]
       : []),
     {
       icon: <LuSend size={18} />,
@@ -133,6 +167,7 @@ export default function ShareMenu({
         onClose={onClose}
         title={menuTitle || TITLES[kind] || 'Share'}
         items={items}
+        layer={layer}
       />
       <DmShareSheet
         isOpen={dmOpen}

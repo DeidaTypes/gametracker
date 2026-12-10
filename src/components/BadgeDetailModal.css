@@ -24,6 +24,12 @@
   right: var(--spacing-md);
 }
 
+.badge-detail-modal__share {
+  position: absolute;
+  top: var(--spacing-md);
+  left: var(--spacing-md);
+}
+
 .badge-detail-modal__medallion-wrap {
   display: flex;
   justify-content: center;

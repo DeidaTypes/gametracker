@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { LuChevronRight, LuTrophy } from 'react-icons/lu'
 import { Layers, MessageCircleQuestion, Pencil, Pin, Share, Target } from 'lucide-react'
 import CenteredModal from './CenteredModal'
 import AchievementNoteModal from './AchievementNoteModal'
 import AchievementCollectPickerModal, { useCollectionMembership } from './AchievementCollectPickerModal'
 import { AchTextAction, AchTile } from './AchUi'
+import ShareMenu from './ShareMenu'
 import { showToast } from './Toast'
 import { runAfterSlide } from '../motion/xMotion'
 import { useAuth } from '../contexts/AuthContext'
@@ -15,6 +16,7 @@ import { openQaAsk } from '../pages/qa/qaComposer'
 import { isQaQuestionHidden } from '../pages/qa/qaHides'
 import { qaSearch, qaSearchKey } from '../services/qaService'
 import { getProfile } from '../services/profileService'
+import { buildAttachment } from '../utils/dmAttachment'
 import {
   getCoversByIgdbIdsCached,
   peekPlatformCover,
@@ -343,10 +345,13 @@ function AchievementDetailModal({ item, isOpen, onClose, gamePath, canAct = fals
 
   const [noteOpen, setNoteOpen] = useState(false)
   const [collectOpen, setCollectOpen] = useState(false)
-  // The Note and Add to collection popups sit over this one: Escape closes
-  // only the top one.
+  // Share menu, and the friend picker it opens (ShareMenu reports that one).
+  const [shareOpen, setShareOpen] = useState(false)
+  const [sendOpen, setSendOpen] = useState(false)
+  // The Note, Add to collection and Share popups sit over this one: Escape
+  // closes only the top one.
   const overRef = useRef(false)
-  overRef.current = noteOpen || collectOpen
+  overRef.current = noteOpen || collectOpen || shareOpen || sendOpen
   const closeDetail = useCallback(() => {
     if (!overRef.current) onClose()
   }, [onClose])
@@ -374,6 +379,7 @@ function AchievementDetailModal({ item, isOpen, onClose, gamePath, canAct = fals
   // ── Owner only: the action tiles and the note ──
   const acts = canAct && Boolean(shown) && Boolean(marks)
   const { user: authUser } = useAuth()
+  const route = useParams()
   // Which collections hold this achievement (read only while the popup is up).
   const collect = useCollectionMembership(authUser?.id || null, shown, acts && isOpen)
   const key = shown ? itemKey(shown) : ''
@@ -406,6 +412,44 @@ function AchievementDetailModal({ item, isOpen, onClose, gamePath, canAct = fals
     } finally {
       setSharing(false)
     }
+  }
+
+  // ── Send in Checkpoint ──
+  // The card carries what this popup shows: the name, the game, the rarity
+  // line. Opening it goes to that game's page on the OWNER's profile (the
+  // page the route is about), where private achievements are already hidden.
+  // On Compare two players' items mix, so no owner can be named and nothing
+  // is offered there.
+  const ownerBase = route.otherUserId
+    ? null
+    : route.userId
+      ? `/user/id/${encodeURIComponent(route.userId)}`
+      : route.username
+        ? `/user/${encodeURIComponent(route.username)}`
+        : authUser?.id
+          ? `/user/id/${encodeURIComponent(authUser.id)}`
+          : null
+  let shareAttachment = null
+  if (shown && ownerBase) {
+    shareAttachment = buildAttachment('achievement', {
+      id: key,
+      title: shown.name,
+      subtitle: shown.gameTitle || undefined,
+      pill: tier ? `${RARITY_LABEL[tier]} \u00b7 ${formatPercent(percent)}` : undefined,
+      visual: 'medal',
+      tone: tier === 'very' || tier === 'ultra' ? 'journal' : 'app',
+      provider: shown.provider || undefined,
+      url_path:
+        shown.provider && shown.gameId
+          ? `${ownerBase}/achievements/${encodeURIComponent(shown.provider)}/${encodeURIComponent(shown.gameId)}`
+          : `${ownerBase}/achievements`,
+    })
+  }
+  // The picture card stays as "Share…" for the owner's unlocked achievements.
+  const canPicture = acts && !locked
+  const openShare = () => {
+    hapticImpact('Light')
+    setShareOpen(true)
   }
 
   // ── Ask for help (locked) ──
@@ -499,7 +543,13 @@ function AchievementDetailModal({ item, isOpen, onClose, gamePath, canAct = fals
     <>
       <CenteredModal isOpen={isOpen} onClose={closeDetail} ariaLabel={title} maxWidth={360} grab={false}>
         <div className="qa-cmp-topbar">
-          <span className="ach-detail__slot" aria-hidden="true" />
+          {shareAttachment && !canPicture ? (
+            <span className="ach-detail__slot">
+              <AchTextAction onClick={openShare}>Share</AchTextAction>
+            </span>
+          ) : (
+            <span className="ach-detail__slot" aria-hidden="true" />
+          )}
           <span className="qa-cmp-topbar-title">{title}</span>
           <span className="ach-detail__slot ach-detail__slot--end">
             <AchTextAction onClick={onClose}>Done</AchTextAction>
@@ -584,7 +634,12 @@ function AchievementDetailModal({ item, isOpen, onClose, gamePath, canAct = fals
                   </>
                 ) : (
                   <>
-                    <AchTile icon={<Share />} label="Share" disabled={sharing} onClick={shareCard} />
+                    <AchTile
+                      icon={<Share />}
+                      label="Share"
+                      disabled={sharing}
+                      onClick={shareAttachment ? openShare : shareCard}
+                    />
                     <AchTile
                       icon={<Pin />}
                       label={pinned ? 'Pinned' : 'Pin'}
@@ -611,6 +666,17 @@ function AchievementDetailModal({ item, isOpen, onClose, gamePath, canAct = fals
           </div>
         )}
       </CenteredModal>
+      {shareAttachment ? (
+        <ShareMenu
+          isOpen={shareOpen}
+          onClose={() => setShareOpen(false)}
+          layer="top"
+          menuTitle={title === 'Trophy' ? 'Share trophy' : 'Share achievement'}
+          attachment={shareAttachment}
+          onShare={canPicture ? shareCard : undefined}
+          onSendOpenChange={setSendOpen}
+        />
+      ) : null}
       {acts ? (
         <AchievementNoteModal
           isOpen={noteOpen}

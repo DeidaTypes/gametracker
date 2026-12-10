@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { LuChevronLeft, LuChevronRight } from 'react-icons/lu'
-import { BookOpen, Eye, EyeOff, Gamepad2, MoreVertical, Pin, Plus, Target } from 'lucide-react'
+import { BookOpen, Eye, EyeOff, Gamepad2, MoreVertical, Pin, Plus, Share, Target } from 'lucide-react'
 import { runAfterSlide } from '../motion/xMotion'
 import { useAuth } from '../contexts/AuthContext'
 import useAchievementsViewState from '../hooks/useAchievementsViewState'
@@ -35,6 +35,7 @@ import {
   nextUp,
 } from '../utils/platformDisplay'
 import { hapticImpact, hapticSuccess } from '../utils/haptics'
+import { buildAttachment } from '../utils/dmAttachment'
 import { AchButton, AchChip, AchIconButton, AchSegment, AchTextAction } from '../components/AchUi'
 import Avatar from '../components/Avatar'
 import AchievementRow from '../components/AchievementRow'
@@ -45,6 +46,7 @@ import AchievementDetailModal, {
 import AchievementGoalModal from '../components/AchievementGoalModal'
 import AchievementShowcaseModal from '../components/AchievementShowcaseModal'
 import MenuSheet from '../components/MenuSheet'
+import ShareMenu from '../components/ShareMenu'
 import { useConfirmSheet } from '../components/ConfirmSheet'
 import LogSheet from '../components/home/LogSheet'
 import { showToast } from '../components/Toast'
@@ -91,6 +93,15 @@ function rowSub(item) {
   if (item.description) return item.description
   const when = item.unlocked ? formatDate(item.unlockedAt) : null
   return when ? `Unlocked ${when}` : ''
+}
+
+/** '62 hours', '1 hour', '45 min' for the minutes played; '' when unknown. */
+function hoursPhrase(minutes) {
+  const n = Number(minutes)
+  if (!Number.isFinite(n) || n <= 0) return ''
+  if (n < 60) return `${Math.max(1, Math.round(n))} min`
+  const hours = Math.round(n / 60)
+  return `${hours} ${hours === 1 ? 'hour' : 'hours'}`
 }
 
 /** '2h', '1.5h', '45m' for a session's hours; '' when there are none. */
@@ -279,6 +290,7 @@ function AchievementGamePage() {
   })
   const writes = useRef(0)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [shareOpen, setShareOpen] = useState(false)
   const [goalOpen, setGoalOpen] = useState(false)
   const [logOpen, setLogOpen] = useState(false)
   const [confirm, confirmSheet] = useConfirmSheet()
@@ -659,7 +671,39 @@ function AchievementGamePage() {
 
   // Owner only: the "..." menu and everything it opens.
   const canManage = isOwnProfile && Boolean(game) && !missing && !failed
+
+  // Send in Checkpoint: the progress shown in the hero, nothing more. Opening
+  // the card goes to this game's page on THIS player's profile, where the
+  // page itself decides what a visitor may see.
+  let shareAttachment = null
+  if (game && userId && !missing && !failed) {
+    const played = hoursPhrase(game.minutes)
+    const hasTotal = progress.total > 0
+    let detail
+    if (hasTotal) {
+      detail = `${formatCount(progress.unlocked)} of ${formatCount(progress.total)}`
+    } else if (progress.unlocked > 0) {
+      detail = `${formatCount(progress.unlocked)} unlocked`
+    }
+    if (detail && played) detail = `${detail} \u00b7 ${played}`
+    shareAttachment = buildAttachment('progress', {
+      id: `${provider}:${gameId}`,
+      title: game.title,
+      detail,
+      visual: hasTotal ? 'ring' : 'cover',
+      percent: hasTotal ? progress.pct : undefined,
+      cover_url: coverUrl || undefined,
+      provider,
+      url_path: `/user/id/${encodeURIComponent(userId)}/achievements/${encodeURIComponent(provider)}/${encodeURIComponent(gameId)}`,
+    })
+  }
   const menuItems = [
+    ...(shareAttachment
+      ? [
+          { icon: <Share aria-hidden="true" />, label: 'Share', onClick: () => setShareOpen(true) },
+          { divider: true },
+        ]
+      : []),
     {
       icon: <Target aria-hidden="true" />,
       label: pref.goal ? 'Stop going for 100%' : 'Going for 100%',
@@ -903,6 +947,12 @@ function AchievementGamePage() {
             disabled={!prefsReady}
             onClick={() => setMenuOpen(true)}
           />
+        ) : shareAttachment ? (
+          <AchIconButton
+            label="Share"
+            icon={<Share aria-hidden="true" />}
+            onClick={() => setShareOpen(true)}
+          />
         ) : (
           <span className="ach-page__spacer" aria-hidden="true" />
         )}
@@ -922,6 +972,15 @@ function AchievementGamePage() {
         marks={marks}
         showcase={showcaseCtx}
       />
+
+      {shareAttachment ? (
+        <ShareMenu
+          isOpen={shareOpen}
+          onClose={() => setShareOpen(false)}
+          menuTitle={provider === 'psn' ? 'Share trophy progress' : 'Share achievement progress'}
+          attachment={shareAttachment}
+        />
+      ) : null}
 
       {isOwnProfile ? (
         <AchievementShowcaseModal

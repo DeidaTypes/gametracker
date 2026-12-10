@@ -1,7 +1,12 @@
-import React, { useEffect } from 'react'
+import React, { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useParams } from 'react-router-dom'
+import { LuShare2 } from 'react-icons/lu'
 import { TIER_STYLES } from '../data/badges'
+import { useAuth } from '../contexts/AuthContext'
+import { buildAttachment } from '../utils/dmAttachment'
 import BadgeMedallion, { BadgePips, badgeLevelLabel } from './BadgeMedallion'
+import ShareMenu from './ShareMenu'
 import './BadgeDetailModal.css'
 
 /**
@@ -21,18 +26,31 @@ import './BadgeDetailModal.css'
  *   - Progress bar with `progress / target` text and width = (p/t)*100%.
  *   - Status line: 'Earned' | 'In progress' | 'Locked'.
  *
+ * An earned badge has a Share button (top left) that opens the app's
+ * ShareMenu: Send in Checkpoint sends a badge card that opens the owner's
+ * badges page. The owner is the player whose page this popup is on, read from
+ * the route (nothing is fetched); on the signed-in player's own Profile there
+ * is no player in the route, so it is them.
+ *
  * The same modal is mounted by BadgesRow (Profile Home tab) and
  * UserBadgesPage (full grid), so any change here flows to both.
  */
 function BadgeDetailModal({ badge, stats, isOpen, onClose, rarityPct }) {
+  const route = useParams()
+  const { user: authUser } = useAuth()
+  const [shareOpen, setShareOpen] = useState(false)
+  // The friend picker the share menu opens (ShareMenu reports it).
+  const [sendOpen, setSendOpen] = useState(false)
+
   useEffect(() => {
     if (!isOpen) return undefined
     const handleKey = (e) => {
-      if (e.key === 'Escape') onClose()
+      // The share menu and the friend picker handle their own Escape.
+      if (e.key === 'Escape' && !shareOpen && !sendOpen) onClose()
     }
     document.addEventListener('keydown', handleKey)
     return () => document.removeEventListener('keydown', handleKey)
-  }, [isOpen, onClose])
+  }, [isOpen, onClose, shareOpen, sendOpen])
 
   if (!isOpen || !badge) return null
 
@@ -57,11 +75,36 @@ function BadgeDetailModal({ badge, stats, isOpen, onClose, rarityPct }) {
         }
       : { borderColor: tierStyle.color }
 
+  // Send in Checkpoint: an earned badge, as the popup shows it. A badge that
+  // is not earned yet would draw as earned on the card, so it has no Share.
+  const ownerBase = route.userId
+    ? `/user/id/${encodeURIComponent(route.userId)}`
+    : route.username
+      ? `/user/${encodeURIComponent(route.username)}`
+      : authUser?.id
+        ? `/user/id/${encodeURIComponent(authUser.id)}`
+        : null
+  const tierName = String(badge.tier || '')
+  const shareAttachment =
+    earned && ownerBase
+      ? buildAttachment('badge', {
+          id: badge.id,
+          title: badge.name,
+          subtitle: isSingle
+            ? badgeLevelLabel(badge.level)
+            : tierName.charAt(0).toUpperCase() + tierName.slice(1),
+          detail: badge.description || undefined,
+          visual: 'badge',
+          url_path: `${ownerBase}/badges`,
+        })
+      : null
+
   const progressFillClass = isSingle
     ? `badge-detail-modal__progress-fill--accent-${badge.accent || 'app'}`
     : `badge-detail-modal__progress-fill--${badge.tier}`
 
   return createPortal(
+    <>
     <div
       className="modal-overlay badge-detail-overlay"
       onClick={onClose}
@@ -81,6 +124,17 @@ function BadgeDetailModal({ badge, stats, isOpen, onClose, rarityPct }) {
         >
           ×
         </button>
+
+        {shareAttachment ? (
+          <button
+            type="button"
+            className="modal-close-button badge-detail-modal__share"
+            onClick={() => setShareOpen(true)}
+            aria-label="Share badge"
+          >
+            <LuShare2 size={18} aria-hidden="true" />
+          </button>
+        ) : null}
 
         {isSingle ? (
           <div className="badge-detail-modal__medallion-wrap">
@@ -146,7 +200,17 @@ function BadgeDetailModal({ badge, stats, isOpen, onClose, rarityPct }) {
           </p>
         )}
       </div>
-    </div>,
+    </div>
+    {shareAttachment ? (
+      <ShareMenu
+        isOpen={shareOpen}
+        onClose={() => setShareOpen(false)}
+        menuTitle="Share badge"
+        attachment={shareAttachment}
+        onSendOpenChange={setSendOpen}
+      />
+    ) : null}
+    </>,
     document.body
   )
 }
