@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import React, { useContext, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Avatar from '../Avatar'
 import SpoilerOverlay from '../SpoilerOverlay'
@@ -28,6 +28,30 @@ import { hapticImpact } from '../../utils/haptics'
 import './PulsePosts.css'
 
 const LAZY_IMG = { loading: 'lazy', decoding: 'async' }
+
+/**
+ * Set only by PulsePost's `static` prop (the comments page). Null everywhere
+ * in the feed, so a card there still navigates exactly as before. When set,
+ * the body tap is omitted and the comment control calls `onComment`.
+ */
+const PulseQuiet = React.createContext(null)
+
+function usePulseQuiet() {
+  return useContext(PulseQuiet)
+}
+
+function useCommentOpener(navigate, path) {
+  const quiet = usePulseQuiet()
+  const onComments = (e) => {
+    e?.stopPropagation?.()
+    if (quiet) {
+      quiet.onComment?.()
+      return
+    }
+    navigate(path)
+  }
+  return { quiet, onComments }
+}
 
 function formatDuration(seconds) {
   const s = Number(seconds)
@@ -335,15 +359,12 @@ function gameTap(navigate, game) {
 
 function FinishedPost({ item, coverPriority, navigate }) {
   const when = formatActivityDate(item.createdAt, { pulse: true })
-  const onComments = (e) => {
-    e?.stopPropagation?.()
-    navigate(`/activity/${item.id}/comments`)
-  }
+  const { quiet, onComments } = useCommentOpener(navigate, `/activity/${item.id}/comments`)
   return (
     <CoverCard
       finished
       lightImage={item.game?.image}
-      tap={gameTap(navigate, item.game)}
+      tap={quiet ? null : gameTap(navigate, item.game)}
       art={<CardCover game={item.game} foil coverPriority={coverPriority} />}
       meta={
         <MetaLine navigate={navigate} author={item.author} name={actorLabel(item)} verb="finished" when={when} />
@@ -363,14 +384,11 @@ function FinishedPost({ item, coverPriority, navigate }) {
 
 function RatedPost({ item, coverPriority, navigate }) {
   const when = formatActivityDate(item.createdAt, { pulse: true })
-  const onComments = (e) => {
-    e?.stopPropagation?.()
-    navigate(`/reviews/${item.id}/comments`)
-  }
+  const { quiet, onComments } = useCommentOpener(navigate, `/reviews/${item.id}/comments`)
   return (
     <CoverCard
       lightImage={item.game?.image}
-      tap={gameTap(navigate, item.game)}
+      tap={quiet ? null : gameTap(navigate, item.game)}
       art={<CardCover game={item.game} coverPriority={coverPriority} />}
       meta={
         <MetaLine
@@ -393,14 +411,11 @@ function ClusterPost({ entry, coverPriority, navigate }) {
   const { members, item: lead } = entry
   const others = members.length - 1
   const othersLabel = others === 1 ? 'and 1 other' : `and ${others} others`
-  const onComments = (e) => {
-    e?.stopPropagation?.()
-    navigate(`/activity/${lead.id}/comments`)
-  }
+  const { quiet, onComments } = useCommentOpener(navigate, `/activity/${lead.id}/comments`)
   return (
     <CoverCard
       lightImage={lead.game?.image}
-      tap={gameTap(navigate, lead.game)}
+      tap={quiet ? null : gameTap(navigate, lead.game)}
       art={<CardCover game={lead.game} coverPriority={coverPriority} />}
       meta={
         <MetaLine
@@ -425,14 +440,11 @@ function ClusterPost({ entry, coverPriority, navigate }) {
 
 function StartedPost({ item, coverPriority, navigate }) {
   const when = formatActivityDate(item.createdAt, { pulse: true })
-  const onComments = (e) => {
-    e?.stopPropagation?.()
-    navigate(`/activity/${item.id}/comments`)
-  }
+  const { quiet, onComments } = useCommentOpener(navigate, `/activity/${item.id}/comments`)
   return (
     <CoverCard
       lightImage={item.game?.image}
-      tap={gameTap(navigate, item.game)}
+      tap={quiet ? null : gameTap(navigate, item.game)}
       art={<CardCover game={item.game} coverPriority={coverPriority} />}
       meta={<MetaLine navigate={navigate} author={item.author} name={actorLabel(item)} verb="started" when={when} />}
       title={item.game?.title}
@@ -446,14 +458,11 @@ function SessionsPost({ entry, coverPriority, navigate }) {
   const items = entry.items
   const item = items[0]
   const when = formatActivityDate(item.createdAt, { pulse: true })
-  const onComments = (e) => {
-    e?.stopPropagation?.()
-    navigate(`/activity/${item.id}/comments`)
-  }
+  const { quiet, onComments } = useCommentOpener(navigate, `/activity/${item.id}/comments`)
   return (
     <CoverCard
       lightImage={item.game?.image}
-      tap={gameTap(navigate, item.game)}
+      tap={quiet ? null : gameTap(navigate, item.game)}
       art={<CardCover game={item.game} coverPriority={coverPriority} />}
       meta={
         <MetaLine
@@ -474,11 +483,8 @@ function SessionsPost({ entry, coverPriority, navigate }) {
 function CompactPost({ item, coverPriority, navigate }) {
   const when = formatActivityDate(item.createdAt, { pulse: true })
   const isListed = item.type === 'listed'
-  const onComments = (e) => {
-    e?.stopPropagation?.()
-    if (isListed && item.listId) navigate(`/list/${item.listId}`)
-    else navigate(`/activity/${item.id}/comments`)
-  }
+  const commentPath = isListed && item.listId ? `/list/${item.listId}` : `/activity/${item.id}/comments`
+  const { quiet, onComments } = useCommentOpener(navigate, commentPath)
   const verb = isListed
     ? item.listKind === 'created'
       ? 'made a list'
@@ -495,7 +501,7 @@ function CompactPost({ item, coverPriority, navigate }) {
   else if (item.type === 'played') subline = formatDuration(item.durationSeconds)
 
   let tap = null
-  if (isListed && item.listId) {
+  if (!quiet && isListed && item.listId) {
     tap = (
       <CardTap
         label={`Open ${item.listName || 'list'}`}
@@ -505,7 +511,7 @@ function CompactPost({ item, coverPriority, navigate }) {
         }}
       />
     )
-  } else {
+  } else if (!quiet) {
     tap = gameTap(navigate, item.game)
   }
 
@@ -575,16 +581,13 @@ function ListPost({ item, preview, gameCount, coverPriority, navigate }) {
   const showStack = preview == null || (art && !art.empty)
 
   const when = formatActivityDate(item.createdAt, { pulse: true })
-  const onComments = (e) => {
-    e?.stopPropagation?.()
-    navigate(`/activity/${item.id}/comments`)
-  }
+  const { quiet, onComments } = useCommentOpener(navigate, `/activity/${item.id}/comments`)
 
   return (
     <CoverCard
       lightImage={art?.lead?.image || art?.photoUrl || null}
       tap={
-        item.listId ? (
+        !quiet && item.listId ? (
           <CardTap
             label={`Open ${listName || 'list'}`}
             onClick={(e) => {
@@ -631,10 +634,7 @@ function RunPost({ entry, coverPriority, navigate }) {
   const isStarted = entry.kind === 'startedRun'
   const when = formatActivityDate(item.createdAt, { pulse: true })
   const name = actorLabel(item)
-  const onComments = (e) => {
-    e?.stopPropagation?.()
-    navigate(`/activity/${item.id}/comments`)
-  }
+  const { quiet, onComments } = useCommentOpener(navigate, `/activity/${item.id}/comments`)
 
   return (
     <CoverCard
@@ -648,7 +648,7 @@ function RunPost({ entry, coverPriority, navigate }) {
           verb={isStarted ? `started ${n} games` : `added ${n} to Backlog`}
           when={when}
           onVerbClick={
-            isStarted
+            !quiet && isStarted
               ? (e) => {
                   e.stopPropagation()
                   goUserActivity(navigate, item.author)
@@ -682,9 +682,11 @@ function QaPost({ item, coverPriority, navigate }) {
   const actor = isBest ? `${name}\u2019s` : name
   const verbText = isBest ? 'answer was picked as best on' : 'asked about'
   const when = formatActivityDate(item.createdAt, { pulse: true })
+  const quiet = usePulseQuiet()
 
   const openQuestion = (e) => {
     e?.stopPropagation?.()
+    if (quiet) return
     warmQaQuestion({
       id: questionId,
       title,
@@ -697,13 +699,17 @@ function QaPost({ item, coverPriority, navigate }) {
 
   const onComments = (e) => {
     e?.stopPropagation?.()
+    if (quiet) {
+      quiet.onComment?.()
+      return
+    }
     openQuestion(e)
   }
 
   return (
     <CoverCard
       lightImage={item.game?.image}
-      tap={<CardTap label={`Open question: ${title}`} onClick={openQuestion} />}
+      tap={quiet ? null : <CardTap label={`Open question: ${title}`} onClick={openQuestion} />}
       art={
         item.game ? (
           <CardCover game={item.game} coverPriority={coverPriority} />
@@ -783,22 +789,21 @@ function ReviewPost({ item, coverPriority, navigate }) {
   const body = (item.body || '').trim()
   const when = formatActivityDate(item.createdAt, { pulse: true })
   const blurred = item.isSpoiler && !item.isOwn && body.length > 0
-  const onComments = (e) => {
-    e?.stopPropagation?.()
-    navigate(`/reviews/${item.id}/comments`)
-  }
+  const { quiet, onComments } = useCommentOpener(navigate, `/reviews/${item.id}/comments`)
 
   return (
     <CoverCard
       lightImage={item.game?.image}
       tap={
-        <CardTap
-          label={`Open review: ${item.game?.title || 'game'}`}
-          onClick={(e) => {
-            e?.stopPropagation?.()
-            navigate(`/review/${item.id}`)
-          }}
-        />
+        quiet ? null : (
+          <CardTap
+            label={`Open review: ${item.game?.title || 'game'}`}
+            onClick={(e) => {
+              e?.stopPropagation?.()
+              navigate(`/review/${item.id}`)
+            }}
+          />
+        )
       }
       art={
         item.game ? (
@@ -843,6 +848,7 @@ function PostActions({ item, live, onHeart, onReplies }) {
 
 function PostPost({ item, coverPriority, navigate }) {
   const { post } = item
+  const quiet = usePulseQuiet()
   const live = usePostLive(item)
   const { poll } = live
   const hasText = post.body.trim().length > 0
@@ -851,7 +857,10 @@ function PostPost({ item, coverPriority, navigate }) {
   const verb = poll && !hasText ? 'started a poll' : 'posted'
   const blurred = post.isSpoiler && !item.isOwn && hasText
 
-  const openPost = () => navigate(`/post/${item.id}`)
+  const openPost = () => {
+    if (quiet) return
+    navigate(`/post/${item.id}`)
+  }
 
   const onHeart = async (e) => {
     e.stopPropagation()
@@ -871,6 +880,10 @@ function PostPost({ item, coverPriority, navigate }) {
 
   const onReplies = (e) => {
     e?.stopPropagation?.()
+    if (quiet) {
+      quiet.onComment?.()
+      return
+    }
     openPost()
   }
 
@@ -879,7 +892,7 @@ function PostPost({ item, coverPriority, navigate }) {
   return (
     <CoverCard
       lightImage={item.game?.image}
-      tap={<CardTap label={`Open post: ${post.title}`} onClick={openPost} />}
+      tap={quiet ? null : <CardTap label={`Open post: ${post.title}`} onClick={openPost} />}
       art={
         gameStub ? (
           <CardCover game={gameStub} coverPriority={coverPriority} />
@@ -912,8 +925,7 @@ function PostPost({ item, coverPriority, navigate }) {
  * 'post' kind HomePulseFeed adds; 'startedRun' and 'backlogRun' come from
  * pulseShape.groupRuns).
  */
-export default function PulsePost({ entry, coverPriority }) {
-  const navigate = useNavigate()
+function PulsePostBody({ entry, coverPriority, navigate }) {
   switch (entry.kind) {
     case 'finished':
     case 'own':
@@ -942,4 +954,11 @@ export default function PulsePost({ entry, coverPriority }) {
     default:
       return null
   }
+}
+
+export default function PulsePost({ entry, coverPriority, static: isStatic = false, onComment }) {
+  const navigate = useNavigate()
+  const card = <PulsePostBody entry={entry} coverPriority={coverPriority} navigate={navigate} />
+  if (!isStatic) return card
+  return <PulseQuiet.Provider value={{ onComment }}>{card}</PulseQuiet.Provider>
 }

@@ -7,27 +7,24 @@ import React, {
 } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
-  LuArrowUp,
-  LuCheck,
   LuChevronLeft,
+  LuCopy,
   LuEllipsis,
   LuFlag,
+  LuPencil,
   LuPin,
   LuPinOff,
   LuQuote,
   LuTrash2,
-  LuX,
 } from 'react-icons/lu'
-import { HiOutlineFlag } from 'react-icons/hi'
-import { MessageCircle } from 'lucide-react'
-import HomeReviewCard, { EVENT_REACTION_EMOJI } from '../components/home/HomeReviewCard'
-import HomeCompletionCard from '../components/home/HomeCompletionCard'
-import { useLikedBy } from '../components/LikedBy'
 import Reactions from '../components/Reactions'
 import ReportSheet from '../components/ReportSheet'
 import { deleteConfirm, useConfirmSheet } from '../components/ConfirmSheet'
 import ActionSheet from '../components/ActionSheet'
-import EmptyState from '../components/EmptyState'
+import MenuSheet from '../components/MenuSheet'
+import CommentThread from '../components/comments/CommentThread'
+import CommentComposer from '../components/comments/CommentComposer'
+import PulsePost from '../components/home/PulsePosts'
 import { showToast } from '../components/Toast'
 import { supabase } from '../services/supabase'
 import { shouldShowCount } from '../utils/formatSocialCount'
@@ -36,6 +33,7 @@ import { deleteReview, getReviewById } from '../services/reviewService'
 import {
   getActivityEventForCard,
   homeFeedItemFromReviewRow,
+  shapePulseFeedEntries,
 } from '../services/communityService'
 import {
   getCommentsForReview,
@@ -43,6 +41,9 @@ import {
   postComment,
   updateComment,
   deleteComment,
+  likeComment,
+  unlikeComment,
+  getCommentLikeStates,
 } from '../services/commentService'
 import { deleteActivityEvent } from '../services/activityEventsService'
 import { shareCard } from '../services/share'
@@ -55,8 +56,6 @@ import {
   unpinReview,
 } from '../services/pinService'
 import { useAuth } from '../contexts/AuthContext'
-import { useLikeState } from '../hooks/useLikeState'
-import { useReactions } from '../hooks/useReactions'
 import { bumpCommentsCount, bumpSharesCount } from '../hooks/useUserStats'
 import { APP_RESUMED_EVENT, isLongAbsence } from '../hooks/useAppResume'
 import { subscribeWithRecovery } from '../services/realtimeRecovery'
@@ -65,9 +64,6 @@ import { removePulseFeedItem } from '../hooks/useHomeFeed'
 import { useHideNav } from '../hooks/useHideNav'
 import { useComposerLift } from '../hooks/useComposerLift'
 import { useAutoGrowTextarea } from '../hooks/useAutoGrowTextarea'
-import KeyboardAwareView from '../components/KeyboardAwareView'
-import Avatar from '../components/Avatar'
-import PlusBadge from '../components/PlusBadge'
 import { ugcErrorMessage } from '../services/moderationService'
 import '../components/forms/forms.css'
 import './ReviewComments.css'
@@ -76,55 +72,9 @@ import './ReviewComments.css'
    Helpers
    ============================================================ */
 
-function timeAgo(timestamp) {
-  if (!timestamp) return ''
-  const t = typeof timestamp === 'number' ? timestamp : new Date(timestamp).getTime()
-  if (!Number.isFinite(t)) return ''
-  const diff = Date.now() - t
-  if (diff < 0) return 'just now'
-  const m = Math.round(diff / 60000)
-  if (m < 1) return 'just now'
-  if (m < 60) return `${m}m`
-  const h = Math.round(m / 60)
-  if (h < 24) return `${h}h`
-  const d = Math.round(h / 24)
-  if (d < 7) return `${d}d`
-  const w = Math.round(d / 7)
-  if (w < 5) return `${w}w`
-  const months = Math.round(d / 30)
-  if (months < 12) return `${months}mo`
-  return `${Math.round(d / 365)}y`
-}
-
 function displayNameFor(user) {
   if (!user) return 'Anonymous'
   return user.display_name || user.username || 'Anonymous'
-}
-
-/**
- * Group a flat list of comment rows into a top-level array, each item
- * carrying a `replies` array sorted oldest → newest. Replies with a
- * parent we no longer have (e.g. stale realtime ordering) get hoisted
- * to the top level so they don't disappear.
- */
-function threadComments(rows) {
-  const topLevel = []
-  const repliesByParent = new Map()
-  for (const row of rows) {
-    if (row.parent_comment_id) {
-      const bucket = repliesByParent.get(row.parent_comment_id) || []
-      bucket.push(row)
-      repliesByParent.set(row.parent_comment_id, bucket)
-    } else {
-      topLevel.push(row)
-    }
-  }
-  return topLevel.map((c) => ({
-    ...c,
-    replies: (repliesByParent.get(c.id) || []).sort(
-      (a, b) => new Date(a.created_at) - new Date(b.created_at)
-    ),
-  }))
 }
 
 /* ── Spoiler parsing ────────────────────────────────────────────────── */
@@ -148,7 +98,7 @@ function SpoilerSegment({ text }) {
   return (
     <button
       type="button"
-      className={`rc-comment__spoiler${revealed ? ' rc-comment__spoiler--revealed' : ''}`}
+      className={`cm__spoiler${revealed ? ' cm__spoiler--revealed' : ''}`}
       onClick={() => {
         if (revealed) return
         hapticImpact('Light')
@@ -167,18 +117,18 @@ function CommentBody({ text }) {
 
   if (!hasSpoilers) {
     const match = text.match(/^(@\S+)(\s[\s\S]*|$)/)
-    if (!match) return <p className="rc-comment__text">{text}</p>
+    if (!match) return <p className="cm__text">{text}</p>
     const [, mention, rest] = match
     return (
-      <p className="rc-comment__text">
-        <span className="rc-comment__mention">{mention}</span>
+      <p className="cm__text">
+        <span className="cm__mention">{mention}</span>
         {rest}
       </p>
     )
   }
 
   return (
-    <p className="rc-comment__text">
+    <p className="cm__text">
       {segments.map((seg, i) => {
         if (seg.type === 'spoiler') {
           return <SpoilerSegment key={i} text={seg.content} />
@@ -188,7 +138,7 @@ function CommentBody({ text }) {
           if (mm) {
             return (
               <React.Fragment key={i}>
-                <span className="rc-comment__mention">{mm[1]}</span>
+                <span className="cm__mention">{mm[1]}</span>
                 {mm[2]}
               </React.Fragment>
             )
@@ -197,188 +147,6 @@ function CommentBody({ text }) {
         return <React.Fragment key={i}>{seg.content}</React.Fragment>
       })}
     </p>
-  )
-}
-
-/* ============================================================
-   Comment row
-   ============================================================ */
-
-function CommentRow({
-  comment,
-  isReply,
-  isOwn,
-  isEditing,
-  onReply,
-  onEditStart,
-  onDelete,
-  onReport,
-}) {
-  const navigate = useNavigate()
-  const [kebabOpen, setKebabOpen] = useState(false)
-  const kebabRef = useRef(null)
-
-  // Tapping a commenter's avatar or name opens their profile. Prefer
-  // username route; fall back to /user/id/:userId for users without a handle.
-  const authorUsername = comment.users?.username || ''
-  const authorUserId = comment.user_id || ''
-  const openAuthorProfile = () => {
-    if (authorUsername) {
-      navigate(`/user/${encodeURIComponent(authorUsername)}`)
-    } else if (authorUserId) {
-      navigate(`/user/id/${encodeURIComponent(authorUserId)}`)
-    }
-  }
-
-  useEffect(() => {
-    if (!kebabOpen) return undefined
-    function handleOutside(e) {
-      if (kebabRef.current && !kebabRef.current.contains(e.target)) {
-        setKebabOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handleOutside)
-    document.addEventListener('touchstart', handleOutside)
-    return () => {
-      document.removeEventListener('mousedown', handleOutside)
-      document.removeEventListener('touchstart', handleOutside)
-    }
-  }, [kebabOpen])
-
-  const edited =
-    comment.updated_at &&
-    comment.created_at &&
-    new Date(comment.updated_at).getTime() -
-      new Date(comment.created_at).getTime() >
-      1500
-
-  const username = displayNameFor(comment.users)
-  const avatarUrl = comment.users?.avatar_url || ''
-
-  return (
-    <article
-      className={`rc-comment${isReply ? ' rc-comment--reply' : ''}${isEditing ? ' rc-comment--editing' : ''}`}
-      data-comment-id={comment.id}
-    >
-      <button
-        type="button"
-        className="rc-comment__avatar-wrap"
-        onClick={openAuthorProfile}
-        disabled={!authorUsername}
-        aria-label={authorUsername ? `View ${username}'s profile` : undefined}
-      >
-        <Avatar
-          avatarUrl={avatarUrl}
-          name={username}
-          seed={comment.users?.id || authorUserId}
-          userId={authorUserId || comment.users?.id}
-          size="sm"
-          className="rc-comment__avatar"
-        />
-      </button>
-
-      <div className="rc-comment__body">
-        <header className="rc-comment__header">
-          <button
-            type="button"
-            className="rc-comment__name"
-            onClick={openAuthorProfile}
-            disabled={!authorUsername}
-          >
-            {username}
-          </button>
-          <PlusBadge active={comment.users?.plus_active === true} />
-          <span className="rc-comment__time">{timeAgo(comment.created_at)}</span>
-          {edited && (
-            <span className="rc-comment__edited" title="Edited">
-              · edited
-            </span>
-          )}
-        </header>
-
-        <CommentBody text={comment.body} />
-
-        <Reactions
-          targetType="comment"
-          targetId={comment.id}
-          className="rc-comment__reactions"
-        />
-
-        <div className="rc-comment__actions">
-          {/* Only top-level comments get a Reply button — replies
-              cannot have their own replies. */}
-          {!isReply && (
-            <button
-              type="button"
-              className="rc-comment__action"
-              onClick={() => onReply(comment)}
-            >
-              Reply
-            </button>
-          )}
-          <div className="rc-comment__kebab" ref={kebabRef}>
-            <button
-              type="button"
-              className="rc-comment__kebab-btn"
-              onClick={() => setKebabOpen((v) => !v)}
-              aria-label="More options"
-              aria-expanded={kebabOpen}
-            >
-              <LuEllipsis size={16} aria-hidden="true" />
-            </button>
-            {kebabOpen && (
-              <div className="rc-comment__kebab-menu" role="menu">
-                {isOwn && (
-                  <>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setKebabOpen(false)
-                        onEditStart(comment)
-                      }}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="rc-comment__kebab-menu-danger"
-                      onClick={() => {
-                        setKebabOpen(false)
-                        onDelete(comment)
-                      }}
-                    >
-                      Delete
-                    </button>
-                  </>
-                )}
-                {!isOwn && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setKebabOpen(false)
-                      onReport(comment)
-                    }}
-                  >
-                    <HiOutlineFlag size={14} aria-hidden="true" />
-                    Report
-                  </button>
-                )}
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => setKebabOpen(false)}
-                >
-                  Cancel
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-    </article>
   )
 }
 
@@ -462,8 +230,12 @@ function ReviewComments() {
   // needed on the body element itself.
   const threadBottomRef = useRef(null)
 
-  // Report sheet — for individual comments (see CommentRow's own kebab).
+  // Report sheet — for individual comments, opened from the comment MenuSheet.
   const [reportTarget, setReportTarget] = useState(null)
+  const [moreComment, setMoreComment] = useState(null)
+  const [likeStates, setLikeStates] = useState(() => new Map())
+  const likeFlightRef = useRef(new Set())
+  const submitLockRef = useRef(false)
 
   // Screen-level report sheet — for the review/activity item itself,
   // opened from the header kebab (see `overflowItems` below). Kept
@@ -486,34 +258,6 @@ function ReviewComments() {
   const [pinnedReviewIds, setPinnedReviewIds] = useState(() => new Set())
 
   const isAuthed = !!user
-
-  const reviewLikeState = useLikeState(targetType === 'review' ? targetId : null)
-  const activityReactions = useReactions(
-    targetType === 'activity' ? 'activity' : null,
-    targetType === 'activity' ? targetId : null
-  )
-  const activityHeart = activityReactions.reactions.find(
-    (r) => r.emoji === EVENT_REACTION_EMOJI
-  )
-  const likedByViewer = useMemo(
-    () =>
-      user
-        ? {
-            id: user.id,
-            username: profile?.username || user.user_metadata?.username || null,
-            avatarUrl: profile?.avatarUrl || user.user_metadata?.avatar_url || null,
-          }
-        : null,
-    [user, profile]
-  )
-  const likedBy = useLikedBy(
-    targetType,
-    targetId,
-    targetType === 'review'
-      ? `${reviewLikeState.liked}:${reviewLikeState.count}`
-      : `${activityHeart?.reacted}:${activityHeart?.count}`,
-    likedByViewer
-  )
 
   // Keep ref in sync so handleComposerFocus sees the latest value.
   useEffect(() => {
@@ -597,8 +341,30 @@ function ReviewComments() {
 
   /* ── Threaded view model ────────────────────────────────────── */
 
-  const threaded = useMemo(() => threadComments(comments), [comments])
   const commentCount = comments.length
+  const commentIdsKey = comments.map((c) => c.id).filter(Boolean).join('|')
+
+  useEffect(() => {
+    const ids = commentIdsKey ? commentIdsKey.split('|') : []
+    if (!ids.length) {
+      setLikeStates(new Map())
+      return undefined
+    }
+    let cancelled = false
+    getCommentLikeStates(ids, user?.id || null).then((states) => {
+      if (cancelled) return
+      setLikeStates((prev) => {
+        const next = new Map(states)
+        for (const id of likeFlightRef.current) {
+          if (prev.has(id)) next.set(id, prev.get(id))
+        }
+        return next
+      })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [commentIdsKey, user?.id])
 
   // Both thread targets render the same card component at the top —
   // reviews shape through homeFeedItemFromReviewRow, activity events
@@ -621,6 +387,30 @@ function ReviewComments() {
     () => (activityItem ? { ...activityItem, commentCount } : null),
     [activityItem, commentCount]
   )
+
+  const headerItem = targetType === 'review' ? reviewFeedItem : activityFeedItem
+  const pulseEntry = useMemo(() => {
+    if (!headerItem) return null
+    return shapePulseFeedEntries([headerItem])[0] || null
+  }, [headerItem])
+
+  const postAuthorId = targetType === 'review'
+    ? review?.user_id || null
+    : activityFeedItem?.author?.id || null
+
+  const capabilities = useMemo(() => ({
+    reply: isAuthed,
+    like: isAuthed,
+    react: isAuthed,
+    edit: isAuthed,
+    report: isAuthed,
+  }), [isAuthed])
+
+  const viewer = useMemo(() => ({
+    userId: user?.id || null,
+    name: profile?.displayName || profile?.display_name || profile?.username || user?.user_metadata?.username || '',
+    avatarUrl: profile?.avatarUrl || profile?.avatar_url || user?.user_metadata?.avatar_url || '',
+  }), [user, profile])
 
   /* ── Header kebab (⋯) ──────────────────────────────────────────
      Restores Share quote / Report / Pin, which this screen lost when
@@ -893,12 +683,15 @@ function ReviewComments() {
   const handleComposerFocus = useCallback(() => {
     liftOnFocus()
     whenKeyboardSettled(() => {
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        || document.body?.dataset?.reduceMotion === 'true'
+      const behavior = reduced ? 'auto' : 'smooth'
       const editing = editingCommentRef.current
       if (editing) {
         const el = document.querySelector(`[data-comment-id="${editing.id}"]`)
-        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+        if (el) el.scrollIntoView({ behavior, block: 'nearest' })
       } else {
-        threadBottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+        threadBottomRef.current?.scrollIntoView({ behavior, block: 'end' })
       }
     })
   }, [liftOnFocus])
@@ -929,7 +722,7 @@ function ReviewComments() {
     }
     const trimmed = draft.trim()
     if (!trimmed) return
-    if (posting) return
+    if (posting || submitLockRef.current) return
     setComposerError(null)
 
     // ── Edit mode: update the existing comment in place ──────────
@@ -940,6 +733,7 @@ function ReviewComments() {
         setDraft('')
         return
       }
+      submitLockRef.current = true
       setPosting(true)
       try {
         await updateComment(editingComment.id, trimmed)
@@ -951,12 +745,14 @@ function ReviewComments() {
         if (blocked) setComposerError(blocked)
         else showToast("Couldn't update your comment", 'error', null, null, null, { sub: err?.message || 'Try again' })
       } finally {
+        submitLockRef.current = false
         setPosting(false)
       }
       return
     }
 
     // ── Normal mode: post a new comment ──────────────────────────
+    submitLockRef.current = true
     setPosting(true)
     try {
       await postComment({
@@ -976,6 +772,7 @@ function ReviewComments() {
       if (blocked) setComposerError(blocked)
       else showToast("Couldn't post your comment", 'error', null, null, null, { sub: err?.message || 'Try again' })
     } finally {
+      submitLockRef.current = false
       setPosting(false)
     }
   }
@@ -983,6 +780,45 @@ function ReviewComments() {
   const handleReport = useCallback((comment) => {
     setReportTarget(comment)
   }, [])
+
+  const handleLike = useCallback(async (comment) => {
+    const commentId = comment?.id
+    if (!commentId || likeFlightRef.current.has(commentId)) return
+    const prev = likeStates.get(commentId) || { liked: false, count: 0 }
+    const wasLiked = prev.liked
+    const next = {
+      liked: !wasLiked,
+      count: wasLiked ? Math.max(0, prev.count - 1) : prev.count + 1,
+    }
+    likeFlightRef.current.add(commentId)
+    setLikeStates((map) => {
+      const updated = new Map(map)
+      updated.set(commentId, next)
+      return updated
+    })
+    hapticImpact('Light')
+    try {
+      if (wasLiked) await unlikeComment(commentId)
+      else await likeComment(commentId)
+    } catch (err) {
+      setLikeStates((map) => {
+        const updated = new Map(map)
+        updated.set(commentId, prev)
+        return updated
+      })
+      showToast(wasLiked ? "Couldn't unlike" : "Couldn't like", 'error', null, null, null, { sub: 'Try again' })
+      console.error('[ReviewComments] comment like failed:', err)
+    } finally {
+      likeFlightRef.current.delete(commentId)
+    }
+  }, [likeStates])
+
+  const openCommentProfile = useCallback((comment) => {
+    const username = comment?.users?.username || ''
+    const id = comment?.user_id || comment?.users?.id || ''
+    if (username) navigate(`/user/${encodeURIComponent(username)}`)
+    else if (id) navigate(`/user/id/${encodeURIComponent(id)}`)
+  }, [navigate])
 
   const handleDelete = useCallback(async (comment) => {
     // The app's own ConfirmSheet, not the grey iOS system alert.
@@ -1006,6 +842,48 @@ function ReviewComments() {
       showToast("Couldn't delete your comment", 'error', null, null, null, { sub: err?.message || 'Try again' })
     }
   }, [comments, thread, mutateThread, confirm])
+
+  const commentMenuItems = useMemo(() => {
+    if (!moreComment) return []
+    const own = !!user && moreComment.user_id === user.id
+    const items = []
+    if (own && capabilities.edit) {
+      items.push({
+        label: 'Edit',
+        icon: <LuPencil size={18} aria-hidden="true" />,
+        onClick: () => handleEditStart(moreComment),
+      })
+      items.push({
+        label: 'Delete',
+        icon: <LuTrash2 size={18} aria-hidden="true" />,
+        destructive: true,
+        onClick: () => handleDelete(moreComment),
+      })
+    } else if (!own && capabilities.report) {
+      items.push({
+        label: 'Report',
+        icon: <LuFlag size={18} aria-hidden="true" />,
+        onClick: () => handleReport(moreComment),
+      })
+    }
+    items.push({
+      label: 'Copy text',
+      icon: <LuCopy size={18} aria-hidden="true" />,
+      onClick: () => {
+        const text = moreComment.body || ''
+        const write = navigator.clipboard?.writeText(text)
+        if (!write) {
+          showToast("Couldn't copy", 'error')
+          return
+        }
+        write.then(
+          () => showToast('Copied', 'success'),
+          () => showToast("Couldn't copy", 'error')
+        )
+      },
+    })
+    return items
+  }, [moreComment, user, capabilities.edit, capabilities.report, handleEditStart, handleDelete, handleReport])
 
   /* ── Render ─────────────────────────────────────────────────── */
 
@@ -1057,83 +935,48 @@ function ReviewComments() {
                 <div className="skeleton rc-review-skel__line" style={{ width: '80%' }} />
               </div>
             </div>
-          ) : targetType === 'review' ? (
-            reviewMissing || !reviewFeedItem ? (
-              <div className="rc-review-missing">
-                This review is no longer available.
-              </div>
-            ) : (
-              <HomeReviewCard
-                item={reviewFeedItem}
-                linkToThread={false}
-                onCommentClick={focusComposer}
-                likedBy={likedBy}
-              />
-            )
-          ) : reviewMissing || !activityFeedItem ? (
-            <div className="rc-review-missing">
-              This activity is no longer available.
-            </div>
-          ) : activityFeedItem.type === 'finished' || activityFeedItem.type === 'completed' ? (
-            <HomeCompletionCard
-              item={activityFeedItem}
-              linkToThread={false}
-              onCommentClick={focusComposer}
-              likedBy={likedBy}
+          ) : pulseEntry ? (
+            <PulsePost
+              entry={pulseEntry}
+              static
+              onComment={focusComposer}
             />
           ) : (
-            <HomeReviewCard
-              item={activityFeedItem}
-              linkToThread={false}
-              onCommentClick={focusComposer}
-              likedBy={likedBy}
-            />
+            <div className="rc-review-missing">
+              {targetType === 'review'
+                ? 'This review is no longer available.'
+                : 'This activity is no longer available.'}
+            </div>
           )}
         </div>
 
-        <section className="rc-thread" aria-label="Comments">
-          {commentsLoading ? (
-            <div className="rc-thread__loading" aria-hidden="true">
-              <div className="skeleton rc-thread__line" style={{ width: '70%' }} />
-              <div className="skeleton rc-thread__line" style={{ width: '85%' }} />
-              <div className="skeleton rc-thread__line" style={{ width: '60%' }} />
-            </div>
-          ) : threaded.length === 0 ? (
-            <EmptyState icon={MessageCircle} size="compact" body="No comments yet — be the first to start the conversation." />
-          ) : (
-              threaded.map((c) => (
-              <div key={c.id} className="rc-thread__group">
-                <CommentRow
-                  comment={c}
-                  isReply={false}
-                  isOwn={!!user && c.user_id === user.id}
-                  isEditing={editingComment?.id === c.id}
-                  onReply={handleReplyClick}
-                  onEditStart={handleEditStart}
-                  onDelete={handleDelete}
-                  onReport={handleReport}
-                />
-                {c.replies.map((r) => (
-                  <CommentRow
-                    key={r.id}
-                    comment={r}
-                    isReply
-                    isOwn={!!user && r.user_id === user.id}
-                    isEditing={editingComment?.id === r.id}
-                    onReply={handleReplyClick}
-                    onEditStart={handleEditStart}
-                    onDelete={handleDelete}
-                    onReport={handleReport}
-                  />
-                ))}
-              </div>
-            ))
+        <CommentThread
+          comments={comments}
+          authorId={postAuthorId}
+          viewerId={user?.id || null}
+          likeStates={likeStates}
+          capabilities={capabilities}
+          loading={commentsLoading}
+          onLike={handleLike}
+          onReply={handleReplyClick}
+          onMore={setMoreComment}
+          onProfile={openCommentProfile}
+          renderBody={(comment) => <CommentBody text={comment.body} />}
+          renderReactions={(comment) => (
+            <Reactions targetType="comment" targetId={comment.id} />
           )}
-          {/* Sentinel: scrolled into view after the keyboard opens so the
-              last comment stays visible above the raised composer bar. */}
-          <div ref={threadBottomRef} aria-hidden="true" />
-        </section>
+        />
+        {/* Sentinel: scrolled into view after the keyboard opens so the
+            last comment stays visible above the raised composer bar. */}
+        <div ref={threadBottomRef} aria-hidden="true" />
       </div>
+
+      <MenuSheet
+        isOpen={!!moreComment}
+        onClose={() => setMoreComment(null)}
+        ariaLabel="Comment actions"
+        items={commentMenuItems}
+      />
 
       <ReportSheet
         isOpen={!!reportTarget}
@@ -1187,82 +1030,27 @@ function ReviewComments() {
         contentId={screenReport?.contentId}
       />
 
-      <KeyboardAwareView
-        as="form"
-        mode="composer"
-        lift={composerLift.active}
-        className="kb-composer-bar kb-composer-bar--seamless composer-bar rc-composer"
+      <CommentComposer
+        liftActive={composerLift.active}
+        inputRef={composerInputRef}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
         onSubmit={handleSubmit}
-      >
-        {/* Edit-mode strip — shown above the composer when editing a comment */}
-        {editingComment && (
-          <div className="composer__chip text-caption">
-            <span className="composer__chip-text">Editing comment</span>
-            <button
-              type="button"
-              className="composer__chip-close"
-              onClick={handleCancelEdit}
-              aria-label="Cancel editing"
-            >
-              <LuX size={16} aria-hidden="true" />
-            </button>
-          </div>
-        )}
-        {/* Reply chip — only shown in reply mode (mutually exclusive with edit) */}
-        {replyTo && !editingComment && (
-          <div className="composer__chip text-caption">
-            <span className="composer__chip-text">
-              Replying to <strong>{displayNameFor(replyTo.users)}</strong>
-            </span>
-            <button
-              type="button"
-              className="composer__chip-close"
-              onClick={handleCancelReply}
-              aria-label="Cancel reply"
-            >
-              <LuX size={16} aria-hidden="true" />
-            </button>
-          </div>
-        )}
-        {composerError && (
-          <p className="composer__error form-field__error" role="alert">{composerError}</p>
-        )}
-        <div className="composer__row">
-          <div className="composer__shell">
-            <textarea
-              ref={composerInputRef}
-              className="composer__input"
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              placeholder={
-                isAuthed ? 'Add a comment…' : 'Sign in to leave a comment'
-              }
-              rows={1}
-              maxLength={2000}
-              disabled={!isAuthed || posting}
-              aria-label={editingComment ? 'Edit comment text' : 'Comment text'}
-              onFocus={handleComposerFocus}
-              onBlur={composerLift.onBlur}
-              onKeyDown={(e) => {
-                if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-                  handleSubmit(e)
-                }
-              }}
-            />
-            <button
-              type="submit"
-              className="composer__send"
-              disabled={!isAuthed || posting || !draft.trim()}
-              aria-label={editingComment ? 'Save edit' : 'Send comment'}
-            >
-              {editingComment
-                ? <LuCheck size={16} aria-hidden="true" />
-                : <LuArrowUp size={16} aria-hidden="true" />
-              }
-            </button>
-          </div>
-        </div>
-      </KeyboardAwareView>
+        onFocus={handleComposerFocus}
+        onBlur={composerLift.onBlur}
+        onKeyDown={(e) => {
+          if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') handleSubmit(e)
+        }}
+        placeholder={isAuthed ? 'Add a comment…' : 'Sign in to leave a comment'}
+        disabled={!isAuthed}
+        posting={posting}
+        editing={!!editingComment}
+        replyName={replyTo && !editingComment ? displayNameFor(replyTo.users) : null}
+        onCancelReply={handleCancelReply}
+        onCancelEdit={handleCancelEdit}
+        error={composerError}
+        viewer={viewer}
+      />
 
       {confirmSheet}
     </div>

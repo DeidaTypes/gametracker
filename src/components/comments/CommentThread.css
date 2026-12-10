@@ -1,0 +1,387 @@
+/* Comments thread — docs/design/checkpoint_comments.html (.cm .sec .more .empty .cmp).
+   Spacing is the 4px grid. Color is theme tokens only. */
+
+.cm-thread {
+  display: flex;
+  flex-direction: column;
+}
+
+.cm-sec {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: var(--space-16) 0 var(--space-8);
+  font-family: var(--font-body);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-bold);
+  line-height: 20px;
+  color: var(--theme-text);
+}
+
+.cm-sec span {
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-medium);
+  color: var(--theme-muted);
+}
+
+.cm-top {
+  border-top: 1px solid var(--theme-line);
+}
+
+.cm-thread__list > .cm-top:first-child {
+  border-top: 0;
+}
+
+.cm {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-12);
+  padding: var(--space-12) 0;
+}
+
+.cm--reply {
+  margin-left: var(--space-48);
+  border-top: 0;
+  padding-top: var(--space-4);
+}
+
+.cm__avatar {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  border-radius: var(--radius-full);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cm__avatar:disabled {
+  cursor: default;
+}
+
+.cm__photo,
+.cm__photo.avatar,
+.cm .cm__photo .avatar {
+  width: 36px;
+  height: 36px;
+}
+
+.cm--reply .cm__photo,
+.cm--reply .cm__photo.avatar,
+.cm--reply .cm__photo .avatar {
+  width: 28px;
+  height: 28px;
+}
+
+.cm__b {
+  flex: 1;
+  min-width: 0;
+}
+
+.cm__h {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  font-family: var(--font-body);
+  font-size: var(--font-size-body);
+  line-height: 20px;
+}
+
+.cm__name {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: var(--font-weight-semibold);
+  color: var(--theme-text);
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cm__name:disabled {
+  cursor: default;
+}
+
+.cm__au {
+  flex: none;
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--theme-primary-ink);
+  background: color-mix(in srgb, var(--theme-primary) 14%, transparent);
+  border-radius: var(--radius-full);
+  padding: 0 var(--space-8);
+  line-height: 18px;
+}
+
+.cm__time {
+  flex: none;
+  color: var(--theme-muted);
+  font-size: 14px;
+  font-weight: var(--font-weight-normal);
+}
+
+.cm__mo {
+  flex: none;
+  margin-left: auto;
+  margin-right: calc(-1 * var(--space-12));
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--theme-muted);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cm__text {
+  margin: var(--space-4) 0 0;
+  font-family: var(--font-body);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-normal);
+  line-height: 20px;
+  color: var(--theme-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cm__mention {
+  color: var(--theme-primary-ink);
+  font-weight: var(--font-weight-medium);
+}
+
+.cm__spoiler {
+  display: inline;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--theme-text);
+  color: transparent;
+  font: inherit;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--motion-pop-in) var(--ease-fade),
+    color var(--motion-pop-in) var(--ease-fade);
+}
+
+.cm__spoiler--revealed {
+  background: color-mix(in srgb, var(--theme-primary) 15%, transparent);
+  color: var(--theme-text);
+  cursor: text;
+}
+
+.cm__rx {
+  position: relative;
+  z-index: 2;
+}
+
+.cm__rx .reactions {
+  margin-top: var(--space-8);
+}
+
+/* The dashed circle is gone. Its button is parked on the smiley so the
+   existing picker still opens, and the "+" glyph is clipped away. */
+.cm__rx .reactions__add-wrap {
+  position: absolute;
+  left: var(--cm-add-x, 0px);
+  top: var(--cm-add-y, 0px);
+  z-index: 2;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+}
+
+.cm__rx .reactions__add-btn {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: transparent;
+  font-size: 0;
+  box-shadow: none;
+  pointer-events: none;
+}
+
+.cm__rx .reactions__add-btn span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.cm__a {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin: 0 0 calc(-1 * var(--space-8)) calc(-1 * var(--space-8));
+  color: var(--theme-muted);
+  font-family: var(--font-body);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+}
+
+.cm__act {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 44px;
+  padding: 0 var(--space-12);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cm__act svg {
+  width: 18px;
+  height: 18px;
+}
+
+.cm__act--on {
+  color: var(--theme-primary);
+}
+
+.cm__b:not(:has(.reactions__add-btn)) .cm__smile {
+  display: none;
+}
+
+.cm__smile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--theme-muted);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cm__smile svg {
+  width: 18px;
+  height: 18px;
+}
+
+.cm-more {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin-left: var(--space-48);
+  min-height: 44px;
+  padding: var(--space-8) 0;
+  border: 0;
+  background: none;
+  font-family: var(--font-body);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+  color: var(--theme-muted);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cm-more::before {
+  content: '';
+  width: var(--space-24);
+  height: 1px;
+  background: var(--theme-line);
+}
+
+.cm-empty {
+  text-align: center;
+  padding: var(--space-40) var(--space-20);
+  color: var(--theme-muted);
+  font-family: var(--font-body);
+  font-size: var(--font-size-body);
+  line-height: 20px;
+}
+
+.cm-empty svg {
+  display: block;
+  margin: 0 auto var(--space-8);
+  color: var(--theme-muted);
+  opacity: 0.7;
+}
+
+.cm-empty b {
+  display: block;
+  margin-bottom: var(--space-4);
+  color: var(--theme-text);
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-title);
+}
+
+.cm-skel {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-8);
+  min-height: 96px;
+  padding: var(--space-12) 0;
+}
+
+.cm-skel__line {
+  height: 14px;
+  border-radius: var(--radius-sm);
+}
+
+/* Composer: avatar beside the seamless field. The bar, lift, and send
+   fill stay in styles/keyboard.css (.kb-composer-bar--seamless). */
+.cm-cmp__row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-12);
+}
+
+.cm-cmp__me,
+.cm-cmp__me.avatar,
+.cm-cmp__row .cm-cmp__me .avatar {
+  width: 32px;
+  height: 32px;
+  flex: none;
+}
+
+.cm-cmp__row .composer__shell {
+  flex: 1;
+  min-width: 0;
+}
+
+.kb-composer-bar--seamless .cm-cmp__chip {
+  width: auto;
+  margin-left: calc(32px + var(--space-12));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cm__spoiler {
+    transition: none;
+  }
+}
+
+body[data-reduce-motion='true'] .cm__spoiler {
+  transition: none;
+}
