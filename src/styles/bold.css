@@ -40,17 +40,13 @@ html[data-look="bold"] :is(
 
 /* ── Shared: bottom nav ── */
 /* The glass bar keeps its one border; Bold only tints its colour. The glow
-   goes on the bubble, under the gloss edge, never as a second ring. */
+   goes on the bubble's gradient layer, under the gloss edge, never as a second ring. */
 html[data-look="bold"] .bottom-nav {
   border-color: color-mix(in srgb, var(--accent) 26%, var(--nav-glass-edge));
 }
 
-html[data-look="bold"] .bottom-nav-bubble {
+html[data-look="bold"] .bottom-nav-bubble__fill {
   box-shadow: var(--nav-bubble-inset), var(--glow-active);
-}
-
-html[data-look="bold"] .bottom-nav--scrub .bottom-nav-bubble {
-  box-shadow: var(--nav-bubble-inset), var(--glow-cta);
 }
 
 /* ── Shared: streak week dots ── */

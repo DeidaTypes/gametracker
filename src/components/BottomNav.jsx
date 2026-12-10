@@ -34,11 +34,14 @@ export const TAB_RESELECT_EVENT = 'gt:tabReselect'
  * BottomNav.css.
  *
  * Press and slide ("scrub"): press the bar and either move more than 8 px
- * sideways or hold for 170 ms, and the bubble lifts and follows the finger
- * with a light pull toward the nearest tab, a small label names that tab, and
- * a Light haptic ticks each time the nearest tab changes. Nothing navigates
- * until release; releasing opens the tab under the bubble exactly as a tap on
- * it would. Cancel (pointercancel, the bar hiding, the app backgrounding)
+ * sideways or hold for 170 ms, and the bubble becomes a clear glass lens (the
+ * gradient is hidden, never animated) that sits exactly under the finger: its
+ * transform is written straight from pointermove inside requestAnimationFrame,
+ * with no transition and no React state per move. The nearest tab is computed
+ * from the bubble's centre, and that one answer lights the icon and fires the
+ * Light haptic tick, so neither can disagree with where the bubble is. Nothing
+ * navigates until release; releasing settles the bubble on that tab, shows its
+ * gradient again, and opens it exactly as a tap on it would. Cancel (pointercancel, the bar hiding, the app backgrounding)
  * returns the bubble to the open tab and navigates nowhere.
  *
  * Taps never go through the scrub path: a quick tap is the browser's own
@@ -54,6 +57,8 @@ export const TAB_RESELECT_EVENT = 'gt:tabReselect'
  *     push started on Discover, see tabOrigin).
  *   - The bubble travels on MOTION.navPill with the shared `move` curve.
  *     Reduced-motion users get no lift and no glide: it jumps.
+ *   - The icon under the bubble carries `data-hot`, set from here (not React
+ *     props) so it moves in the same frame as the bubble.
  *   - Haptics go through utils/haptics.js (Light, only when selection
  *     changes; re-tapping the open tab is silent).
  */
@@ -156,14 +161,12 @@ function inboxHasNew(data) {
 const SCRUB_SLOP_PX = 8
 /** Held this long without moving, a press becomes a scrub too. */
 const SCRUB_HOLD_MS = 170
-/** How far the bubble is drawn toward the nearest tab while following. */
-const SCRUB_PULL = 0.35
-/** The lifted bubble. */
-const LIFT_X = 1.14
-const LIFT_Y = 1.2
+/** The lifted bubble: one uniform scale, eased down at the ends so it never
+ *  leaves the bar. */
+const LIFT = 1.05
 /** Swallow the click a finger lift produces after a scrub / vertical swipe. */
 const CLICK_GUARD_MS = 500
-/** Lift, follow and settle all ride the quick seg curve: at most 180 ms. */
+/** Settling onto a tab after a release or cancel (following has no glide). */
 const SCRUB_MS = MOTION.segOut
 
 /** Body states in which the bar is hidden, hiding, dimmed or off screen. */
@@ -183,18 +186,18 @@ function BottomNav({ scrollHidden = false }) {
   const homeKey = qaHomeKey(user?.id)
   const [inboxNew, setInboxNew] = useState(() => inboxHasNew(homeKey ? peekSWR(homeKey) : undefined))
   const [dragReorderActive, setDragReorderActive] = useState(false)
-  // { id, shift } of the tab under the bubble while scrubbing, else null.
-  const [scrub, setScrub] = useState(null)
+  // True from the moment a press becomes a scrub until it ends. Set once per
+  // gesture, never per move: it swaps the bubble to its lens look and the
+  // icons to their sliding ink.
+  const [scrubbing, setScrubbing] = useState(false)
   const navRef = useRef(null)
   const bubbleRef = useRef(null)
-  const labelRef = useRef(null)
   const linkRefs = useRef([])
   // Measured tab slots, relative to the bar's padding box.
   const geoRef = useRef({ slots: [], top: 0, w: 0, h: 0, navH: 0, navW: 0 })
   const gestureRef = useRef(null)
   const clickGuardRef = useRef(0)
   const restIdxRef = useRef(-1)
-  const lastScrubRef = useRef(null)
   // Where the bubble was last sent, so a settle is not restarted at a new speed.
   const bubbleKeyRef = useRef('')
 
@@ -204,8 +207,6 @@ function BottomNav({ scrollHidden = false }) {
   const visuallyHidden = dragReorderActive || scrollHidden
   const activeIdx = FIVE_ITEMS.findIndex((item) => item.isActive(location.pathname))
   const activeId = activeIdx >= 0 ? FIVE_ITEMS[activeIdx].id : null
-  const hotId = scrub ? scrub.id : activeId
-  if (scrub) lastScrubRef.current = scrub
 
   // Newest values for handlers that outlive a render (pointer gesture, timers).
   const latestRef = useRef({})
@@ -263,22 +264,62 @@ function BottomNav({ scrollHidden = false }) {
     return true
   }, [])
 
-  /** The only thing that moves the bubble: transform. */
-  const placeBubble = useCallback((x, { ms = 0, lift = false } = {}) => {
-    const el = bubbleRef.current
-    if (!el) return
-    const calm = latestRef.current.reduced
-    const dur = calm ? 0 : ms
-    const sx = lift && !calm ? LIFT_X : 1
-    const sy = lift && !calm ? LIFT_Y : 1
-    const key = `${x}|${geoRef.current.top}|${sx}|${sy}`
-    // Already there (or already on its way): leave the running glide alone, so
-    // a release that settles in SCRUB_MS is not re-timed by the route change.
-    if (key === bubbleKeyRef.current && !calm) return
-    bubbleKeyRef.current = key
-    el.style.transition = dur > 0 ? `transform ${dur}ms ${EASE_CSS.move}` : 'none'
-    el.style.transform = `translate3d(${x}px, ${geoRef.current.top}px, 0) scale(${sx}, ${sy})`
+  /** Scale for a lifted bubble at left edge `x`: LIFT, or less where the bar
+   *  has no room to grow into (never outside the bar's padding box). */
+  const liftAt = useCallback((x) => {
+    const { w, h, top, navW, navH } = geoRef.current
+    if (!w || !h) return 1
+    const roomX = Math.min(x, navW - (x + w))
+    const roomY = Math.min(top, navH - (top + h))
+    const fitX = 1 + (2 * Math.max(0, roomX)) / w
+    const fitY = 1 + (2 * Math.max(0, roomY)) / h
+    return Math.max(1, Math.min(LIFT, fitX, fitY))
   }, [])
+
+  /** The only thing that moves the bubble: transform. */
+  const placeBubble = useCallback(
+    (x, { ms = 0, lift = false } = {}) => {
+      const el = bubbleRef.current
+      if (!el) return
+      const calm = latestRef.current.reduced
+      const dur = calm ? 0 : ms
+      const scale = lift && !calm ? liftAt(x) : 1
+      const key = `${x}|${geoRef.current.top}|${scale}`
+      // Already there (or already on its way): leave the running glide alone, so
+      // a release that settles in SCRUB_MS is not re-timed by the route change.
+      if (key === bubbleKeyRef.current && !calm) return
+      bubbleKeyRef.current = key
+      el.style.transition = dur > 0 ? `transform ${dur}ms ${EASE_CSS.move}` : 'none'
+      el.style.transform = `translate3d(${x}px, ${geoRef.current.top}px, 0) scale(${scale})`
+    },
+    [liftAt]
+  )
+
+  /** Light the icon of tab `idx` (-1: none). Written to the DOM directly so it
+   *  lands in the same frame as the bubble; React renders the same attribute
+   *  for the open tab, and every gesture ends by calling paintIdentity. */
+  const paintHot = useCallback((idx) => {
+    linkRefs.current.forEach((el, i) => {
+      if (!el) return
+      if (i === idx) el.setAttribute('data-hot', 'true')
+      else el.removeAttribute('data-hot')
+    })
+  }, [])
+
+  /** What the bubble and the lit icon show for tab `idx` at rest: that tab's
+   *  gradient and ink, or nothing when no tab is open. */
+  const paintIdentity = useCallback(
+    (idx) => {
+      const bubble = bubbleRef.current
+      if (bubble) {
+        if (idx >= 0) bubble.setAttribute('data-tab', FIVE_ITEMS[idx].id)
+        else bubble.removeAttribute('data-tab')
+        bubble.setAttribute('data-shown', idx >= 0 ? 'true' : 'false')
+      }
+      paintHot(idx)
+    },
+    [paintHot]
+  )
 
   /** Put the bubble on the open tab. `ms` is the glide, 0 to jump. */
   const placeAtRest = useCallback(
@@ -294,7 +335,9 @@ function BottomNav({ scrollHidden = false }) {
   // The open tab changed (a tap, a release, a back button, a deep link): glide
   // there. The first appearance, and coming back from "no tab open", jump.
   useLayoutEffect(() => {
-    if (!measure()) {
+    const measured = measure()
+    if (!gestureRef.current?.on) paintIdentity(activeIdx)
+    if (!measured) {
       restIdxRef.current = -1
       return
     }
@@ -305,7 +348,7 @@ function BottomNav({ scrollHidden = false }) {
     }
     placeAtRest(restIdxRef.current >= 0 ? MOTION.navPill : 0)
     restIdxRef.current = activeIdx
-  }, [activeIdx, measure, placeAtRest])
+  }, [activeIdx, measure, paintIdentity, placeAtRest])
 
   // Re-measure when anything that sizes the bar changes: the window, the
   // text size setting, or the tabs themselves.
@@ -366,6 +409,8 @@ function BottomNav({ scrollHidden = false }) {
   )
 
   const teardownScrub = useCallback((g) => {
+    if (g.raf) cancelAnimationFrame(g.raf)
+    g.raf = 0
     g.observer?.disconnect()
     g.observer = null
     if (g.pointerCaptured) {
@@ -389,46 +434,69 @@ function BottomNav({ scrollHidden = false }) {
     [teardownScrub]
   )
 
-  /** The bubble follows the finger: lifted, drawn toward the nearest tab. */
-  const scrubTo = useCallback(
-    (g, clientX) => {
+  /** Draw one frame of the scrub from the pointer's latest x: the bubble's left
+   *  edge follows it 1:1, clamped to the first and last slot. The nearest tab
+   *  comes from the bubble's centre, and it alone lights the icon and ticks. */
+  const drawScrub = useCallback(
+    (g) => {
+      g.raf = 0
+      if (!g.on || g.dead) return
       const { slots, w } = geoRef.current
       if (!slots.length) return
-      const x = localX(clientX)
-      const idx = nearestIdx(x)
       const first = slots[0].x
       const last = slots[slots.length - 1].x
-      const free = Math.max(first, Math.min(last, x - w / 2))
-      const pulled = free + (slots[idx].x - free) * SCRUB_PULL
-      // Reduce Motion: no glide, so the bubble sits on the tab under the finger.
-      const at = latestRef.current.reduced ? slots[idx].x : pulled
-      placeBubble(at, { ms: SCRUB_MS, lift: true })
+      let x = Math.max(first, Math.min(last, localX(g.lastX) - w / 2))
+      const idx = nearestIdx(x + w / 2)
+      // Reduce Motion: no lift or glide, the bubble sits on the tab it is over.
+      if (latestRef.current.reduced) x = slots[idx].x
+      placeBubble(x, { lift: true })
+      paintHot(idx)
       if (idx !== g.idx) {
         g.idx = idx
         g.ticked = true
-        setScrub({ id: FIVE_ITEMS[idx].id, shift: slots[idx].x + slots[idx].w / 2 - geoRef.current.navW / 2 })
         hapticImpact('Light')
       }
     },
-    [localX, nearestIdx, placeBubble]
+    [localX, nearestIdx, paintHot, placeBubble]
+  )
+
+  /** A pointer move: draw on the next frame (once, however many moves land). */
+  const scrubTo = useCallback(
+    (g) => {
+      if (!g.raf) g.raf = requestAnimationFrame(() => drawScrub(g))
+    },
+    [drawScrub]
+  )
+
+  /** Draw now, dropping any frame still queued (scrub start, release). */
+  const flushScrub = useCallback(
+    (g) => {
+      if (g.raf) cancelAnimationFrame(g.raf)
+      drawScrub(g)
+    },
+    [drawScrub]
   )
 
   /** Back to the open tab; nothing navigates. */
   const cancelScrub = useCallback(
     (g, { fingerDown }) => {
       if (!g || g.dead) return
+      const L = latestRef.current
       clearTimeout(g.timer)
       const wasOn = g.on
       g.on = false
       g.dead = true
       teardownScrub(g)
-      setScrub(null)
-      if (wasOn) placeAtRest(SCRUB_MS)
+      setScrubbing(false)
+      if (wasOn) {
+        paintIdentity(L.activeIdx)
+        placeAtRest(SCRUB_MS)
+      }
       // The finger is still down: its lift must not click a tab.
       if (fingerDown) clickGuardRef.current = Infinity
       else endGesture(g)
     },
-    [endGesture, placeAtRest, teardownScrub]
+    [endGesture, paintIdentity, placeAtRest, teardownScrub]
   )
 
   // The bar hid while the finger was down: its lift must not click a tab.
@@ -463,22 +531,18 @@ function BottomNav({ scrollHidden = false }) {
       } catch {
         /* pointer already gone; the release below still ends the gesture */
       }
-      const { slots, navH, navW } = geoRef.current
-      // With no open tab the bubble is hidden: park it under the finger first.
-      if (L.activeIdx < 0) placeBubble(slots[g.startIdx].x, { ms: 0 })
-      labelRef.current?.style.setProperty('--bn-nav-h', `${navH}px`)
-      setScrub({
-        id: FIVE_ITEMS[g.startIdx].id,
-        shift: slots[g.startIdx].x + slots[g.startIdx].w / 2 - navW / 2,
-      })
+      // With no open tab the bubble is hidden: show it for the lens.
+      bubbleRef.current?.setAttribute('data-shown', 'true')
+      setScrubbing(true)
       // Anything that hides the bar, or leaves the app, ends the scrub.
       g.observer = new MutationObserver(() => {
         if (barBlockedByBody()) cancelActive()
       })
       g.observer.observe(document.body, { attributes: true, attributeFilter: ['class'] })
-      scrubTo(g, g.lastX)
+      // First frame now, so the lens and the lit icon appear together.
+      drawScrub(g)
     },
-    [cancelActive, cancelScrub, placeBubble, scrubTo]
+    [cancelActive, cancelScrub, drawScrub]
   )
 
   /** Open a tab through the router, as a <Link> click does: a push, or a
@@ -506,25 +570,35 @@ function BottomNav({ scrollHidden = false }) {
       const L = latestRef.current
       const item = FIVE_ITEMS[g.idx]
       const slot = geoRef.current.slots[g.idx]
-      setScrub(null)
+      // Settle on the target and show its gradient before the lens lets go, so
+      // the fill that fades in is already the right colour.
+      const settleOn = () => {
+        paintIdentity(g.idx)
+        placeBubble(slot.x, { ms: SCRUB_MS })
+      }
+      const settleAtRest = () => {
+        paintIdentity(L.activeIdx)
+        placeAtRest(SCRUB_MS)
+      }
+      setScrubbing(false)
       if (!g.slid) {
         // Held without moving: exactly a tap on that tab.
-        if (slot && L.onTabRoot !== item.id) placeBubble(slot.x, { ms: SCRUB_MS })
-        else placeAtRest(SCRUB_MS)
+        if (slot && L.onTabRoot !== item.id) settleOn()
+        else settleAtRest()
         tapTab(item)
       } else if (L.onTabRoot === item.id) {
         // Let go on the tab that is already open: nothing happens.
-        placeAtRest(SCRUB_MS)
+        settleAtRest()
       } else {
         // Open the tab under the bubble, once, as a Link would. The tick that
         // fired on arrival was this action's haptic; only a slide that never
         // ticked still owes one.
-        if (slot) placeBubble(slot.x, { ms: SCRUB_MS })
+        if (slot) settleOn()
         if (!g.ticked) hapticImpact('Light')
         goToTab(item)
       }
     },
-    [goToTab, placeAtRest, placeBubble, tapTab]
+    [goToTab, paintIdentity, placeAtRest, placeBubble, tapTab]
   )
 
   const onNavPointerDown = useCallback(
@@ -555,6 +629,7 @@ function BottomNav({ scrollHidden = false }) {
         pointerCaptured: false,
         observer: null,
         timer: 0,
+        raf: 0,
         unlisten: null,
       }
       g.idx = g.startIdx
@@ -578,13 +653,15 @@ function BottomNav({ scrollHidden = false }) {
           }
           return
         }
-        scrubTo(g, ev.clientX)
+        scrubTo(g)
         if (g.idx !== g.startIdx) g.slid = true
       }
       const onUp = (ev) => {
         if (ev.pointerId !== g.pointerId) return
         const wasOn = g.on && !g.dead
         const swallow = g.on || g.dead || g.abandoned
+        // Draw the last move, so the release settles from where the bubble is.
+        if (wasOn) flushScrub(g)
         clearTimeout(g.timer)
         teardownScrub(g)
         g.on = false
@@ -609,7 +686,17 @@ function BottomNav({ scrollHidden = false }) {
       }
       gestureRef.current = g
     },
-    [beginScrub, cancelScrub, endGesture, localX, nearestIdx, releaseScrub, scrubTo, teardownScrub]
+    [
+      beginScrub,
+      cancelScrub,
+      endGesture,
+      flushScrub,
+      localX,
+      nearestIdx,
+      releaseScrub,
+      scrubTo,
+      teardownScrub,
+    ]
   )
 
   // The click that follows a scrub, a cancelled scrub or a vertical swipe must
@@ -668,9 +755,6 @@ function BottomNav({ scrollHidden = false }) {
   // Hide on onboarding (App.jsx already guards auth/login screens).
   if (location.pathname === '/onboarding') return null
 
-  const labelFor = scrub || lastScrubRef.current
-  const labelItem = labelFor ? FIVE_ITEMS.find((item) => item.id === labelFor.id) : null
-
   return (
     <>
     {/* Free-user ad slot. Mounted here (and only here) so it exists exactly
@@ -681,7 +765,7 @@ function BottomNav({ scrollHidden = false }) {
       className={`bottom-nav bottom-nav--five${
         dragReorderActive ? ' bottom-nav--hidden' : ''
       }${scrollHidden && !dragReorderActive ? ' bottom-nav--scroll-hidden' : ''}${
-        scrub ? ' bottom-nav--scrub' : ''
+        scrubbing ? ' bottom-nav--scrub' : ''
       }`}
       aria-label="Primary"
       aria-hidden={visuallyHidden || undefined}
@@ -693,10 +777,13 @@ function BottomNav({ scrollHidden = false }) {
       <span
         ref={bubbleRef}
         className="bottom-nav-bubble"
-        data-tab={hotId || undefined}
-        data-shown={hotId ? 'true' : 'false'}
+        data-tab={activeId || undefined}
+        data-shown={activeId ? 'true' : 'false'}
         aria-hidden="true"
-      />
+      >
+        <span className="bottom-nav-bubble__fill" />
+        <span className="bottom-nav-bubble__lens" />
+      </span>
       {FIVE_ITEMS.map(({ id, to, label, Icon, isActive }, index) => {
         const active = isActive(location.pathname)
         // Profile tab carries the unread-DM dot — there's no dedicated
@@ -720,7 +807,8 @@ function BottomNav({ scrollHidden = false }) {
             aria-label={label}
             aria-current={active ? 'page' : undefined}
             data-tab={id}
-            className={`bottom-nav-item${active ? ' active' : ''}${hotId === id ? ' is-hot' : ''}`}
+            data-hot={active ? 'true' : undefined}
+            className={`bottom-nav-item${active ? ' active' : ''}`}
             onClick={(e) => {
               // The open tab's root is already on screen: scroll to top, no
               // navigation, no haptic (re-tapping the selection is silent).
@@ -751,16 +839,6 @@ function BottomNav({ scrollHidden = false }) {
         )
       })}
     </nav>
-    {/* Sibling of the bar, not a child: a backdrop-filter inside another
-        backdrop-filter only sees its parent, so it would not blur the page. */}
-    <div
-      ref={labelRef}
-      className={`bottom-nav-label${scrub ? ' is-on' : ''}`}
-      style={{ '--bn-label-shift': `${labelFor ? labelFor.shift : 0}px` }}
-      aria-hidden="true"
-    >
-      {labelItem?.label}
-    </div>
     </>
   )
 }

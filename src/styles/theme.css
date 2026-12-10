@@ -578,6 +578,11 @@ body[data-larger-text='true'] {
      mix the other pills use, so it doesn't share Discover's purple glow. */
   --grad-nav-qa: linear-gradient(135deg, var(--accent-journal) 0%, var(--accent-review) 100%); /* list → review */
   --glow-nav-qa: color-mix(in srgb, var(--accent-review) 40%, transparent);
+  /* The --grad-nav-* values above are the fallback. A custom property cannot
+     carry a CSS fallback line (an unsupported value is only rejected when
+     it is used), so the oklab versions sit in the @supports block right
+     after :root. Same stops; oklab keeps pink -> teal from passing through
+     gray. */
 
   /* ---- Bottom-nav glass (checkpoint_glass_nav) ----
      Dark-theme values; the light-themes block below overrides them.
@@ -600,10 +605,19 @@ body[data-larger-text='true'] {
   /* The bubble: lit top edge, inner bottom shade, and the gloss strip. */
   --nav-bubble-inset: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 -2px 6px rgba(0, 0, 0, 0.16);
   --nav-bubble-gloss: linear-gradient(rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0));
-  /* The scrub label above the bar. */
-  --nav-label-bg: color-mix(in srgb, var(--bg-surface) 72%, transparent);
-  --nav-label-edge: rgba(255, 255, 255, 0.26);
-  --nav-label-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  /* The clear lens the bubble becomes while sliding (the gradient is hidden):
+     - lens-bg      light translucent fill of the text color
+     - lens-edge    soft inner top edge, thin inner outline, soft drop shadow
+     - lens-filter  what sits behind the lens is brightened and saturated
+     - icon-scrub-dim  icons not under the lens while sliding
+     - motion-nav-lens / ease-linear  the gradient <-> lens crossfade */
+  --nav-lens-bg: color-mix(in srgb, var(--text-primary) 16%, transparent);
+  --nav-lens-edge:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 22%, transparent),
+    0 8px 22px rgba(0, 0, 0, 0.22);
+  --nav-lens-filter: brightness(1.18) saturate(1.5);
+  --nav-icon-scrub-dim: 0.62;
 
   /* Q&A segmented control + list preview copy (checkpoint_community_qa_v5) */
   --qa-seg-track: var(--bg-surface);
@@ -702,6 +716,9 @@ body[data-larger-text='true'] {
   --motion-slide: 340ms;
   /* The tab bar's bubble travelling between tabs. Quicker than a screen slide. */
   --motion-nav-pill: 220ms;
+  /* The bubble's gradient <-> clear lens crossfade (opacity only). */
+  --motion-nav-lens: 120ms;
+  --ease-linear: linear;
   --motion-tab-out: 200ms;
   --motion-tab-in: 300ms;
   --motion-tab-rise: 8px;
@@ -878,6 +895,16 @@ body[data-larger-text='true'] {
   --ring-diamond-glow: rgba(138, 102, 255, 0.6);
   --ring-edge: rgba(0, 0, 0, 0.45);
   --ring-track-opacity: 0.26;
+}
+
+@supports (background: linear-gradient(135deg in oklab, red, blue)) {
+  :root {
+    --grad-nav-home: linear-gradient(135deg in oklab, var(--accent) 0%, var(--accent-review) 100%);
+    --grad-nav-discover: linear-gradient(135deg in oklab, var(--accent-journal) 0%, var(--accent) 100%);
+    --grad-nav-library: linear-gradient(135deg in oklab, var(--accent-review) 0%, var(--accent) 100%);
+    --grad-nav-profile: linear-gradient(135deg in oklab, var(--accent-journal) 0%, var(--accent) 100%);
+    --grad-nav-qa: linear-gradient(135deg in oklab, var(--accent-journal) 0%, var(--accent-review) 100%);
+  }
 }
 
 /* =============================================
@@ -1417,7 +1444,12 @@ html[data-app-theme="paper"] {
   --nav-glass-edge: rgba(255, 255, 255, 0.34);
   --nav-glass-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -1px 0 rgba(0, 0, 0, 0.12);
   --nav-glass-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
-  --nav-label-bg: color-mix(in srgb, var(--bg-surface) 70%, transparent);
+  --nav-lens-bg: color-mix(in srgb, var(--text-primary) 12%, transparent);
+  --nav-lens-edge:
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 18%, transparent),
+    0 8px 22px rgba(0, 0, 0, 0.16);
+  --nav-lens-filter: brightness(1.08) saturate(1.5);
 }
 
 /* The Navy page wash is the existing ambient gradient. Every other
