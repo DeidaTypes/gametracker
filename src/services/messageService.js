@@ -204,8 +204,15 @@ export async function getInbox() {
  *   body: string,
  *   read_at: string | null,
  *   created_at: string,
+ *   reply_to_id: string | null,
+ *   reply_to: { id: string, body: string|null, sender_id: string, attachment: object|null } | null,
  *   sender: { id: string, username: string, display_name: string, avatar_url: string } | null,
  * }>>}
+ *
+ * reply_to is the quoted message, read through the self relation in the same
+ * query (no extra round-trip). It is null when reply_to_id is null, and also
+ * when the original is gone or removed (RLS hides removed rows), which is how
+ * the thread knows to show "Message unavailable".
  */
 export async function getThread(otherUserId) {
   if (!otherUserId) return []
@@ -233,6 +240,8 @@ export async function getThread(otherUserId) {
         attachment,
         read_at,
         created_at,
+        reply_to_id,
+        reply_to:direct_messages!direct_messages_reply_to_id_fkey(id, body, sender_id, attachment),
         sender:users!sender_id(id, username, display_name, avatar_url)
       `
     )
@@ -316,6 +325,13 @@ export async function getUnreadCount() {
  */
 export const MESSAGE_NOT_ACCEPTED = 'message_not_accepted'
 
+/**
+ * The message a reply points at is gone (dm_reply_guard, 23514). The thread
+ * drops the reply link and keeps the typed text.
+ */
+export const REPLY_UNAVAILABLE = 'reply_unavailable'
+const REPLY_UNAVAILABLE_MESSAGE = 'That message is no longer available'
+
 // can_message_user ships in the same migration. Until it is applied,
 // PostgREST returns PGRST202. Latch that for the session so every
 // profile does not pay a 404. A reload picks the function up.
@@ -365,6 +381,7 @@ export async function canMessageUser(targetId) {
  *   recipientId: string,
  *   body?: string,
  *   attachment?: object|null,   // shape: src/utils/dmAttachment.js
+ *   replyToId?: string|null,    // the message this one answers
  * }} args
  * @returns {Promise<{
  *   id: string,
@@ -377,7 +394,7 @@ export async function canMessageUser(targetId) {
  *   sender: { id: string, username: string, display_name: string, avatar_url: string }|null,
  * }>}
  */
-export async function sendMessage({ recipientId, body, attachment = null }) {
+export async function sendMessage({ recipientId, body, attachment = null, replyToId = null }) {
   if (!recipientId) throw new Error('recipientId is required')
   const trimmed = (body || '').trim() || null
   if (trimmed && trimmed.length > 4000) {
@@ -408,6 +425,7 @@ export async function sendMessage({ recipientId, body, attachment = null }) {
     recipient_id: recipientId,
     ...(trimmed ? { body: trimmed } : {}),
     ...(attachment ? { attachment } : {}),
+    ...(replyToId ? { reply_to_id: replyToId } : {}),
   }
 
   const { data, error } = await supabase
@@ -422,6 +440,8 @@ export async function sendMessage({ recipientId, body, attachment = null }) {
         attachment,
         read_at,
         created_at,
+        reply_to_id,
+        reply_to:direct_messages!direct_messages_reply_to_id_fkey(id, body, sender_id, attachment),
         sender:users!sender_id(id, username, display_name, avatar_url)
       `
     )
@@ -429,6 +449,19 @@ export async function sendMessage({ recipientId, body, attachment = null }) {
 
   if (error) {
     console.error('[messages] sendMessage failed:', error.message)
+    // dm_reply_guard: the message being answered is missing, removed, or from
+    // another conversation. Nothing was sent.
+    // (23514 is also what a CHECK constraint raises, so the message is read
+    // too: only the guard's two messages count.)
+    if (
+      error.code === '23514' &&
+      replyToId &&
+      /no longer available|same conversation/i.test(error.message || '')
+    ) {
+      const gone = new Error(REPLY_UNAVAILABLE_MESSAGE)
+      gone.code = REPLY_UNAVAILABLE
+      throw gone
+    }
     // 42501 is PostgREST's shape for a WITH CHECK failure. dm_insert_self
     // rejects blocked pairs, and — once 20261015211100 is applied — anyone
     // outside the recipient's message_privacy audience. The thread renders

@@ -17,6 +17,7 @@ import {
   markThreadAsRead,
   getPartnerHighlights,
   MESSAGE_NOT_ACCEPTED,
+  REPLY_UNAVAILABLE,
 } from '../services/messageService'
 import { getUserByUsername, getUserById } from '../services/userService'
 import { MESSAGES_CHANGED_EVENT } from '../services/messageService'
@@ -39,10 +40,16 @@ import Avatar from '../components/Avatar'
 import { useAutoGrowTextarea } from '../hooks/useAutoGrowTextarea'
 import { useHideNav } from '../hooks/useHideNav'
 import { useComposerLift } from '../hooks/useComposerLift'
+import { useMotionPreference } from '../hooks/useMotionPreference'
 import { hapticImpact, hapticSuccess } from '../utils/haptics'
 import { ugcErrorMessage } from '../services/moderationService'
 import '../components/forms/forms.css'
 import DmAttachmentCard from '../components/DmAttachmentCard'
+import {
+  attachmentKindLabel,
+  normalizeAttachment,
+  UNKNOWN_KIND_LABEL,
+} from '../utils/dmAttachment'
 import './MessagesThread.css'
 
 /* ============================================================
@@ -72,6 +79,20 @@ function bubbleTime(timestamp) {
 function partnerLabel(partner) {
   if (!partner) return 'Unknown user'
   return partner.display_name || partner.username || 'Unknown user'
+}
+
+/**
+ * The one line a quoted message shows: its text, or "<Kind>: <title>" when it
+ * is a shared card with no text. Whitespace is collapsed so a multi-line
+ * message still reads as one line.
+ */
+function quoteText(message) {
+  const body = (message?.body || '').replace(/\s+/g, ' ').trim()
+  if (body) return body
+  if (!message?.attachment) return ''
+  const att = normalizeAttachment(message.attachment)
+  if (!att) return UNKNOWN_KIND_LABEL
+  return `${attachmentKindLabel(att.type, att.provider)}: ${att.title}`
 }
 
 /**
@@ -209,6 +230,11 @@ function MessagesThread() {
   const [notAccepting, setNotAccepting] = useState(false)
   const [sendError, setSendError] = useState(null)
   const [discardOpen, setDiscardOpen] = useState(false)
+  // The message the next send answers (null when not replying), and the one
+  // message briefly highlighted after a quote is tapped.
+  const [replyTo, setReplyTo] = useState(null)
+  const [highlightId, setHighlightId] = useState(null)
+  const { reduced: reduceMotion } = useMotionPreference()
 
   useEffect(() => {
     setNotAccepting(false)
@@ -230,6 +256,13 @@ function MessagesThread() {
 
   const partnerId = partner?.id || null
   const currentUserId = user?.id || null
+
+  // A reply belongs to one conversation: opening another one drops it. (Leaving
+  // the screen unmounts this component, which drops it too.)
+  useEffect(() => {
+    setReplyTo(null)
+    setHighlightId(null)
+  }, [partnerId])
 
   /* ── F1: DM-thread presence (+ typing) ────────────────────── */
 
@@ -517,6 +550,7 @@ function MessagesThread() {
       if (!partnerId || sending || partnerBlocked) return
       const trimmed = (overrideText ?? draft).trim()
       const attachment = overrideText ? null : pendingAttachment || null
+      const replyTarget = overrideText ? null : replyTo
       if (!trimmed && !attachment) return
       if (isSelf) {
         showToast("You can't message yourself", 'error')
@@ -537,6 +571,7 @@ function MessagesThread() {
         attachment,
         read_at: null,
         created_at: new Date().toISOString(),
+        reply_to_id: replyTarget?.id || null,
         sender: {
           id: currentUserId,
           username: '',
@@ -548,11 +583,13 @@ function MessagesThread() {
       setMessages((prev) => [...prev, optimistic])
       setDraft('')
       setPendingAttachment(null)
+      if (replyTarget) setReplyTo(null)
       try {
         const inserted = await sendMessage({
           recipientId: partnerId,
           body: trimmed || undefined,
           attachment,
+          replyToId: replyTarget?.id || null,
         })
         hapticSuccess()
         setNotAccepting(false)
@@ -570,6 +607,11 @@ function MessagesThread() {
         setMessages((prev) => prev.filter((m) => m.id !== tempId))
         setDraft(trimmed)
         setPendingAttachment(attachment)
+        // The reply comes back too, unless the message it answered is gone:
+        // then the typed text stays and the link is dropped.
+        if (replyTarget && err?.code !== REPLY_UNAVAILABLE) {
+          setReplyTo((cur) => cur ?? replyTarget)
+        }
         if (err?.code === MESSAGE_NOT_ACCEPTED) {
           setNotAccepting(true)
           return
@@ -586,7 +628,40 @@ function MessagesThread() {
         setSending(false)
       }
     },
-    [partnerId, sending, partnerBlocked, draft, pendingAttachment, isSelf, currentUserId, stopTyping]
+    [partnerId, sending, partnerBlocked, draft, pendingAttachment, replyTo, isSelf, currentUserId, stopTyping]
+  )
+
+  /* ── Reply ────────────────────────────────────────────────── */
+
+  // "Reply" in a message's press-and-hold menu: sets the chip above the field
+  // and focuses it. Nothing is sent.
+  const handleReply = useCallback((message) => {
+    if (!message || message.__pending) return
+    setReplyTo(message)
+    composerRef.current?.focus()
+  }, [])
+
+  // Tapping a quote: scroll to the original if it is loaded and flash it.
+  // Never navigates; a quote whose original is not on screen does nothing.
+  const highlightFrameRef = useRef(null)
+  useEffect(() => () => window.cancelAnimationFrame(highlightFrameRef.current), [])
+
+  const handleJumpToQuote = useCallback(
+    (id) => {
+      const root = scrollRef.current
+      if (!root || !id) return
+      const target = Array.from(root.querySelectorAll('[data-message-id]')).find(
+        (el) => el.getAttribute('data-message-id') === id
+      )
+      if (!target) return
+      target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' })
+      if (reduceMotion) return
+      // Restart the flash if the same message is tapped twice.
+      setHighlightId(null)
+      window.cancelAnimationFrame(highlightFrameRef.current)
+      highlightFrameRef.current = window.requestAnimationFrame(() => setHighlightId(id))
+    },
+    [reduceMotion]
   )
 
   /* ── Header click → partner profile ───────────────────────── */
@@ -699,6 +774,28 @@ function MessagesThread() {
     })
     return items
   }, [messages])
+
+  // The quote a reply shows. The original is read from the messages already
+  // loaded (so it is current and needs no query), falling back to the row the
+  // thread read embedded. Neither means it is gone or removed.
+  const messagesById = useMemo(() => {
+    const map = new Map()
+    for (const m of messages) if (m.id) map.set(m.id, m)
+    return map
+  }, [messages])
+
+  const quoteFor = (message) => {
+    if (!message.reply_to_id) return null
+    const loaded = messagesById.get(message.reply_to_id)
+    const original = loaded || message.reply_to
+    if (!original) return { unavailable: true }
+    return {
+      id: original.id,
+      name: original.sender_id === currentUserId ? 'You' : headerLabel,
+      text: quoteText(original),
+      jumpable: !!loaded,
+    }
+  }
 
   const requestLeave = () => {
     if (draft.trim() || pendingAttachment) {
@@ -843,6 +940,11 @@ function MessagesThread() {
                     partner={partner}
                     partnerName={headerLabel}
                     onReport={item.message.sender_id !== currentUserId ? setReportTarget : undefined}
+                    onReply={handleReply}
+                    quote={quoteFor(item.message)}
+                    onJumpToQuote={handleJumpToQuote}
+                    highlighted={highlightId === item.message.id}
+                    onHighlightEnd={() => setHighlightId(null)}
                   />
                   {item.isLast && (
                     <li
@@ -950,6 +1052,25 @@ function MessagesThread() {
         className="kb-composer-bar kb-composer-bar--seamless composer-bar dm-thread__composer"
         onSubmit={handleSend}
       >
+        {replyTo && (
+          <div className="dm-composer-reply">
+            <span className="dm-composer-reply__bar" aria-hidden="true" />
+            <div className="dm-composer-reply__text">
+              <span className="dm-composer-reply__who">
+                Replying to {replyTo.sender_id === currentUserId ? 'yourself' : headerLabel}
+              </span>
+              <span className="dm-composer-reply__quote">{quoteText(replyTo)}</span>
+            </div>
+            <button
+              type="button"
+              className="composer__chip-close"
+              onClick={() => setReplyTo(null)}
+              aria-label="Cancel reply"
+            >
+              <LuX size={16} aria-hidden="true" />
+            </button>
+          </div>
+        )}
         {pendingAttachment && (
           <div className="dm-composer-attachment text-caption">
             {pendingAttachment.cover_url && (
@@ -1031,6 +1152,43 @@ function MessagesThread() {
    Single bubble
    ============================================================ */
 
+/**
+ * The small quote at the top of a reply: who said it and one line of what
+ * they said. When the original is gone or removed it reads "Message
+ * unavailable". Tapping it scrolls to the original (only offered when the
+ * original is loaded) and never navigates.
+ */
+function ReplyQuote({ quote, onJump, standalone = false }) {
+  const cls = `dm-quote${standalone ? ' dm-quote--standalone' : ''}`
+  if (quote.unavailable) {
+    return (
+      <div className={`${cls} dm-quote--gone`}>
+        <span className="dm-quote__text">Message unavailable</span>
+      </div>
+    )
+  }
+  const inner = (
+    <>
+      <span className="dm-quote__name">{quote.name}</span>
+      <span className="dm-quote__text">{quote.text}</span>
+    </>
+  )
+  if (!quote.jumpable) return <div className={cls}>{inner}</div>
+  return (
+    <button
+      type="button"
+      className={`${cls} dm-quote--tap`}
+      onClick={(e) => {
+        e.stopPropagation()
+        onJump?.(quote.id)
+      }}
+      aria-label={`Go to the message from ${quote.name}: ${quote.text}`}
+    >
+      {inner}
+    </button>
+  )
+}
+
 const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🔥']
 
 function Bubble({
@@ -1043,6 +1201,11 @@ function Bubble({
   partner,
   partnerName,
   onReport,
+  onReply,
+  quote,
+  onJumpToQuote,
+  highlighted,
+  onHighlightEnd,
 }) {
   const isPending = !!message.__pending
   // Reactions — skipped for optimistic/pending bubbles that have no
@@ -1052,6 +1215,12 @@ function Bubble({
 
   const [contextMenuOpen, setContextMenuOpen] = useState(false)
   const pressTimerRef = useRef(null)
+  const pressOriginRef = useRef(null)
+  // True from the moment a press-and-hold opens the menu until the click the
+  // finger-lift produces has been swallowed (so holding a shared card does not
+  // also open it).
+  const heldRef = useRef(false)
+  const lastTouchRef = useRef(0)
   const bubbleRef = useRef(null)
 
   // Close context menu on outside click/touch.
@@ -1070,19 +1239,59 @@ function Bubble({
     }
   }, [contextMenuOpen])
 
-  // Long-press opens the context menu for any non-pending message.
-  const startPress = () => {
-    if (isPending) return
-    pressTimerRef.current = window.setTimeout(() => {
-      setContextMenuOpen(true)
-    }, 500)
-  }
-
-  const cancelPress = () => {
+  // Press-and-hold (500ms) opens the context menu for any non-pending
+  // message. It is cancelled by lifting the finger (a quick tap), by moving
+  // more than 8px, and by any scroll, so scrolling the thread never opens it.
+  const cancelPress = useCallback(() => {
     if (pressTimerRef.current) {
       window.clearTimeout(pressTimerRef.current)
       pressTimerRef.current = null
     }
+    pressOriginRef.current = null
+    window.removeEventListener('scroll', cancelPress, true)
+  }, [])
+
+  useEffect(() => cancelPress, [cancelPress])
+
+  const startPress = (e) => {
+    if (isPending) return
+    const isTouch = e.type === 'touchstart'
+    if (isTouch) {
+      lastTouchRef.current = Date.now()
+    } else {
+      // A finger also produces emulated mouse events after the touch ends;
+      // only a real mouse press (primary button) counts here.
+      if (e.button !== 0 || Date.now() - lastTouchRef.current < 800) return
+    }
+    const point = isTouch ? e.touches[0] : e
+    heldRef.current = false
+    cancelPress()
+    pressOriginRef.current = { x: point.clientX, y: point.clientY }
+    // Scroll events do not bubble, so listen in the capture phase to catch
+    // the thread's scroller.
+    window.addEventListener('scroll', cancelPress, true)
+    pressTimerRef.current = window.setTimeout(() => {
+      pressTimerRef.current = null
+      window.removeEventListener('scroll', cancelPress, true)
+      pressOriginRef.current = null
+      heldRef.current = true
+      setContextMenuOpen(true)
+    }, 500)
+  }
+
+  const movePress = (e) => {
+    const origin = pressOriginRef.current
+    if (!origin) return
+    const point = e.type === 'touchmove' ? e.touches[0] : e
+    if (!point) return
+    if (Math.hypot(point.clientX - origin.x, point.clientY - origin.y) > 8) cancelPress()
+  }
+
+  const swallowHeldClick = (e) => {
+    if (!heldRef.current) return
+    heldRef.current = false
+    e.preventDefault()
+    e.stopPropagation()
   }
 
   const hasAttachment = !!message.attachment
@@ -1118,15 +1327,22 @@ function Bubble({
         </span>
       )}
       <div className="dm-bubble-row__inner" ref={bubbleRef}>
-        <div className={`dm-msg${isPending ? ' dm-msg--pending' : ''}`}>
+        <div
+          className={`dm-msg${isPending ? ' dm-msg--pending' : ''}${highlighted ? ' dm-msg--flash' : ''}`}
+          data-message-id={message.id}
+          onAnimationEnd={highlighted ? onHighlightEnd : undefined}
+        >
           <div
             className="dm-msg__press"
             onMouseDown={startPress}
+            onMouseMove={movePress}
             onMouseUp={cancelPress}
             onMouseLeave={cancelPress}
             onTouchStart={startPress}
+            onTouchMove={movePress}
             onTouchEnd={cancelPress}
             onTouchCancel={cancelPress}
+            onClickCapture={swallowHeldClick}
             onContextMenu={(e) => {
               if (!isPending) {
                 e.preventDefault()
@@ -1138,9 +1354,12 @@ function Bubble({
               <div
                 className={`dm-bubble ${isOutgoing ? 'dm-bubble--out' : 'dm-bubble--in'}`}
               >
+                {quote && <ReplyQuote quote={quote} onJump={onJumpToQuote} />}
                 <p className="dm-bubble__body">{message.body}</p>
               </div>
             )}
+            {/* A card sent with no text has no bubble to hold the quote. */}
+            {quote && !hasBody && <ReplyQuote quote={quote} onJump={onJumpToQuote} standalone />}
             {hasAttachment && <DmAttachmentCard attachment={message.attachment} />}
           </div>
 
@@ -1193,6 +1412,19 @@ function Bubble({
                 )
               })}
             </div>
+            {onReply && (
+              <button
+                type="button"
+                role="menuitem"
+                className="dm-bubble__context-btn"
+                onClick={() => {
+                  setContextMenuOpen(false)
+                  onReply(message)
+                }}
+              >
+                Reply
+              </button>
+            )}
             {onReport && (
               <button
                 type="button"

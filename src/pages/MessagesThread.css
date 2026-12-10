@@ -20,6 +20,8 @@
   --dm-chip-h: 22px;
   --dm-chip-lap: 12px;
   --dm-field-h: 44px;
+  --dm-quote-max: 200px;
+  --dm-quote-bar: 3px;
   --dm-header-h: 52px;
 
   --dm-text-bubble: calc(var(--font-size-body) + 0.5px);   /* 15.5 */
@@ -43,6 +45,15 @@
 /* A pending attachment adds a row (58pt card + 8pt gap) to the bar. */
 .dm-thread:has(.dm-composer-attachment) {
   padding-bottom: calc(var(--comment-composer-clearance) + var(--space-64) + var(--bottom-nav-safe-area));
+}
+
+/* A reply chip adds a row too (about 52pt + 8pt gap); both can show at once. */
+.dm-thread:has(.dm-composer-reply) {
+  padding-bottom: calc(var(--comment-composer-clearance) + var(--space-64) + var(--bottom-nav-safe-area));
+}
+
+.dm-thread:has(.dm-composer-reply):has(.dm-composer-attachment) {
+  padding-bottom: calc(var(--comment-composer-clearance) + var(--space-64) * 2 + var(--bottom-nav-safe-area));
 }
 
 /* ── Header ─────────────────────────────────────────────────────────── */
@@ -552,6 +563,80 @@
   word-break: normal;
 }
 
+/* ── Reply quote — sits at the top of the bubble ──────────────────────
+   A 3pt accent bar, the quoted person's name, one line of what they said. */
+
+.dm-quote {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--dm-quote-max);
+  min-width: 0;
+  margin: 0 0 var(--space-4);
+  padding: var(--space-4) 0 var(--space-4) var(--space-8);
+  border: 0;
+  border-left: var(--dm-quote-bar) solid color-mix(in srgb, var(--accent) 60%, transparent);
+  background: transparent;
+  font-family: var(--font-body);
+  text-align: left;
+  color: var(--text-secondary);
+}
+
+button.dm-quote {
+  /* Opt out of the global 44px tap-target rule, like the composer controls. */
+  min-width: 0;
+  min-height: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.dm-quote__name {
+  display: block;
+  font-size: calc(var(--font-size-caption) - 1px);
+  font-weight: var(--font-weight-semibold);
+  color: var(--theme-primary-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dm-quote__text {
+  display: block;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dm-quote--gone .dm-quote__text {
+  color: var(--text-tertiary);
+}
+
+/* A card sent without text has no bubble: the quote stands on the page. */
+.dm-quote--standalone {
+  width: auto;
+  margin: 0;
+}
+
+/* The quote tapped: the original flashes once. Motion tokens only; Reduce
+   Motion removes it (the scroll is instant and no flash is started). */
+@keyframes dm-flash {
+  from { box-shadow: 0 0 0 var(--space-4) color-mix(in srgb, var(--accent) 55%, transparent); }
+  to   { box-shadow: 0 0 0 var(--space-4) transparent; }
+}
+
+.dm-msg--flash :is(.dm-bubble, .dm-att) {
+  animation: dm-flash calc(var(--motion-slide) * 3) var(--ease-fade) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dm-msg--flash :is(.dm-bubble, .dm-att) {
+    animation: none;
+  }
+}
+
 /* ── Typing indicator — same surface as an incoming bubble, three
    bouncing dots. Only ever rendered when the partner's presence
    payload actually reports typing:true (see useDmPresence). ────── */
@@ -632,6 +717,57 @@
 .dm-composer-attachment__title {
   color: var(--color-text-primary);
   font-weight: var(--font-weight-semibold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Composer reply chip ──────────────────────────────────────────────
+   "Replying to <name>" over one line of the quoted text, above the field. The
+   close control is the shared .composer__chip-close; it cancels the reply and
+   leaves the typed text alone. */
+
+.dm-composer-reply {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-8) var(--space-8) var(--space-12);
+  margin: 0 auto var(--space-8);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  width: 100%;
+  max-width: var(--page-max-width);
+  box-sizing: border-box;
+}
+
+.dm-composer-reply__bar {
+  align-self: stretch;
+  flex-shrink: 0;
+  width: var(--dm-quote-bar);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.dm-composer-reply__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.dm-composer-reply__who {
+  font-size: calc(var(--font-size-caption) - 1px);
+  font-weight: var(--font-weight-semibold);
+  color: var(--theme-primary-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dm-composer-reply__quote {
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
