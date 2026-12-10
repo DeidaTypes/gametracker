@@ -1,0 +1,238 @@
+/* =====================================================================
+   DmAttachmentCard — one card shape for everything shared in a message.
+   Values come from docs/design/checkpoint_messages_sharing.html
+   (.share .medal .ringp .fan2). Names and numbers in that file are
+   samples and are never shipped.
+   ===================================================================== */
+
+.dm-att {
+  /* Measurements from the mockup that sit between steps of the 4px grid,
+     named once so no rule below carries a raw px spacing value. Type is an
+     offset from the shared type tokens, so Larger Text scales it too. */
+  --dm-att-width: 244px;
+  --dm-att-pad: 10px;
+  --dm-att-visual: 46px;
+  --dm-att-cover-h: 61px;
+  --dm-att-cover-radius: 6px;
+  --dm-att-ring-inner: 36px;
+  --dm-att-medal-border: 1.5px;
+  --dm-att-fan-w: 52px;
+  --dm-att-fan-cover-w: 38px;
+  --dm-att-fan-cover-h: 50px;
+  --dm-att-fan-cover-radius: 5px;
+  --dm-att-fan-top: 6px;
+  --dm-att-fan-tilt: 7deg;
+  --dm-att-pill-pad-y: 1px;
+  --dm-att-text-kind: calc(var(--font-size-caption) - 1px);   /* 12 */
+  --dm-att-text-title: calc(var(--font-size-body) - 0.5px);   /* 14.5 */
+  --dm-att-text-detail: calc(var(--font-size-caption) - 0.5px); /* 12.5 */
+  --dm-att-text-ring: calc(var(--font-size-label) + 0.5px);   /* 11.5 */
+
+  display: flex;
+  align-items: center;
+  gap: var(--dm-att-pad);
+  box-sizing: border-box;
+  width: var(--dm-att-width);
+  max-width: 100%;
+  padding: var(--dm-att-pad);
+  overflow: hidden;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button.dm-att {
+  cursor: pointer;
+  transition: opacity var(--transition-fast);
+}
+
+button.dm-att:hover {
+  opacity: 0.85;
+}
+
+button.dm-att:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+/* ── Text ───────────────────────────────────────────────────────────── */
+
+.dm-att__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.dm-att__kind {
+  font-family: var(--font-body);
+  font-size: var(--dm-att-text-kind);
+  font-weight: var(--font-weight-medium);
+  line-height: 1.3;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dm-att__title {
+  font-family: var(--font-body);
+  font-size: var(--dm-att-text-title);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.25;
+  color: var(--text-primary);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: break-word;
+}
+
+.dm-att__detail {
+  font-family: var(--font-body);
+  font-size: var(--dm-att-text-detail);
+  font-weight: var(--font-weight-normal);
+  line-height: 1.3;
+  color: var(--text-secondary);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: break-word;
+}
+
+.dm-att__pill {
+  align-self: flex-start;
+  max-width: 100%;
+  margin-top: var(--space-4);
+  padding: var(--dm-att-pill-pad-y) var(--space-8);
+  border-radius: var(--radius-full);
+  font-family: var(--font-body);
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.4;
+  color: var(--accent-journal-ink);
+  background: color-mix(in srgb, var(--accent-journal) 18%, transparent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Pictures ───────────────────────────────────────────────────────── */
+
+.dm-att__cover {
+  display: block;
+  flex: none;
+  width: var(--dm-att-visual);
+  height: var(--dm-att-cover-h);
+  object-fit: cover;
+  border-radius: var(--dm-att-cover-radius);
+}
+
+/* Medal: trophy line icon in the app accent; gem in the journal accent. */
+.dm-att__medal {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--dm-att-visual);
+  height: var(--dm-att-visual);
+  border-radius: 50%;
+  color: var(--theme-primary-ink);
+  background: color-mix(in srgb, var(--accent) 18%, var(--bg-surface));
+  border: var(--dm-att-medal-border) solid color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.dm-att__medal--journal {
+  color: var(--accent-journal-ink);
+  background: color-mix(in srgb, var(--accent-journal) 18%, var(--bg-surface));
+  border-color: color-mix(in srgb, var(--accent-journal) 55%, transparent);
+}
+
+.dm-att__badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--dm-att-visual);
+  height: var(--dm-att-visual);
+}
+
+/* Progress ring: the arc is the percent, the number sits inside. */
+.dm-att__ring {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--dm-att-visual);
+  height: var(--dm-att-visual);
+  border-radius: 50%;
+  background: conic-gradient(var(--accent) 0 var(--dm-att-pct, 0%), var(--border-subtle) 0);
+}
+
+.dm-att__ring i {
+  display: grid;
+  place-items: center;
+  width: var(--dm-att-ring-inner);
+  height: var(--dm-att-ring-inner);
+  border-radius: 50%;
+  background: var(--bg-surface);
+  font-family: var(--font-body);
+  font-style: normal;
+  font-size: var(--dm-att-text-ring);
+  font-weight: var(--font-weight-bold);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+/* The profile's own level ring, drawn at the card's picture size. */
+.dm-att .dm-att__level-ring .level-ring__num {
+  font-size: var(--dm-att-text-detail);
+}
+
+.dm-att__avatar {
+  width: var(--dm-att-visual);
+  height: var(--dm-att-visual);
+}
+
+.dm-att .dm-att__avatar-img {
+  width: var(--dm-att-visual);
+  height: var(--dm-att-visual);
+  font-size: var(--font-size-body);
+}
+
+/* Two covers, overlapped and tilted apart. */
+.dm-att__fan {
+  position: relative;
+  flex: none;
+  width: var(--dm-att-fan-w);
+  height: var(--dm-att-cover-h);
+}
+
+.dm-att__fan-cover {
+  position: absolute;
+  top: var(--dm-att-fan-top);
+  display: block;
+  width: var(--dm-att-fan-cover-w);
+  height: var(--dm-att-fan-cover-h);
+  object-fit: cover;
+  border-radius: var(--dm-att-fan-cover-radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.dm-att__fan-cover:nth-child(1) {
+  left: 0;
+  transform: rotate(calc(var(--dm-att-fan-tilt) * -1));
+}
+
+.dm-att__fan-cover:nth-child(2) {
+  right: 0;
+  transform: rotate(var(--dm-att-fan-tilt));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button.dm-att {
+    transition: none;
+  }
+}

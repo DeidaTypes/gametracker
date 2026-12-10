@@ -16,7 +16,6 @@
   --dm-gap-group: 14px;
   --dm-time-gap-above: 14px;
   --dm-time-gap-below: 10px;
-  --dm-card-pad: 10px;
   --dm-avatar: 28px;
   --dm-chip-h: 22px;
   --dm-chip-lap: 12px;
@@ -27,7 +26,6 @@
   --dm-line-bubble: calc(var(--dm-text-bubble) * 21 / 15.5); /* 21 */
   --dm-text-time-line: calc(var(--font-size-caption) - 0.5px); /* 12.5 */
   --dm-text-stamp: calc(var(--font-size-label) + 0.5px);   /* 11.5 */
-  --dm-text-card-title: calc(var(--font-size-body) - 0.5px); /* 14.5 */
   --dm-text-name: calc(var(--font-size-body) + 1px);       /* 16 */
 
   display: flex;
@@ -590,70 +588,7 @@
   }
 }
 
-/* ── Shared item card (game / review / list) ────────────────────────── */
-
-.dm-attachment-card {
-  display: flex;
-  align-items: center;
-  gap: var(--dm-card-pad);
-  box-sizing: border-box;
-  width: 232px;
-  max-width: 100%;
-  padding: var(--dm-card-pad);
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  color: var(--text-primary);
-  cursor: pointer;
-  text-align: left;
-  -webkit-tap-highlight-color: transparent;
-  transition: opacity var(--transition-fast);
-}
-
-.dm-attachment-card:hover {
-  opacity: 0.85;
-}
-
-.dm-attachment-card__cover {
-  width: 46px;
-  height: 61px;
-  object-fit: cover;
-  border-radius: 6px;
-  flex-shrink: 0;
-  display: block;
-}
-
-.dm-attachment-card__body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.dm-attachment-card__kind {
-  font-family: var(--font-body);
-  font-size: var(--dm-text-time-line);
-  font-weight: var(--font-weight-normal);
-  line-height: 1.2;
-  color: var(--text-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dm-attachment-card__title {
-  font-family: var(--font-body);
-  font-size: var(--dm-text-card-title);
-  font-weight: var(--font-weight-bold);
-  line-height: 1.25;
-  color: var(--text-primary);
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow-wrap: break-word;
-}
+/* The shared item card lives in src/components/DmAttachmentCard.css. */
 
 /* ── Composer attachment preview ──────────────────────────────────────
    Sits inside the bar above the field (8pt apart, like every chip row); the
@@ -912,7 +847,6 @@
   .dm-bubble__context-btn,
   .dm-bubble__emoji-btn,
   .dm-bubble__reaction-pill,
-  .dm-attachment-card,
   .dm-empty__chip {
     transition: none;
     transform: none;

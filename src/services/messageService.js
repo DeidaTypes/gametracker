@@ -25,9 +25,12 @@ import { offerPushExplainer } from './pushService'
  *     CONSTRAINT dm_body_or_attachment CHECK (body IS NOT NULL OR attachment IS NOT NULL)
  *   );
  *
- * Attachment shape (when present):
+ * Attachment shape (when present): the column is untyped jsonb, so the
+ * shape is defined in one place, src/utils/dmAttachment.js (kinds, optional
+ * fields, caps, and normalizeAttachment for reading old rows). The original
+ * fields every kind still carries:
  *   {
- *     type:      'game' | 'review' | 'list',
+ *     type:      'game' | 'review' | 'list' | ... (see ATTACHMENT_KINDS),
  *     id:        string,
  *     title:     string,
  *     cover_url: string | null,
@@ -247,6 +250,42 @@ export async function getThread(otherUserId) {
 }
 
 /**
+ * read_at for the messages the current user sent to `otherUserId` that the
+ * other side has already read, newest first, as { [messageId]: read_at }.
+ *
+ * This is what lets an open thread show "Seen" without reloading every
+ * message: the thread merges these into the rows it already has. Only the
+ * most recent messages are returned, because reading a thread marks all of
+ * it at once (see markThreadAsRead), so the newest read message is enough.
+ * Soft-fails to {} like every other read here.
+ *
+ * @param {string} otherUserId
+ * @returns {Promise<Record<string, string>>}
+ */
+export async function getReadReceipts(otherUserId) {
+  if (!otherUserId) return {}
+  const userId = await getCurrentUserId()
+  if (!userId) return {}
+
+  const { data, error } = await supabase
+    .from('direct_messages')
+    .select('id, read_at')
+    .eq('sender_id', userId)
+    .eq('recipient_id', otherUserId)
+    .not('read_at', 'is', null)
+    .order('created_at', { ascending: false })
+    .limit(50)
+
+  if (error) {
+    console.error('[messages] getReadReceipts failed:', error.message)
+    return {}
+  }
+  const receipts = {}
+  for (const row of data || []) receipts[row.id] = row.read_at
+  return receipts
+}
+
+/**
  * Total number of unread messages addressed to the current user.
  * Drives the copper dot on the Profile bottom-nav tab via the
  * UnreadMessagesProvider. Soft-fails to 0.
@@ -325,14 +364,7 @@ export async function canMessageUser(targetId) {
  * @param {{
  *   recipientId: string,
  *   body?: string,
- *   attachment?: {
- *     type: 'game'|'review'|'list',
- *     id: string,
- *     title: string,
- *     cover_url: string|null,
- *     subtitle: string|null,
- *     url_path: string,
- *   }|null,
+ *   attachment?: object|null,   // shape: src/utils/dmAttachment.js
  * }} args
  * @returns {Promise<{
  *   id: string,

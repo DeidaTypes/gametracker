@@ -9,6 +9,7 @@ import { useDebounce } from '../hooks/useDebounce'
 import { showToast } from './Toast'
 import CenteredModal from './CenteredModal'
 import Avatar from './Avatar'
+import DmAttachmentCard from './DmAttachmentCard'
 import EmptyState from './EmptyState'
 import { hapticSuccess } from '../utils/haptics'
 import './DmShareSheet.css'
@@ -19,14 +20,7 @@ import './DmShareSheet.css'
  * Props:
  *   isOpen      boolean
  *   onClose     () => void
- *   attachment  {
- *     type:      'game'|'review'|'list',
- *     id:        string,
- *     title:     string,
- *     cover_url: string|null,
- *     subtitle:  string|null,
- *     url_path:  string,
- *   }|null
+ *   attachment  the card to send (shape: src/utils/dmAttachment.js), or null
  */
 export default function DmShareSheet({ isOpen, onClose, attachment }) {
   const { user } = useAuth()
@@ -97,8 +91,6 @@ export default function DmShareSheet({ isOpen, onClose, attachment }) {
     }
   }
 
-  const ATTACHMENT_TYPE_LABELS = { game: 'Game', review: 'Review', list: 'List' }
-
   return (
     <CenteredModal
       isOpen={isOpen}
@@ -122,24 +114,8 @@ export default function DmShareSheet({ isOpen, onClose, attachment }) {
 
       {attachment && (
         <div className="dm-share-sheet__preview">
-          {attachment.cover_url && (
-            <img
-              src={attachment.cover_url}
-              alt=""
-              className="dm-share-sheet__preview-cover"
-            />
-          )}
-          <div className="dm-share-sheet__preview-text">
-            <span className="dm-share-sheet__preview-type">
-              {ATTACHMENT_TYPE_LABELS[attachment.type] || attachment.type}
-            </span>
-            <span className="dm-share-sheet__preview-title">{attachment.title}</span>
-            {attachment.subtitle && (
-              <span className="dm-share-sheet__preview-subtitle">
-                {attachment.subtitle}
-              </span>
-            )}
-          </div>
+          {/* The same card the recipient will see in the thread. */}
+          <DmAttachmentCard attachment={attachment} interactive={false} />
         </div>
       )}
 

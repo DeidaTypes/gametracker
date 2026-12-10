@@ -12,6 +12,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { supabase } from '../services/supabase'
 import {
   getThread,
+  getReadReceipts,
   sendMessage,
   markThreadAsRead,
   getPartnerHighlights,
@@ -41,7 +42,7 @@ import { useComposerLift } from '../hooks/useComposerLift'
 import { hapticImpact, hapticSuccess } from '../utils/haptics'
 import { ugcErrorMessage } from '../services/moderationService'
 import '../components/forms/forms.css'
-import { getGameNavStub } from '../utils/gameNavStub'
+import DmAttachmentCard from '../components/DmAttachmentCard'
 import './MessagesThread.css'
 
 /* ============================================================
@@ -336,6 +337,51 @@ function MessagesThread() {
     }
   }, [partnerId, loadThread])
 
+  /* ── Seen: refresh read_at on our own messages ───────────────
+     The thread only hears about INSERTs, so a partner opening the thread
+     never reaches us as an event. read_at is therefore re-read (a small
+     query, merged by id, nothing else touched) when this screen regains
+     focus and when a message arrives from the partner, which also means
+     they are in the app. Both are existing events; there is no polling. */
+
+  const awaitingReadRef = useRef(false)
+  awaitingReadRef.current = messages.some(
+    (m) => m.sender_id === currentUserId && !m.read_at && !m.__pending
+  )
+
+  const refreshReadState = useCallback(async () => {
+    if (!partnerId || !currentUserId || !awaitingReadRef.current) return
+    try {
+      const receipts = await getReadReceipts(partnerId)
+      setMessages((prev) => {
+        let changed = false
+        const next = prev.map((m) => {
+          if (m.sender_id !== currentUserId || m.read_at) return m
+          const readAt = receipts[m.id]
+          if (!readAt) return m
+          changed = true
+          return { ...m, read_at: readAt }
+        })
+        return changed ? next : prev
+      })
+    } catch (err) {
+      console.error('[MessagesThread] read refresh failed:', err)
+    }
+  }, [partnerId, currentUserId])
+
+  useEffect(() => {
+    if (!partnerId) return undefined
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refreshReadState()
+    }
+    window.addEventListener('focus', refreshReadState)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.removeEventListener('focus', refreshReadState)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [partnerId, refreshReadState])
+
   /* ── Realtime subscription ────────────────────────────────── */
 
   useEffect(() => {
@@ -359,6 +405,9 @@ function MessagesThread() {
           if (!row) return
           if (row.sender_id !== partnerId) return
           await appendRealtimeRow(row)
+          // They just sent something, so they have the thread open: this is
+          // the moment their read of our messages becomes visible.
+          refreshReadState()
         }
       )
       .on(
@@ -422,7 +471,7 @@ function MessagesThread() {
     // last changed), which is fine since display name/avatar rarely
     // change mid-thread.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [partnerId, currentUserId, resumeKey])
+  }, [partnerId, currentUserId, resumeKey, refreshReadState])
 
   /* ── Auto-scroll to bottom when messages append ──────────── */
 
@@ -801,7 +850,13 @@ function MessagesThread() {
                         item.message.sender_id === currentUserId ? 'out' : 'in'
                       }`}
                     >
-                      {bubbleTime(item.message.created_at)}
+                      {/* Once the other person has read your last message,
+                          "Seen" takes the place of its time. */}
+                      {item.message.sender_id === currentUserId &&
+                      item.message.read_at &&
+                      !item.message.__pending
+                        ? 'Seen'
+                        : bubbleTime(item.message.created_at)}
                     </li>
                   )}
                 </React.Fragment>
@@ -973,58 +1028,6 @@ function MessagesThread() {
 }
 
 /* ============================================================
-   Attachment card — rendered inside a bubble when message.attachment
-   is present. Tapping navigates to the target within the app.
-   ============================================================ */
-
-const ATTACHMENT_TYPE_LABELS = {
-  game: 'Game',
-  review: 'Review',
-  list: 'List',
-}
-
-function AttachmentCard({ attachment }) {
-  const navigate = useNavigate()
-
-  const handleTap = () => {
-    if (attachment?.url_path) {
-      // A shared game opens with the cover and title the card is showing.
-      navigate(
-        attachment.url_path,
-        attachment.type === 'game'
-          ? { state: getGameNavStub({ title: attachment.title, image: attachment.cover_url }) }
-          : undefined,
-      )
-    }
-  }
-
-  const kind = ATTACHMENT_TYPE_LABELS[attachment?.type] || attachment?.type
-  // The stored attachment carries no rating, so no stars are drawn.
-  const kindLine = attachment?.subtitle ? `${kind} \u00b7 ${attachment.subtitle}` : kind
-
-  return (
-    <button
-      type="button"
-      className="dm-attachment-card"
-      onClick={handleTap}
-      aria-label={`Open ${attachment?.title || 'shared item'}`}
-    >
-      {attachment?.cover_url && (
-        <img
-          src={attachment.cover_url}
-          alt=""
-          className="dm-attachment-card__cover"
-        />
-      )}
-      <div className="dm-attachment-card__body">
-        <span className="dm-attachment-card__kind">{kindLine}</span>
-        <span className="dm-attachment-card__title">{attachment?.title}</span>
-      </div>
-    </button>
-  )
-}
-
-/* ============================================================
    Single bubble
    ============================================================ */
 
@@ -1138,7 +1141,7 @@ function Bubble({
                 <p className="dm-bubble__body">{message.body}</p>
               </div>
             )}
-            {hasAttachment && <AttachmentCard attachment={message.attachment} />}
+            {hasAttachment && <DmAttachmentCard attachment={message.attachment} />}
           </div>
 
           {/* F3: reaction chips overlapping the bubble's bottom corner */}

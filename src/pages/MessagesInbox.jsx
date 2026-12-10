@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { LuChevronLeft, LuSearch, LuX } from 'react-icons/lu'
-import { Edit3, Gamepad2, ListChecks, MessageCircle, Star, UserX } from 'lucide-react'
+import { Edit3, MessageCircle, UserX } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { getInbox, MESSAGES_CHANGED_EVENT } from '../services/messageService'
 import { useCachedResource } from '../hooks/useCachedResource'
@@ -14,6 +14,7 @@ import EmptyState from '../components/EmptyState'
 import PullToRefresh from '../components/PullToRefresh'
 import CenteredModal from '../components/CenteredModal'
 import Avatar from '../components/Avatar'
+import { attachmentPreviewLine } from '../utils/dmAttachment'
 import './MessagesInbox.css'
 
 /* ============================================================
@@ -51,21 +52,6 @@ function partnerHandle(partner) {
   // recipient has not set a username yet.
   if (!partner) return ''
   return partner.username || partner.id || ''
-}
-
-// Attachment-only messages (no text body) need a fallback preview line —
-// the three attachment kinds mirror ATTACHMENT_TYPE_LABELS in
-// MessagesThread.jsx / DmShareSheet.jsx (messageService.js only supports
-// 'game' | 'review' | 'list' — there is no photo/image attachment type).
-const ATTACHMENT_PREVIEW = {
-  game: { label: 'Shared a game', Icon: Gamepad2 },
-  review: { label: 'Shared a review', Icon: Star },
-  list: { label: 'Shared a list', Icon: ListChecks },
-}
-
-function attachmentPreview(attachment) {
-  if (!attachment) return null
-  return ATTACHMENT_PREVIEW[attachment.type] || { label: 'Shared an attachment', Icon: null }
 }
 
 /* ============================================================
@@ -276,10 +262,12 @@ function ConversationRow({ conversation, currentUserId, onTap }) {
   // out who sent the last reply.
   const fromMe = lastMessage.sender_id === currentUserId
   const hasBody = !!(lastMessage.body && lastMessage.body.trim())
-  // Attachment-only messages (DmShareSheet lets you send a card with no
-  // caption) have a null body — fall back to an icon + type label
-  // instead of rendering "You: null" / an empty line.
-  const attachmentFallback = hasBody ? null : attachmentPreview(lastMessage.attachment)
+  // Attachment-only messages (a card sent with no caption) have a null body,
+  // so the line says what was sent: "Sent a trophy: <title>", with "You: "
+  // in front when we sent it (see attachmentPreviewLine).
+  const attachmentLine = hasBody
+    ? null
+    : attachmentPreviewLine(lastMessage.attachment, { fromMe })
 
   // unreadCount already counts only messages sent BY the partner TO us
   // that are still unread (see getInbox), so it's accurate regardless of
@@ -306,21 +294,14 @@ function ConversationRow({ conversation, currentUserId, onTap }) {
         <span className="dm-inbox-row__name">{partnerLabel(partner)}</span>
         <span className="dm-inbox-row__time">{relativeTime(lastMessage.created_at)}</span>
         <p className="dm-inbox-row__preview">
-          {fromMe && 'You: '}
           {hasBody ? (
-            lastMessage.body
-          ) : attachmentFallback ? (
-            <span className="dm-inbox-row__preview-attachment">
-              {attachmentFallback.Icon && (
-                <attachmentFallback.Icon
-                  size={13}
-                  className="dm-inbox-row__preview-icon"
-                  aria-hidden="true"
-                />
-              )}
-              {attachmentFallback.label}
-            </span>
-          ) : null}
+            <>
+              {fromMe && 'You: '}
+              {lastMessage.body}
+            </>
+          ) : (
+            attachmentLine
+          )}
         </p>
         {hasUnread && (
           <span
