@@ -1,0 +1,83 @@
+/* Bold look — scoped to html[data-look="bold"]. Toggle off by removing the attribute. */
+
+html[data-look="bold"] {
+  --card-tint-app: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--accent) 13%, var(--bg-surface)) 0%,
+    var(--bg-surface) 55%
+  );
+  --card-tint-review: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--accent-review) 11%, var(--bg-surface)) 0%,
+    var(--bg-surface) 55%
+  );
+  --card-tint-journal: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--accent-journal) 13%, var(--bg-surface)) 0%,
+    var(--bg-surface) 60%
+  );
+  --card-edge-app: color-mix(in srgb, var(--accent) 30%, var(--border-subtle));
+  --card-edge-review: color-mix(in srgb, var(--accent-review) 26%, var(--border-subtle));
+  --card-edge-journal: color-mix(in srgb, var(--accent-journal) 28%, var(--border-subtle));
+  --glow-cta: 0 8px 22px color-mix(in srgb, var(--accent) 45%, transparent);
+  --glow-active: 0 4px 14px color-mix(in srgb, var(--accent) 50%, transparent);
+  --glow-dot: 0 0 8px color-mix(in srgb, var(--accent-review) 80%, transparent);
+}
+
+/* ── Shared: gradient CTAs ── */
+html[data-look="bold"] :is(
+    .es-cta:not(.es-cta--secondary):not(:disabled),
+    .nph__btn--primary:not(:disabled),
+    .gd-action-pair-btn--review:not(:disabled),
+    .rds-rate__pill,
+    .gp-write:not(:disabled),
+    .home-fab,
+    .rts-done-btn:not(:disabled),
+    .gs-log-btn:not(:disabled)
+  ) {
+  box-shadow: var(--glow-cta);
+}
+
+/* ── Shared: bottom nav ── */
+html[data-look="bold"] .bottom-nav {
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--border-subtle));
+}
+
+html[data-look="bold"] .bottom-nav-item .bottom-nav-pill {
+  box-shadow: var(--glow-active);
+}
+
+/* ── Shared: streak week dots ── */
+html[data-look="bold"] .ps-streak__pip--active {
+  box-shadow: var(--glow-dot);
+}
+
+/* ── Home: Now card shell ── */
+html[data-look="bold"] .home-now {
+  background: var(--card-tint-app);
+  border-color: var(--card-edge-app);
+}
+
+/* ── Home: review cards in the pulse feed ── */
+html[data-look="bold"] .pulse-feed .home-review-card {
+  background: var(--card-tint-review);
+  box-shadow:
+    inset 0 0 0 1px var(--card-edge-review),
+    inset 0 1px 0 var(--card-sheen);
+}
+
+/* ── Home: list band without cover art ── */
+html[data-look="bold"] .pulse-card--slim:not(:has(.pulse-card__light)):not(:has(.pulse-card__art)) {
+  background: var(--card-tint-journal);
+  box-shadow:
+    inset 0 0 0 1px var(--card-edge-journal),
+    inset 0 1px 0 var(--card-sheen);
+}
+
+/* ── Home: Q&A rows ── */
+html[data-look="bold"] .pulse-card--page {
+  background: var(--card-tint-journal);
+  box-shadow:
+    inset 0 0 0 1px var(--card-edge-journal),
+    inset 0 1px 0 var(--card-sheen);
+}
