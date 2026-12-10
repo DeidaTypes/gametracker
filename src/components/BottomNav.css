@@ -221,7 +221,7 @@ body[data-reduce-motion='true'].nav-pill-return .bottom-nav {
    scale: a glide on --motion-nav-pill with --ease-move at rest, no transition
    at all while a finger drives it). It sits under the icons (z-index 0) and
    never takes a touch. Hidden while no tab is open.
-   - __fill  the per-screen gradient and its gloss strip: the bubble at rest.
+   - __fill  the per-screen gradient: the bubble at rest.
    - __lens  clear glass: the bubble while sliding.
    The two crossfade by opacity only; no gradient is ever animated. */
 .bottom-nav-bubble {
@@ -253,16 +253,6 @@ body[data-reduce-motion='true'].nav-pill-return .bottom-nav {
 .bottom-nav-bubble__fill {
   background: var(--grad-brand);
   box-shadow: var(--nav-bubble-inset), 0 4px 14px var(--nav-bubble-glow, var(--glow-nav-home));
-}
-
-/* Top gloss highlight. */
-.bottom-nav-bubble__fill::after {
-  content: '';
-  position: absolute;
-  inset: var(--space-4) var(--space-8) auto var(--space-8);
-  height: 42%;
-  border-radius: var(--radius-full);
-  background: var(--nav-bubble-gloss);
 }
 
 .bottom-nav-bubble__lens {
