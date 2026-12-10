@@ -1,9 +1,35 @@
 /* =====================================================================
-   Sprint 6 P2 — Direct messages thread
+   Direct messages thread
    /messages/:username
    ===================================================================== */
 
 .dm-thread {
+  /* Measurements from the approved mockup that sit between steps of the
+     4px grid. Named once here so no rule below carries a raw px spacing
+     value. Type is expressed as an offset from the shared type tokens, so
+     Larger Text (which re-points those tokens) scales it too. */
+  --dm-bubble-pad-y: 9px;
+  --dm-bubble-pad-x: 13px;
+  --dm-bubble-radius: 19px;
+  --dm-bubble-radius-tight: 6px;
+  --dm-bubble-max: 76%;
+  --dm-gap-group: 14px;
+  --dm-time-gap-above: 14px;
+  --dm-time-gap-below: 10px;
+  --dm-card-pad: 10px;
+  --dm-avatar: 28px;
+  --dm-chip-h: 22px;
+  --dm-chip-lap: 12px;
+  --dm-field-h: 44px;
+  --dm-header-h: 52px;
+
+  --dm-text-bubble: calc(var(--font-size-body) + 0.5px);   /* 15.5 */
+  --dm-line-bubble: calc(var(--dm-text-bubble) * 21 / 15.5); /* 21 */
+  --dm-text-time-line: calc(var(--font-size-caption) - 0.5px); /* 12.5 */
+  --dm-text-stamp: calc(var(--font-size-label) + 0.5px);   /* 11.5 */
+  --dm-text-card-title: calc(var(--font-size-body) - 0.5px); /* 14.5 */
+  --dm-text-name: calc(var(--font-size-body) + 1px);       /* 16 */
+
   display: flex;
   flex-direction: column;
   min-height: 100vh;
@@ -28,13 +54,13 @@
   top: 0;
   z-index: 5;
   display: grid;
-  grid-template-columns: 44px 1fr 44px;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
   align-items: center;
-  gap: var(--spacing-xs);
-  padding: var(--spacing-md) var(--page-padding);
-  padding-top: calc(var(--spacing-md) + var(--safe-area-inset-top));
-  background: var(--theme-base);
-  border-bottom: 1px solid var(--theme-line);
+  box-sizing: border-box;
+  height: calc(var(--dm-header-h) + var(--safe-area-inset-top));
+  padding: var(--safe-area-inset-top) var(--space-8) 0;
+  background: var(--bg-base);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .dm-thread__back {
@@ -46,49 +72,53 @@
   border-radius: var(--radius-full);
   border: none;
   background: transparent;
-  color: var(--theme-text);
+  color: var(--text-primary);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: background var(--transition-fast);
 }
 
 .dm-thread__back:hover {
-  background: var(--color-surface);
+  background: var(--bg-surface);
 }
 
 .dm-thread__partner {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-12);
   background: transparent;
   border: none;
-  padding: var(--space-4) var(--space-8);
+  padding: var(--space-4) var(--space-8) var(--space-4) var(--space-4);
   border-radius: var(--radius-full);
-  color: var(--theme-text);
+  color: var(--text-primary);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   min-width: 0;
-  justify-self: center;
+  justify-self: start;
   max-width: 100%;
+  text-align: left;
   transition: background var(--transition-fast);
 }
 
 .dm-thread__partner:hover {
-  background: var(--color-surface);
+  background: var(--bg-surface);
 }
 
 /* Avatar wrapper holds the avatar + the online-dot badge */
 .dm-thread__avatar-wrap {
   position: relative;
   flex-shrink: 0;
+  line-height: 0;
 }
 
-/* Sizing + fallback color owned by the shared Avatar component
-   (src/components/Avatar.jsx / Avatar.css) — this just adds the
-   header's contrast border. */
+/* The avatar primitive owns fallback color and the level ring; the header
+   only sets the photo to 36px (same CSS-sized pattern as other bylines —
+   the ring re-measures the photo box). */
 .dm-thread__avatar.avatar,
 .dm-thread__avatar .avatar {
-  border: 1px solid var(--color-border);
+  width: 36px;
+  height: 36px;
+  font-size: var(--font-size-caption);
 }
 
 /* F1: Online presence dot anchored to bottom-right of avatar */
@@ -101,43 +131,30 @@
   height: 10px;
   border-radius: var(--radius-full);
   background: var(--status-success);
-  border: 2px solid var(--color-bg-primary);
+  border: 2px solid var(--bg-base);
   pointer-events: none;
 }
 
-/* Partner info: name + context line stacked vertically */
+/* Partner info: name + presence line stacked vertically */
 .dm-thread__partner-info {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   min-width: 0;
-  gap: 1px;
+  gap: var(--space-2);
 }
 
 .dm-thread__partner-name {
   font-family: var(--font-body);
-  font-size: var(--font-size-body);
+  font-size: var(--dm-text-name);
   font-weight: var(--font-weight-semibold);
-  color: var(--theme-text);
+  color: var(--text-primary);
   line-height: 1.2;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
-  max-width: 200px;
-}
-
-/* Shared-game context line */
-.dm-thread__context-line {
-  font-family: var(--font-body);
-  font-size: 11px;
-  color: var(--color-brand-primary);
-  font-weight: var(--font-weight-medium);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 200px;
-  line-height: 1.3;
+  max-width: 100%;
 }
 
 /* Presence line — "Active now". Only ever rendered when the partner is
@@ -145,10 +162,10 @@
    "Active Xh ago" since no last-seen timestamp is persisted. */
 .dm-thread__presence-line {
   font-family: var(--font-body);
-  font-size: 11px;
-  color: var(--status-success);
-  font-weight: var(--font-weight-medium);
-  line-height: 1.3;
+  font-size: var(--dm-text-time-line);
+  font-weight: var(--font-weight-normal);
+  color: var(--text-secondary);
+  line-height: 1.2;
 }
 
 .dm-thread__overflow {
@@ -160,7 +177,7 @@
   border-radius: var(--radius-full);
   border: none;
   background: transparent;
-  color: var(--theme-text);
+  color: var(--text-primary);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   justify-self: end;
@@ -168,8 +185,7 @@
 }
 
 .dm-thread__overflow:hover:not(:disabled) {
-  background: var(--color-surface);
-  color: var(--theme-text);
+  background: var(--bg-surface);
 }
 
 .dm-thread__overflow:disabled {
@@ -190,16 +206,18 @@
   margin: 0 auto;
 }
 
+/* Skeleton bubbles use the real bubble height and radius so nothing jumps
+   when messages arrive: 21px line + 2 x 9px padding + 2 x 1px border. */
 .dm-thread__loading {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--dm-gap-group);
 }
 
 .dm-thread__loading-bubble {
-  height: 38px;
+  height: calc(var(--dm-line-bubble) + 2 * var(--dm-bubble-pad-y) + 2px);
   width: 60%;
-  border-radius: var(--radius-lg);
+  border-radius: var(--dm-bubble-radius);
   display: block;
 }
 
@@ -249,7 +267,7 @@
   text-align: center;
   flex: 1;
   padding: var(--spacing-2xl) var(--spacing-md) var(--spacing-xl);
-  gap: 6px;
+  gap: var(--space-8);
 }
 
 /* Sizing + fallback color owned by the shared Avatar component
@@ -295,12 +313,12 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-8);
   margin-top: var(--spacing-md);
 }
 
 .dm-empty__chip {
-  padding: 9px 16px;
+  padding: var(--space-8) var(--space-16);
   border-radius: var(--radius-full);
   border: 1px solid var(--color-border);
   background: var(--color-surface);
@@ -323,30 +341,49 @@
   cursor: not-allowed;
 }
 
+/* Rows own their own top margin (2px inside a group, 14px between groups),
+   so the list itself has no gap. */
 .dm-thread__list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
 }
 
-/* ── Day separator ──────────────────────────────────────────────────── */
+/* ── Time line — a real gap (> 60 min) or a new day ─────────────────── */
 
-.dm-day-separator {
+.dm-time-line {
   display: flex;
   justify-content: center;
-  margin: var(--spacing-sm) 0 var(--spacing-xs);
+  margin: var(--dm-time-gap-above) 0 var(--dm-time-gap-below);
 }
 
-.dm-day-separator span {
+.dm-time-line span {
   font-family: var(--font-body);
-  font-size: 11px;
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: var(--letter-spacing-label);
-  text-transform: uppercase;
-  color: var(--color-text-tertiary);
+  font-size: var(--dm-text-time-line);
+  font-weight: var(--font-weight-normal);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Time of the very last message only, under it, on its bubble's side. */
+.dm-last-time {
+  margin-top: var(--space-4);
+  font-family: var(--font-body);
+  font-size: var(--dm-text-stamp);
+  font-weight: var(--font-weight-normal);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.dm-last-time--in {
+  /* Line up with the bubble, past the avatar slot + its gap. */
+  padding-left: calc(var(--dm-avatar) + var(--space-8));
+}
+
+.dm-last-time--out {
+  text-align: right;
 }
 
 .dm-thread__privacy-note {
@@ -354,11 +391,30 @@
   text-align: center;
 }
 
-/* ── Bubble row ─────────────────────────────────────────────────────── */
+/* ── Message row ────────────────────────────────────────────────────── */
 
 .dm-bubble-row {
   display: flex;
+  align-items: flex-end;
+  gap: var(--space-8);
   width: 100%;
+  /* Between groups (a change of speaker, or the same speaker after 5 min). */
+  margin-top: var(--dm-gap-group);
+}
+
+/* Inside a group. */
+.dm-bubble-row--cont {
+  margin-top: var(--space-2);
+}
+
+/* The time line above already carries the space. */
+.dm-bubble-row--after-time {
+  margin-top: 0;
+}
+
+/* The reaction chip hangs below the bubble; leave room for it. */
+.dm-bubble-row--has-reactions {
+  margin-bottom: var(--dm-chip-lap);
 }
 
 .dm-bubble-row--in {
@@ -369,53 +425,125 @@
   justify-content: flex-end;
 }
 
-.dm-bubble {
-  /* max-width is intentionally 100% here, not 80% — the 80% cap
-     already lives on the parent .dm-bubble-row__inner. Putting a
-     *percentage* max-width < 100% on this element too (a flex
-     container with no explicit width, nested inside another
-     percentage-capped flex container) hits a real browser intrinsic-
-     sizing bug: short, unbreakable single-word bubbles ("Yooo",
-     "hello") would collapse to a sliver far narrower than the text's
-     natural width and wrap mid-word, even though multi-word bubbles
-     sized fine. Capping once (on the parent) and letting this box
-     just fill up to 100% of that already-capped parent avoids the bug
-     while still correctly limiting long unbreakable strings to 80% of
-     the row. */
-  width: fit-content;
-  max-width: 100%;
-  padding: 8px 12px 6px;
-  border-radius: var(--radius-lg);
+/* Their avatar slot: always 28px wide so bubbles line up, filled only on the
+   last bubble of a group. */
+.dm-bubble-row__avatar {
+  display: block;
+  flex: 0 0 var(--dm-avatar);
+  width: var(--dm-avatar);
+  height: var(--dm-avatar);
+  line-height: 0;
+}
+
+.dm-bubble-row__avatar-img.avatar,
+.dm-bubble-row__avatar-img .avatar {
+  width: var(--dm-avatar);
+  height: var(--dm-avatar);
+  font-size: var(--font-size-label);
+}
+
+.dm-bubble-row__inner {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  box-shadow: var(--shadow-sm);
+  min-width: 0;
+  /* Capped once, here, on the row's direct child — not again on the bubble.
+     A percentage max-width on both a flex item and its flex-item child hits
+     an intrinsic-sizing bug where short unbreakable words ("hello") collapse
+     to a sliver and wrap mid-word. */
+  max-width: var(--dm-bubble-max);
 }
 
-/* Outgoing: cobalt gradient. */
-.dm-bubble--out {
-  background: var(--color-brand-gradient);
-  color: var(--color-on-accent);
-  border-bottom-right-radius: 4px;
+.dm-bubble-row--in .dm-bubble-row__inner {
+  align-items: flex-start;
 }
 
-/* Incoming: surface-elevated navy. */
-.dm-bubble--in {
-  background: var(--color-bg-elevated);
-  color: var(--color-text-primary);
-  border-bottom-left-radius: 4px;
-  border: 1px solid var(--color-border);
+.dm-bubble-row--out .dm-bubble-row__inner {
+  align-items: flex-end;
 }
 
-.dm-bubble--pending {
+/* Anchor for the reaction chip; dims while a message is still sending. */
+.dm-msg {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 100%;
+}
+
+.dm-bubble-row--in .dm-msg {
+  align-items: flex-start;
+}
+
+.dm-bubble-row--out .dm-msg {
+  align-items: flex-end;
+}
+
+.dm-msg--pending {
   opacity: 0.7;
+}
+
+.dm-msg__press {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 100%;
+  -webkit-touch-callout: none;
+}
+
+.dm-bubble-row--in .dm-msg__press {
+  align-items: flex-start;
+}
+
+.dm-bubble-row--out .dm-msg__press {
+  align-items: flex-end;
+}
+
+/* ── Bubble ─────────────────────────────────────────────────────────── */
+
+.dm-bubble {
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: var(--dm-bubble-pad-y) var(--dm-bubble-pad-x);
+  border-radius: var(--dm-bubble-radius);
+  color: var(--text-primary);
+  /* Flat: no gradient, no glow, no shadow. */
+  box-shadow: none;
+}
+
+/* Theirs: the surface with a hairline. */
+.dm-bubble--in {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+
+/* Yours: the accent, kept quiet by mixing it into the surface. */
+.dm-bubble--out {
+  background: color-mix(in srgb, var(--accent) 30%, var(--bg-surface));
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--border-subtle));
+}
+
+/* Inside a group the speaker's side tightens, except the group's first top
+   corner and last bottom corner. */
+.dm-bubble-row--in:is(.dm-bubble-row--mid, .dm-bubble-row--last) .dm-bubble {
+  border-top-left-radius: var(--dm-bubble-radius-tight);
+}
+.dm-bubble-row--in:is(.dm-bubble-row--first, .dm-bubble-row--mid) .dm-bubble {
+  border-bottom-left-radius: var(--dm-bubble-radius-tight);
+}
+.dm-bubble-row--out:is(.dm-bubble-row--mid, .dm-bubble-row--last) .dm-bubble {
+  border-top-right-radius: var(--dm-bubble-radius-tight);
+}
+.dm-bubble-row--out:is(.dm-bubble-row--first, .dm-bubble-row--mid) .dm-bubble {
+  border-bottom-right-radius: var(--dm-bubble-radius-tight);
 }
 
 .dm-bubble__body {
   margin: 0;
   font-family: var(--font-body);
-  font-size: var(--font-size-body);
-  line-height: var(--line-height-body);
+  font-size: var(--dm-text-bubble);
+  line-height: var(--dm-line-bubble);
   white-space: pre-wrap;
   /* break-word (not anywhere): still wraps a genuinely-too-long
      unbroken string (e.g. a long URL) as a last resort, but — unlike
@@ -426,39 +554,24 @@
   word-break: normal;
 }
 
-.dm-bubble__time {
-  font-family: var(--font-body);
-  font-size: 11px;
-  font-weight: var(--font-weight-medium);
-  letter-spacing: 0.02em;
-  align-self: flex-end;
-  font-variant-numeric: tabular-nums;
-}
-
-.dm-bubble--out .dm-bubble__time {
-  color: color-mix(in srgb, var(--color-on-accent) 65%, transparent);
-}
-
-.dm-bubble--in .dm-bubble__time {
-  color: var(--color-text-tertiary);
-}
-
 /* ── Typing indicator — same surface as an incoming bubble, three
    bouncing dots. Only ever rendered when the partner's presence
    payload actually reports typing:true (see useDmPresence). ────── */
 
 .dm-bubble--typing {
+  display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 4px;
-  padding: 12px 14px;
+  gap: var(--space-4);
+  /* Same height as a one-line bubble so it doesn't jump into a message. */
+  min-height: calc(var(--dm-line-bubble) + 2 * var(--dm-bubble-pad-y) + 2px);
 }
 
 .dm-typing-dot {
   width: 6px;
   height: 6px;
   border-radius: var(--radius-full);
-  background: var(--color-text-tertiary);
+  background: var(--text-secondary);
   animation: dmTypingBounce 1.2s ease-in-out infinite;
 }
 
@@ -477,53 +590,24 @@
   }
 }
 
-/* ── Attachment card bubble ─────────────────────────────────────────── */
-
-/* When a bubble contains a card, loosen padding so the card can bleed
-   edge-to-edge within the bubble surface. */
-.dm-bubble--card {
-  padding: 0;
-  overflow: hidden;
-  gap: 0;
-}
-
-.dm-bubble--card .dm-bubble__body {
-  padding: 8px 12px 4px;
-}
-
-.dm-bubble--card .dm-bubble__time {
-  padding: 0 8px 6px;
-}
+/* ── Shared item card (game / review / list) ────────────────────────── */
 
 .dm-attachment-card {
   display: flex;
   align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-width: 220px;
-  max-width: 280px;
-  padding: 10px 10px 10px 10px;
-  border: none;
+  gap: var(--dm-card-pad);
+  box-sizing: border-box;
+  width: 232px;
+  max-width: 100%;
+  padding: var(--dm-card-pad);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  color: var(--text-primary);
   cursor: pointer;
   text-align: left;
   -webkit-tap-highlight-color: transparent;
   transition: opacity var(--transition-fast);
-}
-
-.dm-attachment-card--out {
-  background: color-mix(in srgb, var(--color-bg-primary) 20%, transparent);
-  border-radius: 0;
-}
-
-.dm-attachment-card--in {
-  background: var(--color-surface);
-  border-radius: 0;
-}
-
-/* Top corners round when there's no body caption above */
-.dm-bubble--card:not(:has(.dm-bubble__body)) .dm-attachment-card {
-  border-top-left-radius: calc(var(--radius-lg) - 1px);
-  border-top-right-radius: calc(var(--radius-lg) - 1px);
 }
 
 .dm-attachment-card:hover {
@@ -531,13 +615,12 @@
 }
 
 .dm-attachment-card__cover {
-  width: 44px;
-  height: 58px;
+  width: 46px;
+  height: 61px;
   object-fit: cover;
-  border-radius: var(--radius-xs);
+  border-radius: 6px;
   flex-shrink: 0;
   display: block;
-  box-shadow: var(--shadow-sm);
 }
 
 .dm-attachment-card__body {
@@ -545,70 +628,31 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-4);
 }
 
-.dm-attachment-card__type {
+.dm-attachment-card__kind {
   font-family: var(--font-body);
-  font-size: 10px;
-  font-weight: var(--font-weight-bold);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.dm-attachment-card--out .dm-attachment-card__type {
-  color: color-mix(in srgb, var(--color-on-accent) 75%, transparent);
-}
-
-.dm-attachment-card--in .dm-attachment-card__type {
-  color: var(--color-brand-primary);
-}
-
-.dm-attachment-card__title {
-  font-family: var(--font-body);
-  font-size: var(--font-size-body);
-  font-weight: var(--font-weight-semibold);
-  line-height: 1.25;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
-
-.dm-attachment-card--out .dm-attachment-card__title {
-  color: var(--color-on-accent);
-}
-
-.dm-attachment-card--in .dm-attachment-card__title {
-  color: var(--color-text-primary);
-}
-
-.dm-attachment-card__subtitle {
-  font-family: var(--font-body);
-  font-size: 12px;
+  font-size: var(--dm-text-time-line);
+  font-weight: var(--font-weight-normal);
+  line-height: 1.2;
+  color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.dm-attachment-card--out .dm-attachment-card__subtitle {
-  color: color-mix(in srgb, var(--color-on-accent) 70%, transparent);
-}
-
-.dm-attachment-card--in .dm-attachment-card__subtitle {
-  color: var(--color-text-tertiary);
-}
-
-.dm-attachment-card__chevron {
-  flex-shrink: 0;
-}
-
-.dm-attachment-card--out .dm-attachment-card__chevron {
-  color: color-mix(in srgb, var(--color-on-accent) 60%, transparent);
-}
-
-.dm-attachment-card--in .dm-attachment-card__chevron {
-  color: var(--color-text-tertiary);
+.dm-attachment-card__title {
+  font-family: var(--font-body);
+  font-size: var(--dm-text-card-title);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.25;
+  color: var(--text-primary);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: break-word;
 }
 
 /* ── Composer attachment preview ──────────────────────────────────────
@@ -660,13 +704,57 @@
 
 /* ── Composer ───────────────────────────────────────────────────────── */
 
-/* Rest position + shell chrome: styles/keyboard.css (.kb-composer-bar /
-   .composer-bar / .composer__*). This class only stacks attachment UI
-   above the shared composer row. */
-.dm-thread__composer {
+/* Shell chrome and the keyboard lift live in styles/keyboard.css
+   (.kb-composer-bar / .composer-bar / .composer__*). The rules here only
+   fix the bar's rest position and give it this screen's look.
+
+   REST POSITION. The shared seamless bar pads its bottom by
+   env(safe-area-inset-bottom) + 8pt, so at rest the field floated 8pt above
+   the safe area (42pt above the screen edge on a 34pt-inset iPhone). Here the
+   bottom padding is the inset alone, so the field rests on the safe area.
+   The 8pt is moved into the lift instead: it is added to --keyboard-lift, and
+   it is 0 at rest (max(0, 0 - nav + 8) = 0), so the field still clears the
+   keyboard's top edge by 8pt while the bar moves only with the keyboard. */
+.kb-composer-bar.kb-composer-bar--seamless.composer-bar.dm-thread__composer {
   display: flex;
   flex-direction: column;
   gap: 0;
+  padding: var(--space-8) var(--space-16) env(safe-area-inset-bottom, 0px);
+  border-top: 1px solid var(--border-subtle);
+  --keyboard-lift: max(
+    0px,
+    calc(var(--keyboard-inset) - var(--bottom-nav-safe-area, 80px) + var(--space-8))
+  );
+}
+
+/* A hairline above the bar replaces the soft fade. */
+.kb-composer-bar--seamless.dm-thread__composer::before {
+  content: none;
+}
+
+.kb-composer-bar--seamless.dm-thread__composer .composer__shell {
+  min-height: var(--dm-field-h);
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-16);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: calc(var(--dm-field-h) / 2);
+  box-shadow: none;
+}
+
+.kb-composer-bar--seamless.dm-thread__composer .composer__input {
+  font-size: var(--font-size-body);
+  color: var(--text-primary);
+}
+
+.kb-composer-bar--seamless.dm-thread__composer .composer__input::placeholder {
+  color: var(--text-secondary);
+}
+
+/* The arrow is filled with the accent only when there is something to send
+   (button:not(:disabled) in keyboard.css); otherwise it stays quiet. */
+.kb-composer-bar--seamless.dm-thread__composer button.composer__send:disabled {
+  background: transparent;
+  color: var(--text-secondary);
 }
 
 .dm-thread__send-spinner {
@@ -684,81 +772,72 @@
   }
 }
 
-/* ── F3: Reaction pills ─────────────────────────────────────────── */
+/* ── F3: Reaction chips ─────────────────────────────────────────────── */
 
 .dm-bubble__reactions {
+  position: absolute;
+  z-index: 1;
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 3px;
-  /* Incoming: align to the left edge of the bubble */
-  align-self: flex-start;
+  gap: var(--space-4);
+  /* Half the chip hangs below the bubble. */
+  bottom: calc(var(--dm-chip-h) / -2);
+  /* Incoming: inner (right) bottom corner */
+  right: var(--space-4);
 }
 
 .dm-bubble__reactions--out {
-  /* Outgoing: align to the right edge of the bubble */
-  align-self: flex-end;
+  /* Outgoing: inner (left) bottom corner */
+  right: auto;
+  left: var(--space-4);
 }
 
 .dm-bubble__reaction-pill {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 2px 7px;
-  border-radius: var(--radius-chip);
-  border: 1px solid var(--color-border);
-  background: var(--color-bg-elevated);
-  font-size: 13px;
-  line-height: 1.4;
+  gap: var(--space-4);
+  box-sizing: border-box;
+  height: var(--dm-chip-h);
+  min-width: 0;
+  min-height: 0;
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-base);
+  font-size: var(--font-size-caption);
+  line-height: 1;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: background var(--transition-fast), border-color var(--transition-fast);
+  transition: border-color var(--transition-fast);
 }
 
 .dm-bubble__reaction-pill--reacted {
-  background: color-mix(in srgb, var(--color-brand-primary) 18%, transparent);
-  border-color: var(--color-brand-primary);
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--border-subtle));
 }
 
 .dm-bubble__reaction-count {
   font-family: var(--font-body);
-  font-size: 11px;
+  font-size: var(--font-size-label);
   font-weight: var(--font-weight-semibold);
-  color: var(--color-text-secondary);
+  color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
 
 .dm-bubble__reaction-pill--reacted .dm-bubble__reaction-count {
-  color: var(--color-brand-primary);
+  color: var(--accent);
 }
 
-/* ── Bubble context menu (long-press / right-click on incoming) ──── */
-
-.dm-bubble-row__inner {
-  position: relative;
-  display: inline-flex;
-  flex-direction: column;
-  max-width: 80%;
-}
-
-.dm-bubble-row--in .dm-bubble-row__inner {
-  align-items: flex-start;
-}
-
-.dm-bubble-row--out .dm-bubble-row__inner {
-  align-items: flex-end;
-}
+/* ── Bubble context menu (long-press / right-click) ─────────────────── */
 
 .dm-bubble__context-menu {
   position: absolute;
-  top: calc(100% + 4px);
+  top: calc(100% + var(--space-4));
   right: 0;
   z-index: 20;
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-lg);
-  padding: 4px;
+  padding: var(--space-4);
   min-width: 120px;
   display: flex;
   flex-direction: column;
@@ -773,8 +852,8 @@
 .dm-bubble__emoji-picker {
   display: flex;
   align-items: center;
-  gap: 2px;
-  padding: 6px 6px 4px;
+  gap: var(--space-2);
+  padding: var(--space-8) var(--space-8) var(--space-4);
   border-bottom: 1px solid var(--color-border);
 }
 
@@ -807,7 +886,7 @@
   display: flex;
   align-items: center;
   width: 100%;
-  padding: 8px 12px;
+  padding: var(--space-8) var(--space-12);
   border: none;
   background: transparent;
   font-family: var(--font-body);
@@ -841,7 +920,7 @@
 }
 
 @media (min-width: 769px) {
-  .dm-thread__composer {
+  .kb-composer-bar.kb-composer-bar--seamless.composer-bar.dm-thread__composer {
     /* Match the page max-width by inset-padding the composer so it
        doesn't span edge-to-edge on desktop. */
     padding-left: max(var(--page-padding-desktop), calc((100vw - var(--page-max-width)) / 2 + var(--page-padding)));

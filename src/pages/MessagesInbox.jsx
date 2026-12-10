@@ -226,12 +226,8 @@ function MessagesInbox() {
             {Array.from({ length: 3 }, (_, i) => (
               <div className="dm-inbox-row" key={i}>
                 <span className="skeleton dm-inbox-row__skel-avatar" />
-                <div className="dm-inbox-row__main">
-                  <div className="dm-inbox-row__line1">
-                    <span className="dm-inbox-row__name">&nbsp;</span>
-                  </div>
-                  <p className="dm-inbox-row__preview">&nbsp;</p>
-                </div>
+                <span className="dm-inbox-row__name">&nbsp;</span>
+                <p className="dm-inbox-row__preview">&nbsp;</p>
               </div>
             ))}
           </div>
@@ -307,37 +303,32 @@ function ConversationRow({ conversation, currentUserId, onTap }) {
           size="md"
           className="dm-inbox-row__avatar"
         />
-        <div className="dm-inbox-row__main">
-          <div className="dm-inbox-row__line1">
-            <span className="dm-inbox-row__name">{partnerLabel(partner)}</span>
-            <span className="dm-inbox-row__time">
-              {relativeTime(lastMessage.created_at)}
-              {hasUnread && (
-                <span
-                  className="dm-inbox-row__dot"
-                  aria-label={`${unreadCount} unread`}
+        <span className="dm-inbox-row__name">{partnerLabel(partner)}</span>
+        <span className="dm-inbox-row__time">{relativeTime(lastMessage.created_at)}</span>
+        <p className="dm-inbox-row__preview">
+          {fromMe && 'You: '}
+          {hasBody ? (
+            lastMessage.body
+          ) : attachmentFallback ? (
+            <span className="dm-inbox-row__preview-attachment">
+              {attachmentFallback.Icon && (
+                <attachmentFallback.Icon
+                  size={13}
+                  className="dm-inbox-row__preview-icon"
+                  aria-hidden="true"
                 />
               )}
+              {attachmentFallback.label}
             </span>
-          </div>
-          <p className="dm-inbox-row__preview">
-            {fromMe && 'You: '}
-            {hasBody ? (
-              lastMessage.body
-            ) : attachmentFallback ? (
-              <span className="dm-inbox-row__preview-attachment">
-                {attachmentFallback.Icon && (
-                  <attachmentFallback.Icon
-                    size={13}
-                    className="dm-inbox-row__preview-icon"
-                    aria-hidden="true"
-                  />
-                )}
-                {attachmentFallback.label}
-              </span>
-            ) : null}
-          </p>
-        </div>
+          ) : null}
+        </p>
+        {hasUnread && (
+          <span
+            className="dm-inbox-row__dot"
+            role="img"
+            aria-label={`${unreadCount} unread`}
+          />
+        )}
       </button>
     </li>
   )

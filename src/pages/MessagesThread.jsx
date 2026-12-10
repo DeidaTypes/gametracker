@@ -14,7 +14,6 @@ import {
   getThread,
   sendMessage,
   markThreadAsRead,
-  getSharedGame,
   getPartnerHighlights,
   MESSAGE_NOT_ACCEPTED,
 } from '../services/messageService'
@@ -74,19 +73,31 @@ function partnerLabel(partner) {
   return partner.display_name || partner.username || 'Unknown user'
 }
 
-/** Centered "Today" / "Yesterday" / "July 12" separator between day groups. */
-function daySeparatorLabel(date) {
+/**
+ * Centered time line shown at a real gap: "Today 3:52 PM", "Yesterday 9:14 PM",
+ * then "Jul 12, 3:52 PM" (with the year once it is not the current one).
+ */
+function timeLineLabel(date) {
   if (!date || Number.isNaN(date.getTime())) return ''
   const now = new Date()
+  const clock = date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
   const startOf = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
   const diffDays = Math.round((startOf(now) - startOf(date)) / 86400000)
-  if (diffDays === 0) return 'Today'
-  if (diffDays === 1) return 'Yesterday'
-  if (date.getFullYear() === now.getFullYear()) {
-    return date.toLocaleDateString([], { month: 'long', day: 'numeric' })
-  }
-  return date.toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' })
+  if (diffDays === 0) return `Today ${clock}`
+  if (diffDays === 1) return `Yesterday ${clock}`
+  const day = date.toLocaleDateString(
+    [],
+    date.getFullYear() === now.getFullYear()
+      ? { month: 'short', day: 'numeric' }
+      : { month: 'short', day: 'numeric', year: 'numeric' },
+  )
+  return `${day}, ${clock}`
 }
+
+// Messages from the same person this close together form one group.
+const GROUP_WINDOW_MS = 5 * 60 * 1000
+// A centered time line appears once this much time has passed (or the day changes).
+const TIME_LINE_GAP_MS = 60 * 60 * 1000
 
 // Empty-state quick replies — tapping one sends it immediately (not just a
 // prefill) so starting a conversation is a single tap.
@@ -254,23 +265,6 @@ function MessagesThread() {
       cancelled = true
     }
   }, [partnerId, isSelf])
-
-  /* ── Shared-game context ───────────────────────────────────── */
-
-  const [sharedGame, setSharedGame] = useState(null)
-
-  useEffect(() => {
-    if (!currentUserId || !partnerId) return
-    let cancelled = false
-    getSharedGame(currentUserId, partnerId)
-      .then((game) => {
-        if (!cancelled) setSharedGame(game)
-      })
-      .catch(() => {})
-    return () => {
-      cancelled = true
-    }
-  }, [currentUserId, partnerId])
 
   const loadThread = useCallback(async (opts) => {
     if (!partnerId) return
@@ -603,20 +597,57 @@ function MessagesThread() {
     return parts.length ? parts.join(' · ') : null
   }, [partnerStats])
 
-  // Group messages into day buckets with a separator between each —
-  // computed once per messages-array change rather than on every render.
-  const dayItems = useMemo(() => {
+  // Turn the flat message list into render items: a centered time line at
+  // every real gap, and for each message where it sits in its group. Computed
+  // once per messages-array change rather than on every render.
+  //   - A message continues the previous group when it has the same sender,
+  //     arrives within GROUP_WINDOW_MS of it, and no time line sits between.
+  //   - A time line precedes the first message, and any message more than
+  //     TIME_LINE_GAP_MS after the previous one or on a different day.
+  const threadItems = useMemo(() => {
+    const meta = messages.map((m, i) => {
+      const t = new Date(m.created_at).getTime()
+      const prev = i > 0 ? messages[i - 1] : null
+      const prevT = prev ? new Date(prev.created_at).getTime() : NaN
+      const bothValid = Number.isFinite(t) && Number.isFinite(prevT)
+      const showTimeLine =
+        !prev ||
+        (bothValid &&
+          (t - prevT > TIME_LINE_GAP_MS ||
+            new Date(t).toDateString() !== new Date(prevT).toDateString()))
+      const continuesPrev =
+        !!prev &&
+        !showTimeLine &&
+        prev.sender_id === m.sender_id &&
+        (!bothValid || t - prevT <= GROUP_WINDOW_MS)
+      return { showTimeLine, continuesPrev }
+    })
+
     const items = []
-    let lastDayKey = null
-    for (const m of messages) {
-      const d = new Date(m.created_at)
-      const dayKey = Number.isNaN(d.getTime()) ? 'unknown' : d.toDateString()
-      if (dayKey !== lastDayKey) {
-        items.push({ kind: 'separator', key: `sep-${dayKey}-${m.id}`, label: daySeparatorLabel(d) })
-        lastDayKey = dayKey
+    messages.forEach((m, i) => {
+      const { showTimeLine, continuesPrev } = meta[i]
+      const continuesNext = i + 1 < messages.length && meta[i + 1].continuesPrev
+      if (showTimeLine) {
+        const label = timeLineLabel(new Date(m.created_at))
+        if (label) items.push({ kind: 'time', key: `time-${m.id}`, label })
       }
-      items.push({ kind: 'message', key: m.id, message: m })
-    }
+      let position = 'single'
+      if (continuesPrev && continuesNext) position = 'mid'
+      else if (continuesPrev) position = 'last'
+      else if (continuesNext) position = 'first'
+      items.push({
+        kind: 'message',
+        key: m.id,
+        message: m,
+        position,
+        continuesPrev,
+        // A time line directly above removes the group gap (it has its own margin).
+        afterTime: showTimeLine && items[items.length - 1]?.kind === 'time',
+        // One avatar per turn, beside the last bubble of the group.
+        showAvatar: !continuesNext,
+        isLast: i === messages.length - 1,
+      })
+    })
     return items
   }, [messages])
 
@@ -660,13 +691,9 @@ function MessagesThread() {
           </div>
           <div className="dm-thread__partner-info">
             <span className="dm-thread__partner-name">{headerLabel}</span>
-            {presenceLabel ? (
+            {presenceLabel && (
               <span className="dm-thread__presence-line">{presenceLabel}</span>
-            ) : sharedGame?.gameTitle ? (
-              <span className="dm-thread__context-line">
-                you both played {sharedGame.gameTitle}
-              </span>
-            ) : null}
+            )}
           </div>
         </button>
         <button
@@ -750,18 +777,34 @@ function MessagesThread() {
           </div>
         ) : (
           <ul className="dm-thread__list" role="list">
-            {dayItems.map((item) =>
-              item.kind === 'separator' ? (
-                <li key={item.key} className="dm-day-separator" role="presentation">
+            {threadItems.map((item) =>
+              item.kind === 'time' ? (
+                <li key={item.key} className="dm-time-line" role="presentation">
                   <span>{item.label}</span>
                 </li>
               ) : (
-                <Bubble
-                  key={item.key}
-                  message={item.message}
-                  isOutgoing={item.message.sender_id === currentUserId}
-                  onReport={item.message.sender_id !== currentUserId ? setReportTarget : undefined}
-                />
+                <React.Fragment key={item.key}>
+                  <Bubble
+                    message={item.message}
+                    isOutgoing={item.message.sender_id === currentUserId}
+                    position={item.position}
+                    continuesPrev={item.continuesPrev}
+                    afterTime={item.afterTime}
+                    showAvatar={item.showAvatar}
+                    partner={partner}
+                    partnerName={headerLabel}
+                    onReport={item.message.sender_id !== currentUserId ? setReportTarget : undefined}
+                  />
+                  {item.isLast && (
+                    <li
+                      className={`dm-last-time dm-last-time--${
+                        item.message.sender_id === currentUserId ? 'out' : 'in'
+                      }`}
+                    >
+                      {bubbleTime(item.message.created_at)}
+                    </li>
+                  )}
+                </React.Fragment>
               )
             )}
             {notAccepting && (
@@ -775,6 +818,7 @@ function MessagesThread() {
                 aria-live="polite"
                 aria-label={`${headerLabel} is typing`}
               >
+                <span className="dm-bubble-row__avatar" aria-hidden="true" />
                 <div className="dm-bubble-row__inner">
                   <div className="dm-bubble dm-bubble--in dm-bubble--typing">
                     <span className="dm-typing-dot" />
@@ -895,7 +939,7 @@ function MessagesThread() {
                   ? "You can't message this user"
                   : pendingAttachment
                   ? 'Add a caption (optional)'
-                  : `Message ${headerLabel}`
+                  : 'Message'
               }
               rows={1}
               maxLength={4000}
@@ -939,7 +983,7 @@ const ATTACHMENT_TYPE_LABELS = {
   list: 'List',
 }
 
-function AttachmentCard({ attachment, isOutgoing }) {
+function AttachmentCard({ attachment }) {
   const navigate = useNavigate()
 
   const handleTap = () => {
@@ -954,10 +998,14 @@ function AttachmentCard({ attachment, isOutgoing }) {
     }
   }
 
+  const kind = ATTACHMENT_TYPE_LABELS[attachment?.type] || attachment?.type
+  // The stored attachment carries no rating, so no stars are drawn.
+  const kindLine = attachment?.subtitle ? `${kind} \u00b7 ${attachment.subtitle}` : kind
+
   return (
     <button
       type="button"
-      className={`dm-attachment-card${isOutgoing ? ' dm-attachment-card--out' : ' dm-attachment-card--in'}`}
+      className="dm-attachment-card"
       onClick={handleTap}
       aria-label={`Open ${attachment?.title || 'shared item'}`}
     >
@@ -969,28 +1017,9 @@ function AttachmentCard({ attachment, isOutgoing }) {
         />
       )}
       <div className="dm-attachment-card__body">
-        <span className="dm-attachment-card__type">
-          {ATTACHMENT_TYPE_LABELS[attachment?.type] || attachment?.type}
-        </span>
+        <span className="dm-attachment-card__kind">{kindLine}</span>
         <span className="dm-attachment-card__title">{attachment?.title}</span>
-        {attachment?.subtitle && (
-          <span className="dm-attachment-card__subtitle">{attachment.subtitle}</span>
-        )}
       </div>
-      <svg
-        className="dm-attachment-card__chevron"
-        width="14"
-        height="14"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <polyline points="9 18 15 12 9 6" />
-      </svg>
     </button>
   )
 }
@@ -1001,7 +1030,17 @@ function AttachmentCard({ attachment, isOutgoing }) {
 
 const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🔥']
 
-function Bubble({ message, isOutgoing, onReport }) {
+function Bubble({
+  message,
+  isOutgoing,
+  position,
+  continuesPrev,
+  afterTime,
+  showAvatar,
+  partner,
+  partnerName,
+  onReport,
+}) {
   const isPending = !!message.__pending
   // Reactions — skipped for optimistic/pending bubbles that have no
   // server-side id yet. useReactions handles null gracefully.
@@ -1046,58 +1085,82 @@ function Bubble({ message, isOutgoing, onReport }) {
   const hasAttachment = !!message.attachment
   const hasBody = !!(message.body && message.body.trim())
 
-  return (
-    <li
-      className={`dm-bubble-row${
-        isOutgoing ? ' dm-bubble-row--out' : ' dm-bubble-row--in'
-      }`}
-    >
-      <div className="dm-bubble-row__inner" ref={bubbleRef}>
-        <div
-          className={`dm-bubble${hasAttachment ? ' dm-bubble--card' : ''}${
-            isOutgoing ? ' dm-bubble--out' : ' dm-bubble--in'
-          }${isPending ? ' dm-bubble--pending' : ''}`}
-          onMouseDown={startPress}
-          onMouseUp={cancelPress}
-          onMouseLeave={cancelPress}
-          onTouchStart={startPress}
-          onTouchEnd={cancelPress}
-          onTouchCancel={cancelPress}
-          onContextMenu={(e) => {
-            if (!isPending) {
-              e.preventDefault()
-              setContextMenuOpen(true)
-            }
-          }}
-        >
-          {hasBody && (
-            <p className="dm-bubble__body">{message.body}</p>
-          )}
-          {hasAttachment && (
-            <AttachmentCard attachment={message.attachment} isOutgoing={isOutgoing} />
-          )}
-          <span className="dm-bubble__time">{bubbleTime(message.created_at)}</span>
-        </div>
+  const rowClass = [
+    'dm-bubble-row',
+    isOutgoing ? 'dm-bubble-row--out' : 'dm-bubble-row--in',
+    `dm-bubble-row--${position}`,
+    continuesPrev && 'dm-bubble-row--cont',
+    afterTime && 'dm-bubble-row--after-time',
+    reactions.length > 0 && 'dm-bubble-row--has-reactions',
+  ]
+    .filter(Boolean)
+    .join(' ')
 
-        {/* F3: reaction pills below the bubble */}
-        {reactions.length > 0 && (
+  return (
+    <li className={rowClass}>
+      {/* Their avatar shows once per group, beside the last bubble; every
+          other incoming row keeps the empty slot so bubbles line up. */}
+      {!isOutgoing && (
+        <span className="dm-bubble-row__avatar">
+          {showAvatar && (
+            <Avatar
+              avatarUrl={partner?.avatar_url || null}
+              name={partnerName}
+              seed={partner?.id}
+              userId={partner?.id}
+              size="xs"
+              className="dm-bubble-row__avatar-img"
+            />
+          )}
+        </span>
+      )}
+      <div className="dm-bubble-row__inner" ref={bubbleRef}>
+        <div className={`dm-msg${isPending ? ' dm-msg--pending' : ''}`}>
           <div
-            className={`dm-bubble__reactions${isOutgoing ? ' dm-bubble__reactions--out' : ''}`}
+            className="dm-msg__press"
+            onMouseDown={startPress}
+            onMouseUp={cancelPress}
+            onMouseLeave={cancelPress}
+            onTouchStart={startPress}
+            onTouchEnd={cancelPress}
+            onTouchCancel={cancelPress}
+            onContextMenu={(e) => {
+              if (!isPending) {
+                e.preventDefault()
+                setContextMenuOpen(true)
+              }
+            }}
           >
-            {reactions.map((r) => (
-              <button
-                key={r.emoji}
-                type="button"
-                className={`dm-bubble__reaction-pill${r.reacted ? ' dm-bubble__reaction-pill--reacted' : ''}`}
-                onClick={() => toggle(r.emoji)}
-                aria-label={shouldShowCount(r.count) ? `${r.emoji} ${r.count}` : r.emoji}
+            {hasBody && (
+              <div
+                className={`dm-bubble ${isOutgoing ? 'dm-bubble--out' : 'dm-bubble--in'}`}
               >
-                {r.emoji}
-                {shouldShowCount(r.count) && <span className="dm-bubble__reaction-count">{r.count}</span>}
-              </button>
-            ))}
+                <p className="dm-bubble__body">{message.body}</p>
+              </div>
+            )}
+            {hasAttachment && <AttachmentCard attachment={message.attachment} />}
           </div>
-        )}
+
+          {/* F3: reaction chips overlapping the bubble's bottom corner */}
+          {reactions.length > 0 && (
+            <div
+              className={`dm-bubble__reactions${isOutgoing ? ' dm-bubble__reactions--out' : ''}`}
+            >
+              {reactions.map((r) => (
+                <button
+                  key={r.emoji}
+                  type="button"
+                  className={`dm-bubble__reaction-pill${r.reacted ? ' dm-bubble__reaction-pill--reacted' : ''}`}
+                  onClick={() => toggle(r.emoji)}
+                  aria-label={shouldShowCount(r.count) ? `${r.emoji} ${r.count}` : r.emoji}
+                >
+                  {r.emoji}
+                  {shouldShowCount(r.count) && <span className="dm-bubble__reaction-count">{r.count}</span>}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
 
         {/* F3: context menu (emoji picker + optional Report) */}
         {contextMenuOpen && (

@@ -4,6 +4,18 @@
    ===================================================================== */
 
 .dm-inbox {
+  /* Row measurements from the approved mockup that sit between steps of the
+     4px grid, named once. Type is an offset from the shared type tokens so
+     Larger Text scales it. */
+  --dm-row-pad-y: 12px;
+  --dm-row-pad-x: 18px;
+  --dm-row-gap: 14px;
+  --dm-row-avatar: 48px;
+  --dm-row-dot: 9px;
+  --dm-row-text-col: calc(var(--dm-row-pad-x) + var(--dm-row-avatar) + var(--dm-row-gap)); /* 80 */
+  --dm-text-name: calc(var(--font-size-body) + 1px);    /* 16 */
+  --dm-text-preview: calc(var(--font-size-body) - 0.5px); /* 14.5 */
+
   display: flex;
   flex-direction: column;
   min-height: 100vh;
@@ -60,6 +72,8 @@
 
 /* ── Body ───────────────────────────────────────────────────────────── */
 
+/* Rows run edge to edge: their own 18px side padding puts the text column
+   80px from the left, and the hairline between rows starts there. */
 .dm-inbox__body {
   flex: 1;
   display: flex;
@@ -67,18 +81,19 @@
   max-width: var(--page-max-width);
   width: 100%;
   margin: 0 auto;
-  padding: var(--spacing-md) var(--page-padding) var(--spacing-2xl);
+  padding: var(--spacing-xs) 0 var(--spacing-2xl);
 }
 
 .dm-inbox__loading {
   display: flex;
   flex-direction: column;
-  gap: 8px;
 }
 
 .dm-inbox-row__skel-avatar {
-  width: 40px;
-  height: 40px;
+  grid-row: 1 / span 2;
+  grid-column: 1;
+  width: var(--dm-row-avatar);
+  height: var(--dm-row-avatar);
   border-radius: var(--radius-full);
   flex-shrink: 0;
 }
@@ -102,17 +117,39 @@
   flex-direction: column;
 }
 
+/* Hairline between rows, starting at the text column. */
+.dm-inbox__list > li {
+  position: relative;
+}
+
+.dm-inbox__list > li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: var(--dm-row-text-col);
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--border-subtle);
+  pointer-events: none;
+}
+
 /* ── Conversation row ───────────────────────────────────────────────── */
 
+/* Plain row: avatar | name + preview | time + unread dot. No tint, no box. */
 .dm-inbox-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: var(--dm-row-avatar) minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  align-content: center;
   align-items: center;
-  gap: var(--spacing-sm);
+  column-gap: var(--dm-row-gap);
+  row-gap: var(--space-4);
+  box-sizing: border-box;
   width: 100%;
-  padding: 12px 8px;
+  padding: var(--dm-row-pad-y) var(--dm-row-pad-x);
   background: transparent;
   border: none;
-  border-radius: var(--radius-md);
+  border-radius: 0;
   text-align: left;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -120,78 +157,76 @@
 }
 
 .dm-inbox-row:hover {
-  background: var(--color-surface);
+  background: var(--bg-surface);
 }
 
-/* Sizing + fallback color owned by the shared Avatar component
-   (src/components/Avatar.jsx / Avatar.css) — this just adds the row's
-   contrast border. */
+/* The avatar primitive owns fallback color and the level ring; the row only
+   sets the photo to 48px (same CSS-sized pattern as other rows — the ring
+   re-measures the photo box). */
 .dm-inbox-row__avatar.avatar,
 .dm-inbox-row__avatar .avatar {
-  border: 1px solid var(--color-border);
+  width: var(--dm-row-avatar);
+  height: var(--dm-row-avatar);
+  font-size: var(--font-size-title);
 }
 
-.dm-inbox-row__main {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.dm-inbox-row__line1 {
-  display: flex;
-  align-items: baseline;
-  gap: var(--spacing-xs);
-  min-width: 0;
+.dm-inbox-row > .avatar,
+.dm-inbox-row > .avatar-ringed {
+  grid-row: 1 / span 2;
+  grid-column: 1;
+  align-self: center;
 }
 
 .dm-inbox-row__name {
-  flex: 1;
+  grid-row: 1;
+  grid-column: 2;
   font-family: var(--font-body);
-  font-size: var(--font-size-body);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-primary);
-  line-height: 1.2;
+  font-size: var(--dm-text-name);
+  font-weight: var(--font-weight-medium);
+  color: var(--text-primary);
+  line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+/* Time, top right. */
 .dm-inbox-row__time {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-  font-family: var(--font-body);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-medium);
-  color: var(--color-text-tertiary);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.2;
-}
-
-/* Small copper unread dot — matches the Profile-tab dot in the bottom
-   nav so users learn one signal across the whole product. */
-.dm-inbox-row__dot {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: var(--radius-full);
-  background: var(--color-brand-primary);
-  box-shadow: 0 0 6px rgba(59, 130, 246, 0.6);
-}
-
-.dm-inbox-row__preview {
-  margin: 0;
+  grid-row: 1;
+  grid-column: 3;
+  justify-self: end;
   font-family: var(--font-body);
   font-size: var(--font-size-caption);
   font-weight: var(--font-weight-normal);
-  color: var(--color-text-secondary);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+
+.dm-inbox-row__preview {
+  grid-row: 2;
+  grid-column: 2;
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--dm-text-preview);
+  font-weight: var(--font-weight-normal);
+  color: var(--text-secondary);
   line-height: 1.3;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Unread dot, under the time. */
+.dm-inbox-row__dot {
+  grid-row: 2;
+  grid-column: 3;
+  justify-self: end;
+  display: block;
+  width: var(--dm-row-dot);
+  height: var(--dm-row-dot);
+  border-radius: var(--radius-full);
+  background: var(--accent);
 }
 
 /* Attachment-only preview fallback (no text body) — icon + type label,
@@ -199,24 +234,28 @@
 .dm-inbox-row__preview-attachment {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-4);
   vertical-align: middle;
 }
 
 .dm-inbox-row__preview-icon {
   flex-shrink: 0;
-  color: var(--color-text-tertiary);
+  color: var(--text-secondary);
 }
 
-/* When unread, lift the name + preview to primary text + medium weight
-   so the row visibly demands attention without screaming. */
-.dm-inbox-row--unread .dm-inbox-row__name,
-.dm-inbox-row--unread .dm-inbox-row__preview {
-  color: var(--color-text-primary);
+/* Unread: name bold, preview in the primary text color at medium weight, plus
+   the dot. No other change of color. */
+.dm-inbox-row--unread .dm-inbox-row__name {
+  font-weight: var(--font-weight-bold);
 }
 
 .dm-inbox-row--unread .dm-inbox-row__preview {
+  color: var(--text-primary);
   font-weight: var(--font-weight-medium);
+}
+
+.dm-inbox-row--unread .dm-inbox-row__preview-icon {
+  color: var(--text-primary);
 }
 
 /* ── Compose dialog (centered popup via CenteredModal / .cm-card) ─────── */
@@ -279,18 +318,20 @@
 
 .dm-compose__search-icon {
   position: absolute;
-  left: 12px;
+  left: var(--space-12);
   color: var(--color-text-tertiary);
   pointer-events: none;
 }
 
 .dm-compose__input {
   width: 100%;
-  padding: 10px 12px 10px 36px;
-  background: var(--color-bg-tertiary);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  color: var(--color-text-primary);
+  box-sizing: border-box;
+  height: var(--space-40);
+  padding: 0 var(--space-12) 0 var(--space-32);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
   font-family: var(--font-body);
   font-size: var(--font-size-body);
   outline: none;

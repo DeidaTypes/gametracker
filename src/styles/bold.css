@@ -243,9 +243,8 @@ html[data-look="bold"] .qa-group {
   border-color: var(--card-edge-journal);
 }
 
-/* ── Social rows: followers + message inbox ── */
-html[data-look="bold"] .follows-page .follow-row,
-html[data-look="bold"] .dm-inbox-row {
+/* ── Social rows: followers (message inbox rows stay plain) ── */
+html[data-look="bold"] .follows-page .follow-row {
   background: var(--card-tint-journal);
   box-shadow: inset 0 0 0 1px var(--card-edge-journal);
 }
