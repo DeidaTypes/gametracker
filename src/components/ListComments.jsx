@@ -6,12 +6,15 @@ import {
   getListComments,
   postListComment,
   deleteListComment,
+  likeListComment,
+  unlikeListComment,
+  getListCommentLikeStates,
 } from '../services/listInteractionService'
 import { whenKeyboardSettled } from '../services/keyboardInset'
 import { peekSWR, subscribeSWR } from '../services/swrCache'
 import { useComposerLift } from '../hooks/useComposerLift'
 import { showToast } from './Toast'
-import { hapticSuccess } from '../utils/haptics'
+import { hapticImpact, hapticSuccess } from '../utils/haptics'
 import { useAutoGrowTextarea } from '../hooks/useAutoGrowTextarea'
 import { useAuth } from '../contexts/AuthContext'
 import { deleteConfirm, useConfirmSheet } from './ConfirmSheet'
@@ -29,15 +32,29 @@ function scrollBehavior() {
   return reduced ? 'auto' : 'smooth'
 }
 
+function displayNameFor(user) {
+  if (!user) return 'Anonymous'
+  return user.display_name || user.username || 'Anonymous'
+}
+
+function isTempId(id) {
+  return typeof id === 'string' && id.startsWith('__temp_')
+}
+
 /**
  * Comments on a custom list. The thread and bar are the shared comment
- * components. list_comments stores a body only, so Like, Reply, reactions
- * and Edit are off. Delete is your own comment. Report uses the existing
+ * components. Reply and Like are on when signed in. Reactions and Edit
+ * stay off. Delete is your own comment. Report uses the existing
  * comment report path, which already resolves a list comment when no
  * review comment has that id.
  *
+ * A reply is stored on a top-level comment. Replying to a reply attaches
+ * to that reply's parent, so the thread stays one level deep.
+ *
  * The list owner id comes from the list page's cache (`list:${listId}`),
  * which is warm before this mounts. That id is the Author tag.
+ *
+ * The count in the thread is the length of this flat list, replies included.
  */
 export default function ListComments({ listId, currentUserId, isOwner, onUnsentChange }) {
   const navigate = useNavigate()
@@ -50,9 +67,12 @@ export default function ListComments({ listId, currentUserId, isOwner, onUnsentC
   const [composerError, setComposerError] = useState(null)
   const [moreComment, setMoreComment] = useState(null)
   const [reportTarget, setReportTarget] = useState(null)
+  const [replyTo, setReplyTo] = useState(null)
+  const [likeStates, setLikeStates] = useState(() => new Map())
   const [ownerId, setOwnerId] = useState(() => peekSWR(`list:${listId}`)?.userId || null)
   const textareaRef = useRef(null)
   const listBottomRef = useRef(null)
+  const likeFlightRef = useRef(new Set())
 
   const scrollListIntoView = useCallback(() => {
     listBottomRef.current?.scrollIntoView({ behavior: scrollBehavior(), block: 'end' })
@@ -83,8 +103,36 @@ export default function ListComments({ listId, currentUserId, isOwner, onUnsentC
   }, [listId])
 
   useEffect(() => {
+    setReplyTo(null)
     load()
   }, [load])
+
+  const commentIdsKey = comments
+    .map((c) => c.id)
+    .filter((id) => id && !isTempId(id))
+    .join('|')
+
+  useEffect(() => {
+    const ids = commentIdsKey ? commentIdsKey.split('|') : []
+    if (!ids.length) {
+      setLikeStates(new Map())
+      return undefined
+    }
+    let cancelled = false
+    getListCommentLikeStates(ids, currentUserId || null).then((states) => {
+      if (cancelled) return
+      setLikeStates((prev) => {
+        const next = new Map(states)
+        for (const id of likeFlightRef.current) {
+          if (prev.has(id)) next.set(id, prev.get(id))
+        }
+        return next
+      })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [commentIdsKey, currentUserId])
 
   useAutoGrowTextarea(textareaRef, draft, 90)
 
@@ -101,17 +149,68 @@ export default function ListComments({ listId, currentUserId, isOwner, onUnsentC
   }), [currentUserId, profile, authUser])
 
   const capabilities = useMemo(() => ({
-    reply: false,
-    like: false,
+    reply: !!currentUserId,
+    like: !!currentUserId,
     react: false,
     edit: false,
     report: !!currentUserId,
   }), [currentUserId])
 
+  const handleReply = useCallback((comment) => {
+    if (!comment?.id || isTempId(comment.id)) return
+    setComposerError(null)
+    setReplyTo(comment)
+    window.requestAnimationFrame(() => {
+      textareaRef.current?.focus()
+    })
+  }, [])
+
+  const handleCancelReply = useCallback(() => {
+    setReplyTo(null)
+  }, [])
+
+  const handleLike = useCallback(async (comment) => {
+    const commentId = comment?.id
+    if (!commentId || isTempId(commentId) || likeFlightRef.current.has(commentId)) return
+    const prev = likeStates.get(commentId) || { liked: false, count: 0 }
+    const wasLiked = prev.liked
+    const next = {
+      liked: !wasLiked,
+      count: wasLiked ? Math.max(0, prev.count - 1) : prev.count + 1,
+    }
+    likeFlightRef.current.add(commentId)
+    setLikeStates((map) => {
+      const updated = new Map(map)
+      updated.set(commentId, next)
+      return updated
+    })
+    hapticImpact('Light')
+    try {
+      if (wasLiked) await unlikeListComment(commentId)
+      else await likeListComment(commentId)
+    } catch (err) {
+      setLikeStates((map) => {
+        const updated = new Map(map)
+        updated.set(commentId, prev)
+        return updated
+      })
+      showToast(wasLiked ? "Couldn't unlike" : "Couldn't like", 'error', null, null, null, { sub: err?.message || 'Try again' })
+    } finally {
+      likeFlightRef.current.delete(commentId)
+    }
+  }, [likeStates])
+
   const handleSubmit = async (e) => {
     e?.preventDefault?.()
     const trimmed = draft.trim()
     if (!trimmed || submitting || !currentUserId) return
+
+    const replyTarget = replyTo
+    // One level: a reply to a reply hangs off that reply's parent.
+    const parentCommentId = replyTarget
+      ? (replyTarget.parent_comment_id || replyTarget.id)
+      : null
+    if (parentCommentId && isTempId(parentCommentId)) return
 
     hapticSuccess()
     setSubmitting(true)
@@ -122,6 +221,7 @@ export default function ListComments({ listId, currentUserId, isOwner, onUnsentC
       id: tempId,
       list_id: listId,
       user_id: currentUserId,
+      parent_comment_id: parentCommentId,
       body: trimmed,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
@@ -134,10 +234,11 @@ export default function ListComments({ listId, currentUserId, isOwner, onUnsentC
     }
     setComments((prev) => [...prev, optimistic])
     setDraft('')
+    setReplyTo(null)
     requestAnimationFrame(scrollListIntoView)
 
     try {
-      const confirmed = await postListComment({ listId, body: trimmed })
+      const confirmed = await postListComment(listId, currentUserId, trimmed, parentCommentId)
       setComments((prev) =>
         prev.map((c) => (c.id === tempId ? confirmed : c))
       )
@@ -146,6 +247,7 @@ export default function ListComments({ listId, currentUserId, isOwner, onUnsentC
       const blocked = ugcErrorMessage(err)
       if (blocked) {
         setDraft((current) => current || trimmed)
+        setReplyTo((current) => current ?? replyTarget)
         setComposerError(blocked)
       } else {
         showToast("Couldn't post comment", 'error', null, null, null, { sub: err?.message || 'Try again' })
@@ -157,7 +259,15 @@ export default function ListComments({ listId, currentUserId, isOwner, onUnsentC
 
   const handleDelete = useCallback(async (comment) => {
     if (!(await confirm(deleteConfirm('comment')))) return
-    setComments((prev) => prev.filter((c) => c.id !== comment.id))
+    // The database cascade-deletes replies. Drop them on screen too.
+    setComments((prev) => prev.filter(
+      (c) => c.id !== comment.id && c.parent_comment_id !== comment.id
+    ))
+    setReplyTo((current) => {
+      if (!current) return current
+      if (current.id === comment.id || current.parent_comment_id === comment.id) return null
+      return current
+    })
     if (comment.__optimistic) return
     try {
       await deleteListComment(comment.id)
@@ -228,6 +338,8 @@ export default function ListComments({ listId, currentUserId, isOwner, onUnsentC
       }}
       placeholder="Add a comment…"
       posting={submitting}
+      replyName={replyTo ? displayNameFor(replyTo.users) : null}
+      onCancelReply={handleCancelReply}
       error={composerError}
       viewer={viewer}
     />
@@ -238,8 +350,11 @@ export default function ListComments({ listId, currentUserId, isOwner, onUnsentC
       <CommentThread
         comments={comments}
         authorId={ownerId || (isOwner ? currentUserId : null)}
+        likeStates={likeStates}
         capabilities={capabilities}
         loading={loading}
+        onLike={handleLike}
+        onReply={handleReply}
         onMore={setMoreComment}
         onProfile={openProfile}
         renderBody={(comment) => (
