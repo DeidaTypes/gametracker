@@ -20,7 +20,6 @@ import {
   REPLY_UNAVAILABLE,
 } from '../services/messageService'
 import { getUserByUsername, getUserById } from '../services/userService'
-import { MESSAGES_CHANGED_EVENT } from '../services/messageService'
 import {
   loadBlockedIds,
   isMutuallyBlocked,
@@ -127,6 +126,86 @@ const QUICK_REPLIES = ['Hey!', 'What are you playing?']
 
 const TYPING_IDLE_MS = 3000
 
+// Last thread shown, so reopening paints rows on the first frame. Keyed by
+// the signed-in user plus the partner, so a different account never reads
+// them. There is no sign-out hook in this file's imports; the user id in
+// the key is what keeps accounts apart. The route only has a username, so
+// the partner row is remembered under that name in order to find the key
+// before the lookup returns. Memory only — nothing is written to disk.
+const threadCache = new Map()
+const partnerCache = new Map()
+
+function threadCacheKey(userId, partnerId) {
+  return `${userId}:${partnerId}`
+}
+
+function partnerCacheKey(userId, username) {
+  return `${userId}:${String(username || '').trim().toLowerCase()}`
+}
+
+function recallThread(userId, username) {
+  if (!userId || !username) return null
+  const partner = partnerCache.get(partnerCacheKey(userId, username))
+  if (!partner?.id) return null
+  const key = threadCacheKey(userId, partner.id)
+  if (!threadCache.has(key)) return null
+  return { partner, rows: threadCache.get(key) }
+}
+
+function rememberPartner(userId, username, partner) {
+  if (!userId || !partner?.id) return
+  if (username) partnerCache.set(partnerCacheKey(userId, username), partner)
+  if (partner.username) partnerCache.set(partnerCacheKey(userId, partner.username), partner)
+}
+
+// Pending bubbles live only in component state. Caching them would bring a
+// failed send back the next time the thread opens.
+function rememberThread(userId, partnerId, rows) {
+  if (!userId || !partnerId) return
+  threadCache.set(
+    threadCacheKey(userId, partnerId),
+    rows.filter((row) => !row.__pending),
+  )
+}
+
+function stableString(value) {
+  if (value == null) return ''
+  if (typeof value !== 'object') return String(value)
+  if (Array.isArray(value)) return `[${value.map(stableString).join(',')}]`
+  const keys = Object.keys(value).sort()
+  return `{${keys.map((key) => `${key}:${stableString(value[key])}`).join(',')}}`
+}
+
+function sameOutgoingPayload(pending, server) {
+  return (
+    pending.sender_id === server.sender_id &&
+    (pending.recipient_id || null) === (server.recipient_id || null) &&
+    (pending.body || null) === (server.body || null) &&
+    (pending.reply_to_id || null) === (server.reply_to_id || null) &&
+    stableString(pending.attachment) === stableString(server.attachment)
+  )
+}
+
+// Server rows replace what's on screen. A bubble still waiting on its insert
+// stays put, unless this fetch already contains that insert — then the
+// pending copy is dropped so the same message is not drawn twice.
+function mergeThreadRows(prev, fetched) {
+  const fetchedIds = new Set(fetched.map((row) => row.id))
+  const prevIds = new Set(prev.map((row) => row.id))
+  const fresh = fetched.filter((row) => !prevIds.has(row.id))
+  const consumed = new Set()
+  const pending = []
+  for (const row of prev) {
+    if (!row.__pending || fetchedIds.has(row.id)) continue
+    const match = fresh.findIndex(
+      (candidate, index) => !consumed.has(index) && sameOutgoingPayload(row, candidate),
+    )
+    if (match === -1) pending.push(row)
+    else consumed.add(match)
+  }
+  return [...fetched, ...pending]
+}
+
 /* ============================================================
    Page
    ============================================================ */
@@ -142,9 +221,16 @@ function MessagesThread() {
 
   /* ── Resolve username -> partner row ──────────────────────── */
 
-  const [partner, setPartner] = useState(null)
+  // A conversation opened before has its partner and rows already. The
+  // lookup still runs, but it must not flip `resolving` back on — that
+  // branch is the same grey bars as the message skeleton.
+  const [partner, setPartner] = useState(
+    () => recallThread(user?.id, decodedUsername)?.partner ?? null,
+  )
   const [resolveError, setResolveError] = useState(false)
-  const [resolving, setResolving] = useState(true)
+  const [resolving, setResolving] = useState(
+    () => !recallThread(user?.id, decodedUsername),
+  )
 
   useEffect(() => {
     let cancelled = false
@@ -153,8 +239,29 @@ function MessagesThread() {
       setResolving(false)
       return undefined
     }
-    setResolving(true)
-    setResolveError(false)
+    const cachedPartner = user?.id
+      ? partnerCache.get(partnerCacheKey(user.id, decodedUsername))
+      : null
+    const current = partnerRef.current
+    const samePerson = !!current && (
+      current.id === decodedUsername ||
+      (current.username || '').toLowerCase() === decodedUsername.toLowerCase()
+    )
+    if (cachedPartner?.id) {
+      setPartner(cachedPartner)
+      setResolving(false)
+      setResolveError(false)
+    } else if (user?.id && samePerson) {
+      // The lookup already resolved this route before the user id was
+      // known. Remember it and keep it on screen — do not flash the skeleton.
+      rememberPartner(user.id, decodedUsername, current)
+      setResolving(false)
+      setResolveError(false)
+    } else if (!samePerson) {
+      setPartner(null)
+      setResolving(true)
+      setResolveError(false)
+    }
 
     // Try username first. If that returns nothing AND the param looks
     // like a UUID (inbox/compose may navigate with partner.id when the
@@ -168,6 +275,7 @@ function MessagesThread() {
         if (cancelled) return
         if (row?.id) {
           setPartner(row)
+          if (user?.id) rememberPartner(user.id, decodedUsername, row)
           return
         }
         if (UUID_RE.test(decodedUsername)) {
@@ -175,6 +283,7 @@ function MessagesThread() {
           if (cancelled) return
           if (byId?.id) {
             setPartner(byId)
+            if (user?.id) rememberPartner(user.id, decodedUsername, byId)
             return
           }
         }
@@ -182,10 +291,11 @@ function MessagesThread() {
         setPartner(null)
       })
       .catch(() => {
-        if (!cancelled) {
-          setResolveError(true)
-          setPartner(null)
-        }
+        // A lookup that fails while we already have this partner keeps
+        // the thread on screen. The skeleton is only for a first open.
+        if (cancelled || cachedPartner?.id) return
+        setResolveError(true)
+        setPartner(null)
       })
       .finally(() => {
         if (!cancelled) setResolving(false)
@@ -193,7 +303,7 @@ function MessagesThread() {
     return () => {
       cancelled = true
     }
-  }, [decodedUsername])
+  }, [decodedUsername, user?.id])
 
   // Prevent the user from messaging themselves — RLS would reject
   // the insert anyway, but warning early is friendlier.
@@ -203,10 +313,17 @@ function MessagesThread() {
 
   const { state: navState } = useLocation()
 
-  const [messages, setMessages] = useState([])
-  const [loading, setLoading] = useState(true)
+  const [messages, setMessages] = useState(
+    () => recallThread(user?.id, decodedUsername)?.rows?.slice() ?? [],
+  )
+  const [loading, setLoading] = useState(
+    () => !recallThread(user?.id, decodedUsername),
+  )
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
+  // Synchronous send guard. `sending` updates on the next render, so the
+  // touch-up path and the form submit can both enter handleSend in one tap.
+  const sendLockRef = useRef(false)
   // Pending attachment injected by DmShareSheet via navigation state.
   // Cleared after the first send attempt.
   const [pendingAttachment, setPendingAttachment] = useState(
@@ -256,6 +373,74 @@ function MessagesThread() {
 
   const partnerId = partner?.id || null
   const currentUserId = user?.id || null
+  const partnerIdRef = useRef(partnerId)
+  partnerIdRef.current = partnerId
+  const partnerRef = useRef(partner)
+  partnerRef.current = partner
+
+  // The route param changes before `partner` state does. Swap in that
+  // conversation's cached rows during render so the first frame is the
+  // thread, not the previous person and not the skeleton.
+  const routeKey = `${currentUserId || ''}:${decodedUsername}`
+  const appliedRouteRef = useRef(routeKey)
+  const appliedNameRef = useRef(decodedUsername)
+  const appliedKeyRef = useRef(
+    currentUserId && partnerId ? threadCacheKey(currentUserId, partnerId) : null,
+  )
+  let routeAdjusted = false
+  if (appliedRouteRef.current !== routeKey) {
+    const nameChanged = appliedNameRef.current !== decodedUsername
+    appliedRouteRef.current = routeKey
+    appliedNameRef.current = decodedUsername
+    // The signed-in user arriving does not change which conversation this
+    // is. Wiping here would flash the skeleton over a partner we already
+    // resolved. Only a different username swaps the thread.
+    if (!nameChanged) {
+      if (currentUserId && partnerRef.current) {
+        rememberPartner(currentUserId, decodedUsername, partnerRef.current)
+      }
+    } else {
+      routeAdjusted = true
+      const recalled = recallThread(currentUserId, decodedUsername)
+      if (recalled) {
+        // Point the in-flight guard at the thread we're showing now, so a
+        // response for the previous person cannot overwrite these rows.
+        partnerRef.current = recalled.partner
+        partnerIdRef.current = recalled.partner.id
+        setPartner(recalled.partner)
+        setMessages(recalled.rows.slice())
+        setLoading(false)
+        setResolving(false)
+        setResolveError(false)
+        appliedKeyRef.current = threadCacheKey(currentUserId, recalled.partner.id)
+      } else {
+        partnerRef.current = null
+        partnerIdRef.current = null
+        setPartner(null)
+        setMessages([])
+        setResolveError(false)
+        setLoading(true)
+        setResolving(!!decodedUsername)
+        appliedKeyRef.current = null
+      }
+    }
+  }
+
+  // Partner id arrived (first lookup, or the signed-in user became known).
+  // Paint that thread's cache before the fetch, or start empty if it has none.
+  // Skipped on the render that already applied a route change: `partnerId`
+  // here is still the previous person until the setState above flushes.
+  const memoryKey = currentUserId && partnerId ? threadCacheKey(currentUserId, partnerId) : null
+  if (!routeAdjusted && appliedKeyRef.current !== memoryKey) {
+    appliedKeyRef.current = memoryKey
+    if (memoryKey && threadCache.has(memoryKey)) {
+      setMessages(threadCache.get(memoryKey).slice())
+      setLoading(false)
+    } else if (memoryKey) {
+      setMessages([])
+      setLoading(true)
+    }
+  }
 
   // A reply belongs to one conversation: opening another one drops it. (Leaving
   // the screen unmounts this component, which drops it too.)
@@ -301,13 +486,16 @@ function MessagesThread() {
   }, [partnerId, isSelf])
 
   const loadThread = useCallback(async (opts) => {
-    if (!partnerId) return
-    // Resume passes { silent: true }. A DOM event (messages-changed) does not,
-    // so the first open and an in-app send still show the loading state.
-    const silent = opts?.silent === true
+    if (!partnerId || !currentUserId) return
+    const requestedId = partnerId
+    const key = threadCacheKey(currentUserId, partnerId)
+    // A thread we have already shown refreshes behind the rows on screen.
+    // Resume passes { silent: true } even for a thread that has no cache yet.
+    const silent = opts?.silent === true || threadCache.has(key)
     if (!silent) setLoading(true)
     try {
-      const rows = await getThread(partnerId)
+      const rows = await getThread(requestedId)
+      if (partnerIdRef.current !== requestedId) return
       // Seed every bubble's reactions from one batched read. Without this
       // each Bubble's useReactions fires its own pair of queries, so a
       // thread cost two round-trips per message.
@@ -317,19 +505,43 @@ function MessagesThread() {
       // about-to-mount hooks from racing it, and awaiting would hold the
       // messages off screen for a round-trip they don't depend on.
       prefetchReactionsBatch('dm_message', rows.map((r) => r.id).filter(Boolean))
-      setMessages(rows)
-      if (silent) setLoading(false)
+      setMessages((prev) => {
+        const merged = mergeThreadRows(prev, rows)
+        rememberThread(currentUserId, requestedId, merged)
+        return merged
+      })
+      setLoading(false)
     } catch (err) {
       console.error('[MessagesThread] load failed:', err)
-      if (!silent) setMessages([])
+      if (partnerIdRef.current !== requestedId) return
+      // A failed refresh keeps whatever is already on screen. Only a first
+      // load that never produced a row falls through to the empty state.
+      if (!silent) {
+        setMessages((prev) => (prev.some((row) => !row.__pending) ? prev : []))
+      }
     } finally {
-      if (!silent) setLoading(false)
+      if (!silent && partnerIdRef.current === requestedId) setLoading(false)
     }
-  }, [partnerId])
+  }, [partnerId, currentUserId])
 
   useEffect(() => {
     loadThread()
   }, [loadThread])
+
+  // Keep the memory copy in step with sends, realtime, and read receipts.
+  // Skipped while a first load is in flight, and skipped for an empty list
+  // we have never successfully loaded, so a failed first fetch cannot be
+  // remembered as a blank conversation.
+  useEffect(() => {
+    if (!currentUserId || !partnerId || loading) return
+    const key = threadCacheKey(currentUserId, partnerId)
+    if (messages.length === 0 && !threadCache.has(key)) return
+    const belongs = messages.every(
+      (row) => row.sender_id === partnerId || row.recipient_id === partnerId,
+    )
+    if (!belongs) return
+    rememberThread(currentUserId, partnerId, messages)
+  }, [currentUserId, partnerId, messages, loading])
 
   /* ── Mark as read on open + when new incoming arrives ─────── */
 
@@ -351,7 +563,15 @@ function MessagesThread() {
     // thread right now.
   }, [partnerId, currentUserId, isSelf, messages.length])
 
-  /* ── Refetch on iOS resume + cross-surface send/read ──────── */
+  /* ── Refetch on iOS resume ───────────────────────────────────
+     sendMessage and markThreadAsRead emit MESSAGES_CHANGED_EVENT for the
+     inbox and the unread badge. This screen does not listen. A send is
+     already in the list (optimistic row, then the inserted one), and a
+     read does not change any bubble — Seen is refreshed by
+     refreshReadState. Incoming messages arrive on the realtime channel.
+     Subscribing here used to call loadThread with the Event object, which
+     is not { silent: true }, so every send and every read set loading and
+     replaced the thread with the skeleton. */
 
   useEffect(() => {
     if (!partnerId) return undefined
@@ -363,10 +583,8 @@ function MessagesThread() {
       loadThread({ silent: true })
     }
     window.addEventListener(APP_RESUMED_EVENT, onResume)
-    window.addEventListener(MESSAGES_CHANGED_EVENT, loadThread)
     return () => {
       window.removeEventListener(APP_RESUMED_EVENT, onResume)
-      window.removeEventListener(MESSAGES_CHANGED_EVENT, loadThread)
     }
   }, [partnerId, loadThread])
 
@@ -547,7 +765,8 @@ function MessagesThread() {
   const handleSend = useCallback(
     async (e, overrideText) => {
       e?.preventDefault?.()
-      if (!partnerId || sending || partnerBlocked) return
+      if (sendLockRef.current || sending) return
+      if (!partnerId || partnerBlocked) return
       const trimmed = (overrideText ?? draft).trim()
       const attachment = overrideText ? null : pendingAttachment || null
       const replyTarget = overrideText ? null : replyTo
@@ -556,6 +775,7 @@ function MessagesThread() {
         showToast("You can't message yourself", 'error')
         return
       }
+      sendLockRef.current = true
       stopTyping()
       setSending(true)
       setSendError(null)
@@ -625,6 +845,7 @@ function MessagesThread() {
           sub: err?.message || 'Try again',
         })
       } finally {
+        sendLockRef.current = false
         setSending(false)
       }
     },
@@ -698,6 +919,13 @@ function MessagesThread() {
   }, [partnerId, partnerBlocked, blockPending, navigate])
 
   /* ── Render ───────────────────────────────────────────────── */
+
+  // Grey bars only when this thread has never been shown and there is
+  // nothing to paint. A refetch, including a failed one, must not take
+  // their place once rows (or a known-empty thread) are in memory.
+  const threadKey = currentUserId && partnerId ? threadCacheKey(currentUserId, partnerId) : null
+  const threadWarmed = !!(threadKey && threadCache.has(threadKey))
+  const showSkeleton = !threadWarmed && messages.length === 0 && (resolving || loading)
 
   const headerLabel = partner ? partnerLabel(partner) : decodedUsername || 'Messages'
   const partnerAvatar = partner?.avatar_url || null
@@ -854,13 +1082,7 @@ function MessagesThread() {
       </header>
 
       <div className="dm-thread__scroll" ref={scrollRef}>
-        {resolving ? (
-          <div className="dm-thread__loading" aria-hidden="true">
-            <span className="skeleton dm-thread__loading-bubble dm-thread__loading-bubble--in" />
-            <span className="skeleton dm-thread__loading-bubble dm-thread__loading-bubble--out" />
-            <span className="skeleton dm-thread__loading-bubble dm-thread__loading-bubble--in" />
-          </div>
-        ) : resolveError ? (
+        {resolveError ? (
           <div className="dm-thread__empty">
             <p className="dm-thread__empty-h2">User not found</p>
             <p className="dm-thread__empty-sub">
@@ -881,7 +1103,7 @@ function MessagesThread() {
               This conversation isn&rsquo;t available.
             </p>
           </div>
-        ) : loading ? (
+        ) : showSkeleton ? (
           <div className="dm-thread__loading" aria-hidden="true">
             <span className="skeleton dm-thread__loading-bubble dm-thread__loading-bubble--in" />
             <span className="skeleton dm-thread__loading-bubble dm-thread__loading-bubble--out" />
@@ -1134,6 +1356,17 @@ function MessagesThread() {
               className={`composer__send${sending ? ' composer__send--busy' : ''}`}
               disabled={sendDisabled}
               aria-label={sending ? 'Sending message' : 'Send message'}
+              // A tap focuses this button and blurs the textarea, which is what
+              // drops the keyboard. preventDefault on pointerdown/mousedown
+              // cancels that focus move, so the field never blurs. If a
+              // canceled touch also swallows the click, finger-up still
+              // sends. The lock in handleSend collapses the two into one.
+              onMouseDown={(e) => e.preventDefault()}
+              onPointerDown={(e) => e.preventDefault()}
+              onPointerUp={(e) => {
+                if (e.pointerType === 'mouse') return
+                handleSend(e)
+              }}
             >
               {sending ? (
                 <span className="dm-thread__send-spinner" aria-hidden="true" />
