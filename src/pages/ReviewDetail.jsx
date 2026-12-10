@@ -6,18 +6,17 @@ import React, {
   useState,
 } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { LuArrowUp, LuCheck, LuChevronLeft, LuEllipsis, LuFlag, LuShare2, LuX } from 'react-icons/lu'
-import { HiOutlineFlag, HiHeart, HiOutlineHeart } from 'react-icons/hi'
-import { MessageCircle } from 'lucide-react'
-import EmptyState from '../components/EmptyState'
+import { LuChevronLeft, LuCopy, LuFlag, LuPencil, LuShare2, LuTrash2 } from 'react-icons/lu'
 import ReviewCard from '../components/ReviewCard'
 import Reactions from '../components/Reactions'
 import ReportSheet from '../components/ReportSheet'
 import ActionSheet from '../components/ActionSheet'
+import MenuSheet from '../components/MenuSheet'
+import CommentThread from '../components/comments/CommentThread'
+import CommentComposer from '../components/comments/CommentComposer'
 import { deleteConfirm, useConfirmSheet } from '../components/ConfirmSheet'
 import { showToast } from '../components/Toast'
 import { supabase } from '../services/supabase'
-import { shouldShowCount } from '../utils/formatSocialCount'
 import { hapticImpact, hapticSuccess } from '../utils/haptics'
 import { getReviewById } from '../services/reviewService'
 import {
@@ -40,8 +39,6 @@ import { whenKeyboardSettled } from '../services/keyboardInset'
 import { useHideNav } from '../hooks/useHideNav'
 import { useComposerLift } from '../hooks/useComposerLift'
 import { useAutoGrowTextarea } from '../hooks/useAutoGrowTextarea'
-import KeyboardAwareView from '../components/KeyboardAwareView'
-import Avatar from '../components/Avatar'
 import { ugcErrorMessage } from '../services/moderationService'
 import '../components/forms/forms.css'
 import './ReviewDetail.css'
@@ -50,60 +47,21 @@ import './ReviewDetail.css'
    Constants
    ============================================================ */
 
-const VISIBLE_REPLIES = 2
 const MAX_COMMENT_LEN = 2000
 
 /* ============================================================
    Helpers
    ============================================================ */
 
-function timeAgo(timestamp) {
-  if (!timestamp) return ''
-  const t = typeof timestamp === 'number' ? timestamp : new Date(timestamp).getTime()
-  if (!Number.isFinite(t)) return ''
-  const diff = Date.now() - t
-  if (diff < 0) return 'just now'
-  const m = Math.round(diff / 60000)
-  if (m < 1) return 'just now'
-  if (m < 60) return `${m}m`
-  const h = Math.round(m / 60)
-  if (h < 24) return `${h}h`
-  const d = Math.round(h / 24)
-  if (d < 7) return `${d}d`
-  const w = Math.round(d / 7)
-  if (w < 5) return `${w}w`
-  const months = Math.round(d / 30)
-  if (months < 12) return `${months}mo`
-  return `${Math.round(d / 365)}y`
-}
-
 function displayNameFor(user) {
   if (!user) return 'Anonymous'
   return user.display_name || user.username || 'Anonymous'
 }
 
-/**
- * Group flat comment rows into a threaded array. Replies with a missing
- * parent (stale RT ordering) are hoisted to top level.
- */
-function threadComments(rows) {
-  const topLevel = []
-  const repliesByParent = new Map()
-  for (const row of rows) {
-    if (row.parent_comment_id) {
-      const bucket = repliesByParent.get(row.parent_comment_id) || []
-      bucket.push(row)
-      repliesByParent.set(row.parent_comment_id, bucket)
-    } else {
-      topLevel.push(row)
-    }
-  }
-  return topLevel.map((c) => ({
-    ...c,
-    replies: (repliesByParent.get(c.id) || []).sort(
-      (a, b) => new Date(a.created_at) - new Date(b.created_at)
-    ),
-  }))
+function scrollBehavior() {
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    || document.body?.dataset?.reduceMotion === 'true'
+  return reduced ? 'auto' : 'smooth'
 }
 
 /**
@@ -166,7 +124,7 @@ function SpoilerSegment({ text }) {
   return (
     <button
       type="button"
-      className={`rd-comment__spoiler${revealed ? ' rd-comment__spoiler--revealed' : ''}`}
+      className={`cm__spoiler${revealed ? ' cm__spoiler--revealed' : ''}`}
       onClick={() => {
         if (revealed) return
         hapticImpact('Light')
@@ -190,18 +148,18 @@ function CommentBody({ text }) {
 
   if (!hasSpoilers) {
     const match = text.match(/^(@\S+)(\s[\s\S]*|$)/)
-    if (!match) return <p className="rd-comment__text">{text}</p>
+    if (!match) return <p className="cm__text">{text}</p>
     const [, mention, rest] = match
     return (
-      <p className="rd-comment__text">
-        <span className="rd-comment__mention">{mention}</span>
+      <p className="cm__text">
+        <span className="cm__mention">{mention}</span>
         {rest}
       </p>
     )
   }
 
   return (
-    <p className="rd-comment__text">
+    <p className="cm__text">
       {segments.map((seg, i) => {
         if (seg.type === 'spoiler') {
           return <SpoilerSegment key={i} text={seg.content} />
@@ -211,7 +169,7 @@ function CommentBody({ text }) {
           if (m) {
             return (
               <React.Fragment key={i}>
-                <span className="rd-comment__mention">{m[1]}</span>
+                <span className="cm__mention">{m[1]}</span>
                 {m[2]}
               </React.Fragment>
             )
@@ -220,294 +178,6 @@ function CommentBody({ text }) {
         return <React.Fragment key={i}>{seg.content}</React.Fragment>
       })}
     </p>
-  )
-}
-
-/* ============================================================
-   CommentRow
-   ============================================================ */
-
-function CommentRow({
-  comment,
-  isReply,
-  isOwn,
-  isEditing,
-  likeState,
-  onLike,
-  onReply,
-  onEditStart,
-  onDelete,
-  onReport,
-}) {
-  const navigate = useNavigate()
-  const [kebabOpen, setKebabOpen] = useState(false)
-  const [localLike, setLocalLike] = useState(likeState || { liked: false, count: 0 })
-  const [pulse, setPulse] = useState(false)
-  const kebabRef = useRef(null)
-  // Guards against a double-tap firing a second like/unlike write before
-  // the first round-trip resolves — mirrors ReviewCard's handleLike guard.
-  const likeInFlightRef = useRef(false)
-
-  // Keep local like in sync when the parent re-seeds likeState (e.g. on
-  // initial load). After first paint we own the optimistic state.
-  const seeded = useRef(false)
-  useEffect(() => {
-    if (!seeded.current && likeState) {
-      setLocalLike(likeState)
-      seeded.current = true
-    }
-  }, [likeState])
-
-  useEffect(() => {
-    if (!kebabOpen) return undefined
-    function handleOutside(e) {
-      if (kebabRef.current && !kebabRef.current.contains(e.target)) {
-        setKebabOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handleOutside)
-    document.addEventListener('touchstart', handleOutside)
-    return () => {
-      document.removeEventListener('mousedown', handleOutside)
-      document.removeEventListener('touchstart', handleOutside)
-    }
-  }, [kebabOpen])
-
-  const authorUsername = comment.users?.username || ''
-  const authorUserId = comment.user_id || ''
-  const goToAuthor = () => {
-    if (authorUsername) navigate(`/user/${encodeURIComponent(authorUsername)}`)
-    else if (authorUserId) navigate(`/user/id/${encodeURIComponent(authorUserId)}`)
-  }
-
-  const handleLike = async () => {
-    if (likeInFlightRef.current) return
-    likeInFlightRef.current = true
-
-    const prev = localLike
-    const wasLiked = prev.liked
-    hapticImpact('Light')
-    const next = {
-      liked: !wasLiked,
-      count: wasLiked ? Math.max(0, prev.count - 1) : prev.count + 1,
-    }
-    setLocalLike(next)
-    if (!wasLiked) {
-      setPulse(true)
-      window.setTimeout(() => setPulse(false), 280)
-    }
-    try {
-      // onLike (handleCommentLike below) already shows a friendly toast
-      // and rethrows on failure — this just owns the local rollback.
-      await onLike(comment.id, wasLiked)
-    } catch {
-      setLocalLike(prev)
-    } finally {
-      likeInFlightRef.current = false
-    }
-  }
-
-  const edited =
-    comment.updated_at &&
-    comment.created_at &&
-    new Date(comment.updated_at).getTime() - new Date(comment.created_at).getTime() > 1500
-
-  const username = displayNameFor(comment.users)
-  const avatarUrl = comment.users?.avatar_url || ''
-
-  return (
-    <article
-      className={`rd-comment${isReply ? ' rd-comment--reply' : ''}${isEditing ? ' rd-comment--editing' : ''}`}
-      data-comment-id={comment.id}
-    >
-      <button
-        type="button"
-        className="rd-comment__avatar-wrap"
-        onClick={goToAuthor}
-        disabled={!authorUsername && !authorUserId}
-        aria-label={authorUsername ? `View ${username}'s profile` : undefined}
-      >
-        <Avatar
-          avatarUrl={avatarUrl}
-          name={username}
-          seed={comment.users?.id || authorUserId}
-          userId={authorUserId || comment.users?.id}
-          size="sm"
-          className="rd-comment__avatar"
-        />
-      </button>
-
-      <div className="rd-comment__body">
-        <header className="rd-comment__header">
-          <button
-            type="button"
-            className="rd-comment__name"
-            onClick={goToAuthor}
-            disabled={!authorUsername && !authorUserId}
-          >
-            {username}
-          </button>
-          <span className="rd-comment__time">{timeAgo(comment.created_at)}</span>
-          {edited && <span className="rd-comment__edited">· edited</span>}
-        </header>
-
-        <CommentBody text={comment.body} />
-
-        <Reactions
-          targetType="comment"
-          targetId={comment.id}
-          className="rd-comment__reactions"
-        />
-        <div className="rd-comment__meta">
-            <button
-              type="button"
-              className={`rd-comment__like-btn${localLike.liked ? ' rd-comment__like-btn--liked' : ''}`}
-              onClick={handleLike}
-              aria-pressed={localLike.liked}
-              aria-label={localLike.liked ? 'Unlike comment' : 'Like comment'}
-            >
-              <span className={`rd-comment__like-icon${pulse ? ' rd-comment__like-icon--pulse' : ''}`}>
-                {localLike.liked ? (
-                  <HiHeart size={14} aria-hidden="true" />
-                ) : (
-                  <HiOutlineHeart size={14} aria-hidden="true" />
-                )}
-              </span>
-              {localLike.count > 0 && localLike.count}
-            </button>
-
-            {!isReply && (
-              <button
-                type="button"
-                className="rd-comment__action-btn"
-                onClick={() => onReply(comment)}
-              >
-                Reply
-              </button>
-            )}
-
-            <div className="rd-comment__kebab" ref={kebabRef}>
-              <button
-                type="button"
-                className="rd-comment__kebab-btn"
-                onClick={() => setKebabOpen((v) => !v)}
-                aria-label="More options"
-                aria-expanded={kebabOpen}
-              >
-                <LuEllipsis size={16} aria-hidden="true" />
-              </button>
-              {kebabOpen && (
-                <div className="rd-comment__kebab-menu" role="menu">
-                  {isOwn ? (
-                    <>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => { setKebabOpen(false); onEditStart(comment) }}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="rd-comment__kebab-menu-danger"
-                        onClick={() => { setKebabOpen(false); onDelete(comment) }}
-                      >
-                        Delete
-                      </button>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => { setKebabOpen(false); onReport(comment) }}
-                    >
-                      <HiOutlineFlag size={14} aria-hidden="true" />
-                      Report
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => setKebabOpen(false)}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-      </div>
-    </article>
-  )
-}
-
-/* ============================================================
-   ThreadGroup — top-level comment + its collapsible replies
-   ============================================================ */
-
-function ThreadGroup({
-  comment,
-  likeStates,
-  currentUserId,
-  onLike,
-  onReply,
-  onEditStart,
-  editingCommentId,
-  onDelete,
-  onReport,
-}) {
-  const [showAll, setShowAll] = useState(false)
-  const replies = comment.replies || []
-
-  const hiddenCount = Math.max(0, replies.length - VISIBLE_REPLIES)
-  // Show only the LAST N replies until "Show earlier replies" is tapped.
-  const visibleReplies =
-    showAll || replies.length <= VISIBLE_REPLIES
-      ? replies
-      : replies.slice(replies.length - VISIBLE_REPLIES)
-
-  return (
-    <div className="rd-thread__group">
-      <CommentRow
-        comment={comment}
-        isReply={false}
-        isOwn={!!currentUserId && comment.user_id === currentUserId}
-        isEditing={editingCommentId === comment.id}
-        likeState={likeStates.get(comment.id)}
-        onLike={onLike}
-        onReply={onReply}
-        onEditStart={onEditStart}
-        onDelete={onDelete}
-        onReport={onReport}
-      />
-
-      {!showAll && hiddenCount > 0 && (
-        <button
-          type="button"
-          className="rd-thread__replies-toggle"
-          onClick={() => setShowAll(true)}
-        >
-          Show {hiddenCount} earlier {hiddenCount === 1 ? 'reply' : 'replies'}
-        </button>
-      )}
-
-      {visibleReplies.map((r) => (
-        <CommentRow
-          key={r.id}
-          comment={r}
-          isReply
-          isOwn={!!currentUserId && r.user_id === currentUserId}
-          isEditing={editingCommentId === r.id}
-          likeState={likeStates.get(r.id)}
-          onLike={onLike}
-          onReply={onReply}
-          onEditStart={onEditStart}
-          onDelete={onDelete}
-          onReport={onReport}
-        />
-      ))}
-    </div>
   )
 }
 
@@ -560,9 +230,11 @@ function ReviewDetail() {
    * setting scrollTop directly, since `.rd-scroll` is no longer its own
    * scroll container (`.main-content` is; see ReviewDetail.css). */
   const threadBottomRef = useRef(null)
+  const likeFlightRef = useRef(new Set())
 
-  // ── Report sheet ────────────────────────────────────────────
+  // ── Report sheet + comment ⋯ menu ───────────────────────────
   const [reportTarget, setReportTarget] = useState(null)
+  const [moreComment, setMoreComment] = useState(null)
   const [reportReview, setReportReview] = useState(false)
   const [dmShareOpen, setDmShareOpen] = useState(false)
 
@@ -572,6 +244,18 @@ function ReviewDetail() {
   const [resumeKey, setResumeKey] = useState(0)
 
   const isAuthed = !!user
+  const capabilities = useMemo(() => ({
+    reply: isAuthed,
+    like: isAuthed,
+    react: isAuthed,
+    edit: isAuthed,
+    report: isAuthed,
+  }), [isAuthed])
+  const viewer = useMemo(() => ({
+    userId: user?.id || null,
+    name: profile?.displayName || profile?.display_name || profile?.username || user?.user_metadata?.username || '',
+    avatarUrl: profile?.avatarUrl || profile?.avatar_url || user?.user_metadata?.avatar_url || '',
+  }), [user, profile])
   const reviewLikeState = useLikeState(reviewId)
   const likedByViewer = useMemo(
     () =>
@@ -735,7 +419,7 @@ function ReviewDetail() {
 
   const scrollToBottom = useCallback(() => {
     window.requestAnimationFrame(() => {
-      threadBottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+      threadBottomRef.current?.scrollIntoView({ behavior: scrollBehavior(), block: 'end' })
     })
   }, [])
 
@@ -756,10 +440,11 @@ function ReviewDetail() {
   const handleComposerFocus = useCallback(() => {
     liftOnFocus()
     whenKeyboardSettled(() => {
+      const behavior = scrollBehavior()
       const editing = editingCommentRef.current
       if (editing) {
         const el = document.querySelector(`[data-comment-id="${editing.id}"]`)
-        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+        if (el) el.scrollIntoView({ behavior, block: 'nearest' })
       } else {
         scrollToBottom()
       }
@@ -771,7 +456,6 @@ function ReviewDetail() {
 
   /* ── Derived ──────────────────────────────────────────────── */
 
-  const threaded = useMemo(() => threadComments(comments), [comments])
   const commentCount = comments.length
 
   const reviewCardShape = useMemo(
@@ -849,7 +533,8 @@ function ReviewDetail() {
     }
   }, [])
 
-  const handlePost = useCallback(async () => {
+  const handlePost = useCallback(async (e) => {
+    e?.preventDefault?.()
     const trimmed = draft.trim()
     if (!trimmed || posting) return
     setComposerError(null)
@@ -965,15 +650,37 @@ function ReviewDetail() {
 
   /* ── Comment like handler ─────────────────────────────────── */
 
-  const handleCommentLike = useCallback(async (commentId, wasLiked) => {
+  const handleCommentLike = useCallback(async (comment) => {
+    const commentId = comment?.id
+    if (!commentId || likeFlightRef.current.has(commentId)) return
+    const prev = likeStates.get(commentId) || { liked: false, count: 0 }
+    const wasLiked = prev.liked
+    const next = {
+      liked: !wasLiked,
+      count: wasLiked ? Math.max(0, prev.count - 1) : prev.count + 1,
+    }
+    likeFlightRef.current.add(commentId)
+    setLikeStates((map) => {
+      const updated = new Map(map)
+      updated.set(commentId, next)
+      return updated
+    })
+    hapticImpact('Light')
     try {
       if (wasLiked) await unlikeComment(commentId)
       else await likeComment(commentId)
     } catch (err) {
+      setLikeStates((map) => {
+        const updated = new Map(map)
+        updated.set(commentId, prev)
+        return updated
+      })
       showToast(wasLiked ? "Couldn't unlike" : "Couldn't like", 'error', null, null, null, { sub: 'Try again' })
-      throw err
+      console.error('[ReviewDetail] comment like failed:', err)
+    } finally {
+      likeFlightRef.current.delete(commentId)
     }
-  }, [])
+  }, [likeStates])
 
   /* ── Delete / report handlers ─────────────────────────────── */
 
@@ -997,6 +704,55 @@ function ReviewDetail() {
   const handleReport = useCallback((comment) => {
     setReportTarget(comment)
   }, [])
+
+  const openCommentProfile = useCallback((comment) => {
+    const username = comment?.users?.username || ''
+    const id = comment?.user_id || comment?.users?.id || ''
+    if (username) navigate(`/user/${encodeURIComponent(username)}`)
+    else if (id) navigate(`/user/id/${encodeURIComponent(id)}`)
+  }, [navigate])
+
+  const commentMenuItems = useMemo(() => {
+    if (!moreComment) return []
+    const own = !!user && moreComment.user_id === user.id
+    const items = []
+    if (own && capabilities.edit) {
+      items.push({
+        label: 'Edit',
+        icon: <LuPencil size={18} aria-hidden="true" />,
+        onClick: () => handleEditStart(moreComment),
+      })
+      items.push({
+        label: 'Delete',
+        icon: <LuTrash2 size={18} aria-hidden="true" />,
+        destructive: true,
+        onClick: () => handleDelete(moreComment),
+      })
+    } else if (!own && capabilities.report) {
+      items.push({
+        label: 'Report',
+        icon: <LuFlag size={18} aria-hidden="true" />,
+        onClick: () => handleReport(moreComment),
+      })
+    }
+    items.push({
+      label: 'Copy text',
+      icon: <LuCopy size={18} aria-hidden="true" />,
+      onClick: () => {
+        const text = moreComment.body || ''
+        const write = navigator.clipboard?.writeText(text)
+        if (!write) {
+          showToast("Couldn't copy", 'error')
+          return
+        }
+        write.then(
+          () => showToast('Copied', 'success'),
+          () => showToast("Couldn't copy", 'error'),
+        )
+      },
+    })
+    return items
+  }, [moreComment, user, capabilities.edit, capabilities.report, handleEditStart, handleDelete, handleReport])
 
   // Share opens the one Share menu (Share…, Copy link, Send in Checkpoint).
   // Share-quote is removed, not repaired.
@@ -1108,140 +864,62 @@ function ReviewDetail() {
           )}
         </div>
 
-        {/* Comments section */}
-        <section className="rd-thread" aria-label="Comments">
-          <div className="rd-thread__divider">
-            <span className="rd-thread__divider-label">Comments</span>
-            {!commentsLoading && shouldShowCount(commentCount) && (
-              <span className="rd-thread__divider-count" aria-live="polite">
-                {commentCount}
-              </span>
-            )}
-            <div className="rd-thread__divider-line" aria-hidden="true" />
-          </div>
-
-          {commentsLoading ? (
-            <div className="rd-thread__loading" aria-hidden="true">
-              <div className="skeleton rd-thread__line" style={{ width: '70%' }} />
-              <div className="skeleton rd-thread__line" style={{ width: '85%' }} />
-              <div className="skeleton rd-thread__line" style={{ width: '60%' }} />
-            </div>
-          ) : threaded.length === 0 ? (
-            <div role="status">
-              <EmptyState icon={MessageCircle} size="compact" body="No comments yet — start the conversation." />
-            </div>
-          ) : (
-            threaded.map((c) => (
-              <ThreadGroup
-                key={c.id}
-                comment={c}
-                likeStates={likeStates}
-                currentUserId={user?.id}
-                onLike={handleCommentLike}
-                onReply={openComposer}
-                onEditStart={handleEditStart}
-                editingCommentId={editingComment?.id}
-                onDelete={handleDelete}
-                onReport={handleReport}
-              />
-            ))
+        <CommentThread
+          comments={comments}
+          authorId={review?.user_id || null}
+          likeStates={likeStates}
+          capabilities={capabilities}
+          loading={commentsLoading}
+          onLike={handleCommentLike}
+          onReply={openComposer}
+          onMore={setMoreComment}
+          onProfile={openCommentProfile}
+          renderBody={(comment) => <CommentBody text={comment.body} />}
+          renderReactions={(comment) => (
+            <Reactions targetType="comment" targetId={comment.id} />
           )}
-          {/* Sentinel: scrolled into view after posting or when the
-              keyboard opens, so the newest comment stays visible above
-              the composer (see scrollToBottom / handleComposerFocus). */}
-          <div ref={threadBottomRef} aria-hidden="true" />
-        </section>
+        />
+        {/* Sentinel: scrolled into view after posting or when the
+            keyboard opens, so the newest comment stays visible above
+            the composer (see scrollToBottom / handleComposerFocus). */}
+        <div ref={threadBottomRef} aria-hidden="true" />
       </div>
 
-      {/* ── Inline keyboard-attached composer ────── */}
-      {/*
-       * In-flow last child of .rd-page (position:fixed, rides keyboard).
-       * The lift comes from the shared composer mode, so this bar sits flush
-       * flush on the keyboard's top edge when the keyboard is up.
-       */}
-      <KeyboardAwareView
-        mode="composer"
-        lift={composerLift.active}
-        className="kb-composer-bar kb-composer-bar--seamless composer-bar rd-composer"
-        aria-label="Comment composer"
-      >
-        {editingComment && (
-          <div className="composer__chip text-caption">
-            <span className="composer__chip-text">Editing comment</span>
-            <button
-              type="button"
-              className="composer__chip-close"
-              onClick={handleCancelEdit}
-              aria-label="Cancel editing"
-            >
-              <LuX size={16} aria-hidden="true" />
-            </button>
-          </div>
-        )}
-        {replyTo && !editingComment && (
-          <div className="composer__chip text-caption">
-            <span className="composer__chip-text">
-              Replying to{' '}
-              <strong>{displayNameFor(replyTo.users)}</strong>
-            </span>
-            <button
-              type="button"
-              className="composer__chip-close"
-              onClick={cancelReply}
-              aria-label="Cancel reply"
-            >
-              <LuX size={16} aria-hidden="true" />
-            </button>
-          </div>
-        )}
+      <CommentComposer
+        liftActive={composerLift.active}
+        inputRef={inputRef}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onSubmit={handlePost}
+        onFocus={handleComposerFocus}
+        onBlur={composerLift.onBlur}
+        onKeyDown={handleComposerKeyDown}
+        placeholder={
+          editingComment
+            ? undefined
+            : replyTo
+              ? `Reply to ${displayNameFor(replyTo.users)}…`
+              : isAuthed
+                ? 'Add a comment…'
+                : 'Sign in to leave a comment'
+        }
+        disabled={!isAuthed}
+        posting={posting}
+        editing={!!editingComment}
+        replyName={replyTo && !editingComment ? displayNameFor(replyTo.users) : null}
+        onCancelReply={cancelReply}
+        onCancelEdit={handleCancelEdit}
+        error={composerError}
+        viewer={viewer}
+        maxLength={MAX_COMMENT_LEN}
+      />
 
-        {composerError && (
-          <p className="composer__error form-field__error" role="alert">{composerError}</p>
-        )}
-
-        <div className="composer__row">
-          <div className="composer__shell">
-            <textarea
-              ref={inputRef}
-              className="composer__input"
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onFocus={handleComposerFocus}
-              onBlur={composerLift.onBlur}
-              onKeyDown={handleComposerKeyDown}
-              placeholder={
-                editingComment
-                  ? undefined
-                  : replyTo
-                    ? `Reply to ${displayNameFor(replyTo.users)}…`
-                    : 'Add a comment…'
-              }
-              maxLength={MAX_COMMENT_LEN}
-              rows={1}
-              aria-label={
-                editingComment
-                  ? 'Edit comment text'
-                  : replyTo
-                    ? `Reply to ${displayNameFor(replyTo.users)}`
-                    : 'Add a comment'
-              }
-            />
-
-            <button
-              type="button"
-              className="composer__send"
-              onClick={handlePost}
-              disabled={!draft.trim() || posting}
-              aria-label={editingComment ? 'Save edit' : 'Send comment'}
-            >
-              {editingComment
-                ? <LuCheck size={16} aria-hidden="true" />
-                : <LuArrowUp size={16} aria-hidden="true" />
-              }
-            </button>
-          </div>
-        </div>
-      </KeyboardAwareView>
+      <MenuSheet
+        isOpen={!!moreComment}
+        onClose={() => setMoreComment(null)}
+        ariaLabel="Comment actions"
+        items={commentMenuItems}
+      />
 
       {/* ── Report: comment ──────────────────────────── */}
       <ReportSheet

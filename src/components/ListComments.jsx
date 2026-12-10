@@ -1,114 +1,78 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react'
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { createPortal } from 'react-dom'
-import { LuArrowUp } from 'react-icons/lu'
-import { formatActivityDate } from '../utils/formatActivityDate'
+import { useNavigate } from 'react-router-dom'
+import { LuCopy, LuFlag, LuTrash2 } from 'react-icons/lu'
 import {
   getListComments,
   postListComment,
   deleteListComment,
 } from '../services/listInteractionService'
 import { whenKeyboardSettled } from '../services/keyboardInset'
+import { peekSWR, subscribeSWR } from '../services/swrCache'
 import { useComposerLift } from '../hooks/useComposerLift'
 import { showToast } from './Toast'
-import { shouldShowCount } from '../utils/formatSocialCount'
 import { hapticSuccess } from '../utils/haptics'
 import { useAutoGrowTextarea } from '../hooks/useAutoGrowTextarea'
-import Avatar from './Avatar'
-import KeyboardAwareView from './KeyboardAwareView'
-import ReservedSlot from './ReservedSlot'
+import { useAuth } from '../contexts/AuthContext'
+import { deleteConfirm, useConfirmSheet } from './ConfirmSheet'
+import MenuSheet from './MenuSheet'
+import ReportSheet from './ReportSheet'
+import CommentThread from './comments/CommentThread'
+import CommentComposer from './comments/CommentComposer'
 import { ugcErrorMessage } from '../services/moderationService'
 import './forms/forms.css'
 import './ListComments.css'
 
-function CommentSkeleton() {
-  return (
-    <div className="lc-comment" aria-hidden="true">
-      <span className="skeleton lc-skel-avatar" />
-      <div className="lc-comment-content">
-        <div className="lc-comment-header">
-          <span className="lc-comment-author">&nbsp;</span>
-        </div>
-        <p className="lc-comment-body">&nbsp;</p>
-      </div>
-    </div>
-  )
-}
-
-function CommentRow({ comment, canDelete, onDelete }) {
-  const [deleting, setDeleting] = useState(false)
-  const user = comment.users || {}
-  const displayName = user.display_name || user.username || 'Unknown'
-
-  const handleDelete = async () => {
-    if (deleting) return
-    setDeleting(true)
-    try {
-      await onDelete(comment.id)
-    } catch {
-      setDeleting(false)
-    }
-  }
-
-  return (
-    <div className={`lc-comment${deleting ? ' lc-comment--deleting' : ''}`}>
-      <Avatar user={user} userId={comment.user_id} size="sm" className="lc-avatar" />
-      <div className="lc-comment-content">
-        <div className="lc-comment-header">
-          <span className="lc-comment-author">{displayName}</span>
-          <span className="lc-comment-time">{formatActivityDate(comment.created_at)}</span>
-          {canDelete && (
-            <button
-              type="button"
-              className="lc-comment-delete"
-              onClick={handleDelete}
-              disabled={deleting}
-              aria-label="Delete comment"
-            >
-              Delete
-            </button>
-          )}
-        </div>
-        <p className="lc-comment-body">{comment.body}</p>
-      </div>
-    </div>
-  )
+function scrollBehavior() {
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    || document.body?.dataset?.reduceMotion === 'true'
+  return reduced ? 'auto' : 'smooth'
 }
 
 /**
- * Flat comments thread for a custom list.
+ * Comments on a custom list. The thread and bar are the shared comment
+ * components. list_comments stores a body only, so Like, Reply, reactions
+ * and Edit are off. Delete is your own comment. Report uses the existing
+ * comment report path, which already resolves a list comment when no
+ * review comment has that id.
  *
- * Props:
- *   listId       — uuid of the list
- *   currentUserId — auth.uid() or null
- *   isOwner      — true if the viewer owns the list (can moderate/delete any comment)
+ * The list owner id comes from the list page's cache (`list:${listId}`),
+ * which is warm before this mounts. That id is the Author tag.
  */
 export default function ListComments({ listId, currentUserId, isOwner, onUnsentChange }) {
+  const navigate = useNavigate()
+  const { user: authUser, profile } = useAuth()
+  const [confirm, confirmSheet] = useConfirmSheet()
   const [comments, setComments] = useState([])
   const [loading, setLoading] = useState(true)
   const [draft, setDraft] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [composerError, setComposerError] = useState(null)
+  const [moreComment, setMoreComment] = useState(null)
+  const [reportTarget, setReportTarget] = useState(null)
+  const [ownerId, setOwnerId] = useState(() => peekSWR(`list:${listId}`)?.userId || null)
   const textareaRef = useRef(null)
-  // Sentinel just past the last comment — scrolled into view after posting
-  // and once the keyboard has settled on focus, so the thread (not the
-  // composer, which is now pinned via .kb-composer-bar/.kb-lift and always
-  // on screen) stays visible above the raised bar. Same pattern as
-  // ReviewComments'/ReviewDetail's threadBottomRef.
   const listBottomRef = useRef(null)
 
   const scrollListIntoView = useCallback(() => {
-    listBottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+    listBottomRef.current?.scrollIntoView({ behavior: scrollBehavior(), block: 'end' })
   }, [])
 
-  // The bar lifts only while its own field is focused (see useComposerLift).
   const composerLift = useComposerLift(textareaRef)
-
   const { onFocus: liftOnFocus } = composerLift
 
   const handleComposerFocus = useCallback(() => {
     liftOnFocus()
     whenKeyboardSettled(scrollListIntoView)
   }, [scrollListIntoView, liftOnFocus])
+
+  useEffect(() => {
+    const key = `list:${listId}`
+    setOwnerId(peekSWR(key)?.userId || null)
+    return subscribeSWR(key, (data) => {
+      setOwnerId(data?.userId || null)
+    })
+  }, [listId])
 
   const load = useCallback(async () => {
     if (!listId) return
@@ -122,10 +86,6 @@ export default function ListComments({ listId, currentUserId, isOwner, onUnsentC
     load()
   }, [load])
 
-  // Auto-grow textarea — shared with Review Detail / Review Comments so the
-  // grow-then-cap behavior can never drift between composers (see
-  // src/hooks/useAutoGrowTextarea.js). Cap matches .composer__input's
-  // max-height in styles/keyboard.css.
   useAutoGrowTextarea(textareaRef, draft, 90)
 
   useEffect(() => {
@@ -134,16 +94,29 @@ export default function ListComments({ listId, currentUserId, isOwner, onUnsentC
 
   useEffect(() => () => onUnsentChange?.(false), [onUnsentChange])
 
+  const viewer = useMemo(() => ({
+    userId: currentUserId,
+    name: profile?.displayName || profile?.display_name || profile?.username || authUser?.user_metadata?.username || '',
+    avatarUrl: profile?.avatarUrl || profile?.avatar_url || authUser?.user_metadata?.avatar_url || '',
+  }), [currentUserId, profile, authUser])
+
+  const capabilities = useMemo(() => ({
+    reply: false,
+    like: false,
+    react: false,
+    edit: false,
+    report: !!currentUserId,
+  }), [currentUserId])
+
   const handleSubmit = async (e) => {
-    e.preventDefault()
+    e?.preventDefault?.()
     const trimmed = draft.trim()
-    if (!trimmed || submitting) return
+    if (!trimmed || submitting || !currentUserId) return
 
     hapticSuccess()
     setSubmitting(true)
     setComposerError(null)
 
-    // Optimistic insert with a temp id
     const tempId = `__temp_${Date.now()}`
     const optimistic = {
       id: tempId,
@@ -152,12 +125,15 @@ export default function ListComments({ listId, currentUserId, isOwner, onUnsentC
       body: trimmed,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
-      users: null,
+      users: {
+        username: profile?.username || authUser?.user_metadata?.username || '',
+        display_name: viewer.name,
+        avatar_url: viewer.avatarUrl,
+      },
       __optimistic: true,
     }
     setComments((prev) => [...prev, optimistic])
     setDraft('')
-    // Keep the just-posted comment visible above the pinned composer.
     requestAnimationFrame(scrollListIntoView)
 
     try {
@@ -179,99 +155,116 @@ export default function ListComments({ listId, currentUserId, isOwner, onUnsentC
     }
   }
 
-  const composerBar =
-    currentUserId ? (
-      <KeyboardAwareView
-        as="form"
-        mode="composer"
-        lift={composerLift.active}
-        className="kb-composer-bar kb-composer-bar--seamless composer-bar lc-composer-bar"
-        aria-label="Comment composer"
-        onSubmit={handleSubmit}
-      >
-        {composerError && (
-          <p className="composer__error form-field__error" role="alert">{composerError}</p>
-        )}
-        <div className="composer__row">
-          <div className="composer__shell">
-            <textarea
-              ref={textareaRef}
-              className="composer__input"
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              placeholder="Add a comment…"
-              maxLength={2000}
-              rows={1}
-              aria-label="Add a comment"
-              onFocus={handleComposerFocus}
-              onBlur={composerLift.onBlur}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault()
-                  handleSubmit(e)
-                }
-              }}
-            />
-            <button
-              type="submit"
-              className="composer__send"
-              disabled={submitting || !draft.trim()}
-              aria-label="Post comment"
-            >
-              <LuArrowUp size={16} aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-      </KeyboardAwareView>
-    ) : null
-
-  const handleDelete = async (commentId) => {
-    // Optimistic remove
-    setComments((prev) => prev.filter((c) => c.id !== commentId))
+  const handleDelete = useCallback(async (comment) => {
+    if (!(await confirm(deleteConfirm('comment')))) return
+    setComments((prev) => prev.filter((c) => c.id !== comment.id))
+    if (comment.__optimistic) return
     try {
-      await deleteListComment(commentId)
+      await deleteListComment(comment.id)
     } catch (err) {
-      // Re-fetch to restore if delete failed
       load()
       showToast("Couldn't delete comment", 'error', null, null, null, { sub: err?.message || 'Try again' })
     }
-  }
+  }, [confirm, load])
+
+  const openProfile = useCallback((comment) => {
+    const username = comment?.users?.username || ''
+    const id = comment?.user_id || ''
+    if (username) navigate(`/user/${encodeURIComponent(username)}`)
+    else if (id) navigate(`/user/id/${encodeURIComponent(id)}`)
+  }, [navigate])
+
+  const commentMenuItems = useMemo(() => {
+    if (!moreComment) return []
+    const own = !!currentUserId && moreComment.user_id === currentUserId
+    const items = []
+    if (own) {
+      items.push({
+        label: 'Delete',
+        icon: <LuTrash2 size={18} aria-hidden="true" />,
+        destructive: true,
+        onClick: () => handleDelete(moreComment),
+      })
+    } else if (capabilities.report) {
+      items.push({
+        label: 'Report',
+        icon: <LuFlag size={18} aria-hidden="true" />,
+        onClick: () => setReportTarget(moreComment),
+      })
+    }
+    items.push({
+      label: 'Copy text',
+      icon: <LuCopy size={18} aria-hidden="true" />,
+      onClick: () => {
+        const text = moreComment.body || ''
+        const write = navigator.clipboard?.writeText(text)
+        if (!write) {
+          showToast("Couldn't copy", 'error')
+          return
+        }
+        write.then(
+          () => showToast('Copied', 'success'),
+          () => showToast("Couldn't copy", 'error'),
+        )
+      },
+    })
+    return items
+  }, [moreComment, currentUserId, capabilities.report, handleDelete])
+
+  const composer = currentUserId ? (
+    <CommentComposer
+      liftActive={composerLift.active}
+      inputRef={textareaRef}
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onSubmit={handleSubmit}
+      onFocus={handleComposerFocus}
+      onBlur={composerLift.onBlur}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault()
+          handleSubmit(e)
+        }
+      }}
+      placeholder="Add a comment…"
+      posting={submitting}
+      error={composerError}
+      viewer={viewer}
+    />
+  ) : null
 
   return (
-    <section className="lc-section" aria-label="Comments">
-      {/* Heading always renders, even at zero — only the comment count
-          itself is hidden below the zero-state threshold (< 3). */}
-      <h3 className="lc-heading">
-        Comments{shouldShowCount(comments.length) ? ` · ${comments.length}` : ''}
-      </h3>
-
-      <ReservedSlot open={loading || comments.length > 0}>
-        <div className="lc-list">
-          {loading || comments.length === 0
-            ? Array.from({ length: 3 }, (_, i) => <CommentSkeleton key={i} />)
-            : comments.map((c) => (
-                <CommentRow
-                  key={c.id}
-                  comment={c}
-                  canDelete={
-                    !c.__optimistic &&
-                    (c.user_id === currentUserId || isOwner)
-                  }
-                  onDelete={handleDelete}
-                />
-              ))}
-        </div>
-      </ReservedSlot>
-
-      {/* Sentinel: scrolled into view after posting and once the keyboard
-          has settled on focus, so the thread stays visible above the
-          pinned composer below. */}
+    <div className="lc-section">
+      <CommentThread
+        comments={comments}
+        authorId={ownerId || (isOwner ? currentUserId : null)}
+        capabilities={capabilities}
+        loading={loading}
+        onMore={setMoreComment}
+        onProfile={openProfile}
+        renderBody={(comment) => (
+          <p className="cm__text">{comment.body}</p>
+        )}
+      />
       <div ref={listBottomRef} aria-hidden="true" />
 
-      {/* Viewport-anchored composer — portaled to body so position:fixed is not
-          re-parented by PageTransition's motion wrapper on this tall page
-          (see bb2a57a). Keyboard lift + shared chrome match Review Detail. */}
-      {composerBar && createPortal(composerBar, document.body)}
-    </section>
+      {composer && createPortal(composer, document.body)}
+
+      <MenuSheet
+        isOpen={!!moreComment}
+        onClose={() => setMoreComment(null)}
+        ariaLabel="Comment actions"
+        items={commentMenuItems}
+      />
+
+      <ReportSheet
+        isOpen={!!reportTarget}
+        onClose={() => setReportTarget(null)}
+        contentType="comment"
+        contentId={reportTarget?.id}
+      />
+
+      {confirmSheet}
+    </div>
   )
 }

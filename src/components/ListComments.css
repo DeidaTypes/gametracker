@@ -1,147 +1,15 @@
-/* ── List Comments thread ─────────────────────────────────────── */
+/* List comments — clearance for the shared comment bar. Row and composer
+   chrome live in CommentThread.css and styles/keyboard.css. */
 
 .lc-section {
-  /* grid → comments heading: 24px (owned entirely here — the grid's own
-     container has no bottom padding of its own, see
-     .list-detail-content in ListDetail.css). No divider line — sections
-     are separated by spacing only. The composer itself is viewport-
-     anchored (see .composer-bar below), not an in-flow child, so this
-     section's own bottom padding is what keeps the last comment clear of
-     it — same --comment-composer-clearance reserve every comment screen
-     uses (ReviewComments/ReviewDetail), plus this page's own
-     --bottom-nav-safe-area (which body.nav-hidden collapses to just the
-     home-indicator inset while this screen is open). */
-  padding: 24px var(--page-padding)
+  /* grid → comments: 24px, owned here. The composer is viewport-anchored,
+     so this padding keeps the last comment clear of it. */
+  padding: var(--space-24) var(--page-padding)
     calc(var(--comment-composer-clearance) + var(--bottom-nav-safe-area));
-}
-
-.lc-heading {
-  font-family: var(--font-body);
-  font-size: 11.5px;
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-secondary);
-  text-transform: uppercase;
-  letter-spacing: 0.09em;
-  margin: 0 0 var(--spacing-md);
-}
-
-/* ── Comment row ── */
-
-.lc-list {
-  display: flex;
-  flex-direction: column;
-  /* Row-to-row spacing now comes from .lc-comment's own margin-bottom
-     (see below) instead of a flex gap, so it isn't doubled up. */
-  margin-bottom: var(--spacing-xl);
-}
-
-/* comment — avatar is the only element outside the text column, so body
-   aligns with the name */
-.lc-comment {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  margin-bottom: 14px;
-  transition: opacity var(--transition-smooth);
-}
-
-.lc-comment--deleting {
-  opacity: 0.4;
-  pointer-events: none;
-}
-
-/* ── Avatar — sizing/fallback color owned by the shared Avatar
-   component; this just nudges it down 1px to align with the first
-   line of comment text. ── */
-
-.lc-avatar {
-  margin-top: 1px;
-}
-
-.lc-skel-avatar {
-  width: 32px;
-  height: 32px;
-  border-radius: var(--radius-full);
-  flex-shrink: 0;
-}
-
-/* ── Comment body ── */
-
-.lc-comment-content {
-  flex: 1;
-  min-width: 0;
-}
-
-.lc-comment-header {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.lc-comment-author {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--color-text-primary);
-  line-height: 1.3;
-}
-
-.lc-comment-time {
-  font-size: 11.5px;
-  color: var(--color-text-secondary);
-  line-height: 1.3;
-  flex-shrink: 0;
-}
-
-.lc-comment-delete {
-  margin-left: auto;
-  background: none;
-  border: none;
-  padding: 0;
-  font-size: 12px;
-  color: var(--color-text-secondary);
-  font-weight: 500;
-  cursor: pointer;
-  transition: color var(--transition-smooth);
-  line-height: 1.3;
-}
-
-.lc-comment-delete:hover,
-.lc-comment-delete:active {
-  color: var(--status-danger);
-}
-
-/* comment body sits inside .lc-comment-content, so it left-aligns with
-   the username column rather than with the avatar */
-.lc-comment-body {
-  font-size: 13px;
-  color: var(--color-text-primary);
-  line-height: 1.5;
-  margin: 3px 0 0;
-  word-break: break-word;
-}
-
-/* Composer chrome lives in styles/keyboard.css (.composer-bar / .composer__*).
-   Portaled to body — horizontal inset matches .list-detail-page --page-padding. */
-.kb-composer-bar.lc-composer-bar {
-  padding-inline: var(--space-16);
-}
-
-@media (min-width: 769px) {
-  .kb-composer-bar.lc-composer-bar {
-    padding-inline: var(--page-padding-desktop);
-  }
 }
 
 @media (min-width: 769px) {
   .lc-section {
     padding-inline: var(--page-padding-desktop);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .lc-comment,
-  .lc-comment-delete {
-    transition: none;
   }
 }

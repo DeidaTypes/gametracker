@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef, useState } from 'react'
+import React, { cloneElement, isValidElement, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { Heart, MessageCircle, Smile } from 'lucide-react'
 import { LuEllipsis } from 'react-icons/lu'
@@ -88,50 +88,6 @@ function Fold({ children }) {
   )
 }
 
-/**
- * The dashed "+" lives inside Reactions. This parks that control on the
- * line smiley (same picker, no second trigger) and hides the circle.
- */
-function useSmileAnchor(enabled) {
-  const rxRef = useRef(null)
-  const smileRef = useRef(null)
-
-  useLayoutEffect(() => {
-    if (!enabled) return undefined
-    const host = rxRef.current
-    const smile = smileRef.current
-    if (!host || !smile) return undefined
-
-    const sync = () => {
-      const wrap = host.querySelector('.reactions__add-wrap')
-      const btn = host.querySelector('.reactions__add-btn')
-      if (!wrap || !btn) return
-      if (btn.tabIndex !== -1) btn.tabIndex = -1
-      if (btn.getAttribute('aria-hidden') !== 'true') btn.setAttribute('aria-hidden', 'true')
-      const s = smile.getBoundingClientRect()
-      const h = host.getBoundingClientRect()
-      const x = `${s.left - h.left}px`
-      const y = `${s.top - h.top}px`
-      if (host.style.getPropertyValue('--cm-add-x') !== x) host.style.setProperty('--cm-add-x', x)
-      if (host.style.getPropertyValue('--cm-add-y') !== y) host.style.setProperty('--cm-add-y', y)
-    }
-
-    sync()
-    const mo = new MutationObserver(sync)
-    mo.observe(host, { childList: true, subtree: true })
-    const ro = new ResizeObserver(sync)
-    ro.observe(host)
-    window.addEventListener('resize', sync)
-    return () => {
-      mo.disconnect()
-      ro.disconnect()
-      window.removeEventListener('resize', sync)
-    }
-  }, [enabled])
-
-  return { rxRef, smileRef }
-}
-
 function CommentRow({
   comment,
   isReply,
@@ -154,7 +110,12 @@ function CommentRow({
   const showReply = !!capabilities?.reply && !isReply
   const showLike = !!capabilities?.like
   const showReact = !!capabilities?.react
-  const { rxRef, smileRef } = useSmileAnchor(showReact)
+  const rxRef = useRef(null)
+  const smileRef = useRef(null)
+  const reactionNode = renderReactions ? renderReactions(comment) : null
+  const reactions = isValidElement(reactionNode)
+    ? cloneElement(reactionNode, { ref: rxRef, hideAdd: true })
+    : reactionNode
 
   const openProfile = () => {
     if (canOpen) onProfile?.(comment)
@@ -208,9 +169,9 @@ function CommentRow({
 
         {renderBody ? renderBody(comment) : null}
 
-        {renderReactions ? (
-          <div className="cm__rx" ref={rxRef}>
-            {renderReactions(comment)}
+        {reactions ? (
+          <div className="cm__rx">
+            {reactions}
           </div>
         ) : null}
 
@@ -247,7 +208,7 @@ function CommentRow({
                 className="cm__smile"
                 ref={smileRef}
                 aria-label="Add reaction"
-                onClick={() => rxRef.current?.querySelector('.reactions__add-btn')?.click()}
+                onClick={() => rxRef.current?.toggle(smileRef.current)}
               >
                 <Smile size={18} />
               </button>

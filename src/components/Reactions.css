@@ -122,6 +122,12 @@
   white-space: nowrap;
 }
 
+/* Opened from outside (comment smiley). Coordinates come from the anchor. */
+.reactions__picker--anchored {
+  position: fixed;
+  bottom: auto;
+}
+
 .reactions__picker-emoji {
   display: inline-flex;
   align-items: center;
