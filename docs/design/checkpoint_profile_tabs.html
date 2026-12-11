@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Checkpoint · Profile tabs</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+body{font-family:'DM Sans',system-ui,sans-serif;background:#0d0f14;color:#e9ecf3;line-height:1.4;padding:28px 20px 80px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent;text-align:left}
+button:focus-visible{outline:2px solid #7fb0ff;outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:26px;font-weight:700;letter-spacing:-.02em}
+.lede{color:#a3abbd;max-width:72ch;margin-top:6px;font-size:15px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.bar button{min-height:36px;padding:0 14px;border-radius:999px;border:1px solid #2a2f3d;font-size:13.5px;font-weight:500}
+.bar button[aria-pressed=true]{background:#e9ecf3;color:#0d0f14;border-color:#e9ecf3;font-weight:600}
+.cols{margin-top:20px;display:grid;grid-template-columns:repeat(3,minmax(0,390px));gap:24px;justify-content:start}
+@media(max-width:1250px){.cols{grid-template-columns:repeat(2,minmax(0,390px))}}
+@media(max-width:840px){.cols{grid-template-columns:minmax(0,390px)}}
+.cap{font-size:13px;font-weight:600;color:#c5cbd9;margin-bottom:8px}
+.cap span{font-weight:400;color:#8a93a6}
+.rules{margin-top:26px;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.rules div{background:#151821;border:1px solid #232733;border-radius:12px;padding:12px 14px;font-size:13.5px;color:#c5cbd9}
+.rules b{display:block;font-size:14px;color:#e9ecf3;margin-bottom:2px}
+
+.ph{border-radius:30px;overflow:hidden;color:var(--text);border:1px solid rgba(128,128,128,.3);position:relative;height:820px;background:var(--base)}
+.ph::before{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 18% 8%,color-mix(in srgb,var(--primary) 20%,transparent),transparent 55%),radial-gradient(circle at 82% 12%,color-mix(in srgb,var(--journal) 16%,transparent),transparent 55%)}
+.scr{position:absolute;inset:0;overflow-y:auto;padding-bottom:110px}
+.pad{padding:0 16px}
+/* header */
+.ph-top{display:flex;gap:16px;align-items:center;padding:22px 16px 0}
+.pav{flex:none;width:84px;height:84px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#d9b27a,#7a5230);box-shadow:0 0 0 3px var(--base),0 0 0 6px color-mix(in srgb,var(--muted) 40%,transparent)}
+.ph-top h2{font-size:26px;font-weight:700;letter-spacing:-.02em}
+.ph-top p{font-size:14.5px;color:var(--muted);margin-top:4px}
+.ph-top p b{color:var(--text)}
+.acts{display:flex;gap:8px;margin:16px 16px 0}
+.acts span{min-height:42px;border-radius:12px;display:grid;place-items:center;font-weight:600;font-size:15px;background:var(--surface);border:1px solid var(--line)}
+.acts .e{flex:1}.acts .s{width:46px}
+.bio{margin:12px 16px 0;font-size:15px}
+.stats{display:flex;margin:14px 16px 0;padding:12px 0}
+.stats div{flex:1;text-align:center;position:relative}
+.stats div+div::before{content:'';position:absolute;left:0;top:6px;bottom:6px;width:1px;background:var(--line)}
+.stats b{display:block;font-size:19px}
+.stats small{font-size:12.5px;color:var(--muted)}
+.card{background:linear-gradient(160deg,color-mix(in srgb,var(--primary) 9%,var(--surface)),var(--surface) 55%);border-radius:18px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--primary) 24%,var(--line)),inset 0 1px 0 rgba(255,255,255,var(--sheen)),0 1px 2px rgba(40,16,32,.05),0 6px 16px rgba(40,16,32,.06)}
+.cardj{background:linear-gradient(160deg,color-mix(in srgb,var(--journal) 9%,var(--surface)),var(--surface) 55%);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--journal) 22%,var(--line)),inset 0 1px 0 rgba(255,255,255,var(--sheen)),0 1px 2px rgba(40,16,32,.05),0 6px 16px rgba(40,16,32,.06)}
+/* tabs */
+.tabs{position:sticky;top:0;z-index:3;margin-top:18px;display:grid;grid-template-columns:repeat(4,1fr);background:color-mix(in srgb,var(--base) 80%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
+.tabs button{position:relative;text-align:center;padding:13px 0 12px;font-size:15px;font-weight:600;color:var(--muted);transition:color 180ms ease}
+.tabs button .n{font-size:12.5px;font-weight:500;margin-left:4px;color:color-mix(in srgb,var(--muted) 75%,transparent);font-variant-numeric:tabular-nums}
+.tabs button[aria-selected=true]{color:var(--text)}
+.tabs button[aria-selected=true]::after{content:'';position:absolute;left:28%;right:28%;bottom:-1px;height:2.5px;border-radius:2px;background:var(--primary)}
+.panel{padding:16px 16px 0}
+.sub{display:flex;justify-content:space-between;align-items:center;margin:2px 2px 10px;font-size:13px;color:var(--muted)}
+.sub b{color:var(--text);font-weight:600}
+.sub .seg{display:flex;gap:4px;padding:3px;border-radius:99px;background:color-mix(in srgb,var(--text) 6%,transparent)}
+.sub .seg span{padding:4px 10px;border-radius:99px;font-size:12.5px;font-weight:600}
+.sub .seg span.on{background:var(--surface);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+/* rows */
+.r{display:flex;gap:12px;padding:14px;position:relative;width:100%}
+.r+.r::before{content:'';position:absolute;top:0;left:14px;right:14px;height:1px;background:var(--line)}
+.cv{flex:none;width:54px;height:72px;border-radius:8px;background:var(--cv);box-shadow:0 2px 6px rgba(0,0,0,.18)}
+.r.sm{padding-top:11px;padding-bottom:11px;align-items:center}
+.r.sm .cv{width:36px;height:48px;border-radius:6px}
+.mn{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.mn h3{font-size:16px;font-weight:600;line-height:1.25}
+.r.sm h3{font-size:15px}
+.rt{display:flex;align-items:center;gap:8px}
+.st{display:inline-flex;gap:1.5px}.st svg{width:13px;height:13px}
+.tier{font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:99px;background:color-mix(in srgb,var(--review) 14%,transparent);color:var(--rink)}
+.body{font-size:15px;line-height:21px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.more{font-size:13.5px;font-weight:600;color:var(--ink);align-self:flex-start}
+.ft{display:flex;align-items:center;gap:16px;color:var(--muted);font-size:13px;margin-top:2px}
+.ft span{display:inline-flex;align-items:center;gap:5px}
+.ft svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ft time{margin-left:auto}
+.kb{width:28px;height:28px;display:grid;place-items:center;color:var(--muted);margin-right:-6px}
+.kb svg{width:16px;height:16px;fill:currentColor}
+.when{flex:none;font-size:13px;color:var(--muted)}
+/* lists */
+.art{flex:none;width:58px;height:58px;border-radius:12px;position:relative;background:color-mix(in srgb,var(--journal) 14%,var(--surface));overflow:hidden}
+.art i{position:absolute;top:9px;width:24px;height:40px;border-radius:4px;box-shadow:0 2px 4px rgba(0,0,0,.25)}
+.art i:nth-child(1){left:7px;background:linear-gradient(160deg,#3a4a6a,#1d2233)}
+.art i:nth-child(2){left:17px;top:7px;width:25px;height:43px;background:var(--a2);z-index:2}
+.art i:nth-child(3){left:29px;background:linear-gradient(160deg,#8a3b2b,#2b1a14)}
+.lr{align-items:center}
+.lr .mn{gap:3px}
+.pin{font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:99px;background:color-mix(in srgb,var(--journal) 14%,transparent);color:var(--jink);margin-left:6px;vertical-align:2px}
+.meta{font-size:13.5px;color:var(--muted)}
+.chev{flex:none;color:var(--muted)}
+.chev svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.start{display:flex;align-items:center;gap:12px;padding:14px;position:relative;width:100%}
+.start::before{content:'';position:absolute;top:0;left:14px;right:14px;height:1px;background:var(--line)}
+.start .plus{flex:none;width:58px;height:58px;border-radius:12px;display:grid;place-items:center;color:var(--jink);border:1.5px dashed color-mix(in srgb,var(--journal) 45%,var(--line))}
+.start .plus svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.start b{display:block;font-size:15.5px;color:var(--jink)}
+.start small{font-size:13px;color:var(--muted)}
+/* diary — strict grid: [date 44] [cover 40] [text] [chevron 16] */
+.mo{display:flex;justify-content:space-between;align-items:baseline;margin:20px 2px 8px}
+.mo:first-child{margin-top:4px}
+.mo b{font-size:15px;font-weight:700}
+.mo small{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.dcard{position:relative}
+.dr{display:grid;grid-template-columns:44px 40px minmax(0,1fr) 16px;column-gap:12px;align-items:start;padding:12px 14px;position:relative;width:100%}
+.dr::before{content:'';position:absolute;top:0;right:14px;height:1px;background:var(--line);left:14px}
+.dr.same::before{left:70px}
+.dr:first-child::before{display:none}
+.tile{grid-column:1;height:54px;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:color-mix(in srgb,var(--journal) 11%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--journal) 18%,transparent)}
+.tile small{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--jink);line-height:1}
+.tile b{font-size:20px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.dr .cv{grid-column:2;width:40px;height:54px;border-radius:6px}
+.dr .mn{grid-column:3;gap:4px;min-height:54px;justify-content:center}
+.dr .mn h3{font-size:15.5px;line-height:20px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.chips{display:flex;gap:6px;flex-wrap:nowrap;overflow:hidden}
+.chip{flex:none;display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;line-height:18px;padding:0 8px;border-radius:99px;background:color-mix(in srgb,var(--text) 7%,transparent);color:var(--muted);font-variant-numeric:tabular-nums}
+.chip.mood{background:color-mix(in srgb,var(--journal) 14%,transparent);color:var(--jink)}
+.chip svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.note{font-size:14px;line-height:19px;color:color-mix(in srgb,var(--text) 80%,var(--muted));display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.note.sp{font-style:normal;color:var(--muted)}
+.dr .chev{grid-column:4;margin-top:18px}
+.guides .dcard::after{content:'';position:absolute;inset:0;pointer-events:none;border-radius:18px;background:
+ linear-gradient(90deg,transparent 14px,rgba(255,0,90,.55) 14px,rgba(255,0,90,.55) 15px,transparent 15px,transparent 58px,rgba(255,0,90,.55) 58px,rgba(255,0,90,.55) 59px,transparent 59px,transparent 70px,rgba(0,140,255,.6) 70px,rgba(0,140,255,.6) 71px,transparent 71px,transparent 110px,rgba(0,140,255,.6) 110px,rgba(0,140,255,.6) 111px,transparent 111px,transparent 122px,rgba(0,170,90,.6) 122px,rgba(0,170,90,.6) 123px,transparent 123px)}
+.guides .dr .mn,.guides .tile,.guides .dr .cv{outline:1px dashed rgba(255,0,90,.35);outline-offset:0}
+.nav{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);width:300px;height:60px;border-radius:30px;background:color-mix(in srgb,var(--surface) 70%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:inset 0 0 0 1px var(--line),0 8px 24px rgba(40,16,32,.12);z-index:4}
+.nav i{position:absolute;right:6px;top:6px;width:80px;height:48px;border-radius:24px;background:linear-gradient(110deg in oklab,var(--journal),var(--primary))}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head>
+<body><div class="wrap">
+<h1>Profile tabs, fixed</h1>
+<p class="lede">The Reviews and Lists tabs had every row boxed on its own, touching the next box, so the borders doubled and the text ran past the edge. The Diary had no structure at all. Now each tab is one tidy card with thin lines between rows, like Top Reviews, and the Diary reads like a real diary: months, a day column, then the game. Tap the tabs on each phone. Covers are stand-ins; titles and text are from your profile.</p>
+<div class="bar" id="themes"></div><div class="bar"><button type="button" id="gd" aria-pressed="false">Show alignment</button></div>
+<div class="cols" id="cols"></div>
+<div class="rules">
+<div><b>Tabs</b>Four equal tabs, counts small and quiet, a short accent bar under the active one. The bar sticks under the frosted header while you scroll.</div>
+<div><b>Reviews</b>One card, thin lines between reviews. Regular text instead of big italics, three lines then Read more, nothing runs past the edge. A rating with no words is a short row. The Reviews / Posts pills stay as they are when you have posts.</div>
+<div><b>Lists</b>One card in the list color. Cover stack, name, Pinned tag, count and last update, likes. "Start a list" is the last row of the card instead of a separate dashed box.</div>
+<div><b>Diary</b>A heading per month with its entry count. Every row sits on the same four columns: a date tile (weekday over day number, exactly as tall as the cover), the cover, the text, the arrow. More entries on the same day leave the tile space empty and their line starts at the cover. Titles and notes stop at two lines each and chips never wrap. Rows can grow, but the four columns never move, so dates, covers and text always line up. Tap "Show alignment" to see the columns.</div>
+<div><b>Other people's profiles</b>Exactly the same layout, minus Edit and Start a list.</div>
+</div>
+</div>
+<script>
+(function(){
+var T={
+ pink:{n:'Light Pink',base:'#fec8da',surface:'#fed6e3',line:'rgba(120,30,60,.16)',text:'#35121f',muted:'#7d4052',primary:'#d20660',review:'#0e8069',journal:'#7b1cf3',ink:'#ad0353',jink:'#6923d3',rink:'#055f4d',gold:'#d09200',sheen:.4},
+ navy:{n:'Navy',base:'#060b38',surface:'#101062',line:'rgba(148,168,212,.14)',text:'#f0f3fa',muted:'#99b0e3',primary:'#3381fe',review:'#17df98',journal:'#c38dfe',ink:'#8ab7ff',jink:'#c890fe',rink:'#17df98',gold:'#f5b50a',sheen:.07},
+ cream:{n:'Cream',base:'#f5ecd7',surface:'#f8f1e1',line:'rgba(70,50,20,.14)',text:'#2a2217',muted:'#62563f',primary:'#035a9e',review:'#0b7c37',journal:'#952a8d',ink:'#0e4e86',jink:'#822b7c',rink:'#086029',gold:'#b98309',sheen:.4}
+};
+var th='pink',guides=false;
+var S=function(d,c){return '<svg viewBox="0 0 24 24"'+(c?' class="'+c+'"':'')+'>'+d+'</svg>'};
+var I={h:S('<path d="M12 20s-7-4.4-9.3-8.8A5.2 5.2 0 0 1 12 6a5.2 5.2 0 0 1 9.3 5.2C19 15.6 12 20 12 20z"/>'),c:S('<path d="M21 11.5a8.4 8.4 0 0 1-12.2 7.5L3 21l2-5.8A8.4 8.4 0 1 1 21 11.5z"/>'),ch:S('<path d="m9 18 6-6-6-6"/>'),kb:S('<circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/>'),plus:S('<path d="M12 5v14M5 12h14"/>'),spark:S('<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/>')};
+var gid=0;function stars(r){var o='<span class="st">';for(var i=1;i<=5;i++){var f=Math.max(0,Math.min(1,r-(i-1)));var id='g'+(gid++);o+='<svg viewBox="0 0 24 24"><defs><linearGradient id="'+id+'"><stop offset="'+f+'" stop-color="var(--gold)"/><stop offset="'+f+'" stop-color="color-mix(in srgb,var(--muted) 32%,transparent)"/></linearGradient></defs><path fill="url(#'+id+')" d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>'}return o+'</span>'}
+var CV={zelda:'linear-gradient(160deg,#6d8a3a,#2f5a3a 55%,#1b2b20)',val:'linear-gradient(160deg,#e05a5a,#8a2a3a)',sea:'linear-gradient(160deg,#5ab0e0,#2a4a9a)',xcom:'linear-gradient(160deg,#3a3a3a,#111)',rdr:'linear-gradient(160deg,#e0503a,#8a1a10 60%,#2a0a05)',elden:'linear-gradient(160deg,#4a4030,#151210)',dawn:'linear-gradient(160deg,#e08a3a,#5a1a10)',botw:'linear-gradient(160deg,#7ab0d0,#3a5a3a)'};
+function review(cv,t,r,tier,body,date,likes){return '<div class="r"><span class="cv" style="--cv:'+cv+'"></span><div class="mn"><h3>'+t+'</h3><div class="rt">'+stars(r)+(tier?'<span class="tier">'+tier+'</span>':'')+'</div><p class="body">'+body+'</p>'+(body.length>150?'<button class="more" type="button">Read more</button>':'')+'<div class="ft"><span>'+I.h+(likes||'')+'</span><span>'+I.c+'</span><time>'+date+'</time><button class="kb" type="button" aria-label="More">'+I.kb+'</button></div></div></div>'}
+function rated(cv,t,r,date){return '<div class="r sm"><span class="cv" style="--cv:'+cv+'"></span><div class="mn"><h3>'+t+'</h3>'+stars(r)+'</div><span class="when">'+date+'</span><button class="kb" type="button" aria-label="More">'+I.kb+'</button></div>'}
+function reviews(){return '<div class="card">'+
+ review(CV.zelda,'The Legend of Zelda: Ocarina of Time',5,'Masterpiece','What can I say that hasn’t already been said. Incredible remake. Gameplay is so snappy, the cutscenes are rich, art style is the best it’s ever been. Smiling from ear to ear every second during my playthrough.','Nov 22',1)+
+ review(CV.val,'Valorant',5,null,'Worst game ever. 10/10','Nov 13')+
+ review(CV.sea,'Sea of Stars',5,'Masterpiece','Absolute masterpiece. If you’ve been looking for a pixel art RPG, this puts all the other ones to shame.','Oct 30')+
+ rated(CV.xcom,'XCOM 2',3.5,'Sep 27')+'</div>'}
+function list(a2,name,pinned,meta,likes){return '<button class="r lr" type="button"><span class="art" style="--a2:'+a2+'"><i></i><i></i><i></i></span><span class="mn"><h3>'+name+(pinned?'<span class="pin">Pinned</span>':'')+'</h3><span class="meta">'+meta+'</span><span class="ft"><span>'+I.h+(likes||'')+'</span><span>'+I.c+'</span></span></span><span class="chev">'+I.ch+'</span></button>'}
+function lists(){return '<div class="card cardj">'+list('linear-gradient(160deg,#5a4a3a,#1a1410)','Best of 2026',true,'2 games · updated 2d')+list('linear-gradient(160deg,#e0603a,#3a8a4a)','Games that shaped me',false,'8 games · updated Sep 23')+list(CV.botw,'My Favorites',false,'11 games · updated Aug 6')+'<button class="start" type="button"><span class="plus">'+I.plus+'</span><span><b>Start a list</b><small>Public lists also show in Discover</small></span></button></div>'}
+function dentry(day,wd,cv,t,mood,hrs,note,same,spoiler){var chips=(mood?'<span class="chip mood">'+I.spark+mood+'</span>':'')+(hrs?'<span class="chip">'+hrs+'</span>':'');return '<button type="button" class="dr'+(same?' same':'')+'">'+(same?'<span></span>':'<span class="tile"><small>'+wd+'</small><b>'+day+'</b></span>')+'<span class="cv" style="--cv:'+cv+'"></span><span class="mn"><h3>'+t+'</h3>'+(chips?'<span class="chips">'+chips+'</span>':'')+(spoiler?'<span class="note sp">Contains spoilers</span>':(note?'<span class="note">'+note+'</span>':''))+'</span><span class="chev">'+I.ch+'</span></button>'}
+function diary(){return '<div class="mo"><b>November 2026</b><small>3 entries</small></div><div class="card cardj dcard">'+
+ dentry('23','Mon',CV.rdr,'Red Dead Redemption 2',null,'6 hrs','Prologue was incredible after playing the intro twice before, looks incredible on pc')+
+ dentry('21','Sat',CV.zelda,'The Legend of Zelda: Ocarina of Time',null,'3 hrs','We\u2019re in end game now')+
+ dentry('5','Thu',CV.zelda,'The Legend of Zelda: Ocarina of Time','Amazed','5 hrs','Have to head over to death mountain. Currently in hyrule field')+'</div>'+
+ '<div class="mo"><b>September 2026</b><small>3 entries</small></div><div class="card cardj dcard">'+
+ dentry('22','Tue',CV.elden,'Elden Ring',null,'15 hrs','On the dlc')+
+ dentry('10','Thu',CV.dawn,'The Blood of Dawnwalker',null,'1 hr','yap')+
+ dentry(null,null,CV.botw,'The Legend of Zelda: Breath of the Wild',null,'1.5 hrs','hyrule',1)+'</div>'+
+ '<div class="mo"><b>Layout check</b><small>sample cases</small></div><div class="card cardj dcard">'+
+ dentry('2','Wed',CV.sea,'A very long game title that keeps going past the edge of the row','Hyped',null,'No hours logged, mood only, and a note long enough to need the second line before it is cut off with an ellipsis at the end')+
+ dentry(null,null,CV.xcom,'XCOM 2',null,'2 hrs',null,1)+
+ dentry('1','Tue',CV.val,'Valorant',null,'45 min',null,0,1)+'</div>'}
+var P={reviews:reviews,lists:lists,diary:diary};
+function phone(tab,idx){var c=T[th];var v='--base:'+c.base+';--surface:'+c.surface+';--line:'+c.line+';--text:'+c.text+';--muted:'+c.muted+';--primary:'+c.primary+';--review:'+c.review+';--journal:'+c.journal+';--ink:'+c.ink+';--jink:'+c.jink+';--rink:'+c.rink+';--gold:'+c.gold+';--sheen:'+c.sheen;
+ var tabs=[['home','Home',''],['reviews','Reviews','11'],['lists','Lists','3'],['diary','Diary','']].map(function(t){return '<button type="button" role="tab" data-p="'+idx+'" data-t="'+t[0]+'" aria-selected="'+(t[0]===tab)+'">'+t[1]+(t[2]?'<span class="n">'+t[2]+'</span>':'')+'</button>'}).join('');
+ var body=P[tab]?P[tab]():'<p class="sub" style="padding:20px 2px">Home tab unchanged.</p>';
+ return '<div class="ph" style="'+v+'"><div class="scr"><div class="ph-top"><span class="pav"></span><div><h2>theantifail</h2><p><b>3</b> followers &nbsp; <b>7</b> following</p><p>Since 2026</p></div></div><div class="acts"><span class="e">Edit profile</span><span class="s">…</span></div><p class="bio">Love gaming</p><div class="card stats"><div><b>54</b><small>games</small></div><div><b>57</b><small>hours</small></div><div><b>3.7</b><small>avg rating</small></div><div><b>0</b><small>best answers</small></div></div><div class="tabs" role="tablist">'+tabs+'</div><div class="panel">'+body+'</div></div><div class="nav"><i></i></div></div>'}
+var state=['reviews','lists','diary'];
+function render(){document.getElementById('themes').innerHTML=Object.keys(T).map(function(k){return '<button type="button" aria-pressed="'+(k===th)+'" data-k="'+k+'">'+T[k].n+'</button>'}).join('');
+ var caps=['Reviews','Lists','Diary'];
+ document.getElementById('cols').innerHTML=state.map(function(t,i){return '<div><p class="cap">'+caps[i]+' <span>· tap the tabs</span></p>'+phone(t,i)+'</div>'}).join('');
+ document.querySelectorAll('#themes button').forEach(function(b){b.onclick=function(){th=b.dataset.k;render()}});
+ document.querySelectorAll('.tabs button').forEach(function(b){b.onclick=function(){state[+b.dataset.p]=b.dataset.t;render()}});
+ document.querySelectorAll('.scr').forEach(function(s){s.scrollTop=360});
+ document.getElementById('cols').classList.toggle('guides',guides);var g=document.getElementById('gd');g.setAttribute('aria-pressed',guides);g.textContent=guides?'Hide alignment':'Show alignment';g.onclick=function(){guides=!guides;render()};
+}
+render();
+})();
+</script>
+</body></html>
