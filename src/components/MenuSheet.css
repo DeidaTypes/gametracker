@@ -53,7 +53,7 @@
   max-width: 480px;
   max-height: 88vh;
   overflow-y: auto;
-  background: var(--bg-surface-2);
+  background: var(--bg-surface);
   border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   box-shadow:
     0 -4px 40px rgba(0, 0, 0, 0.5),
