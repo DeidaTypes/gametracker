@@ -20,7 +20,7 @@
      inset so the back button doesn't render into the status bar. */
   padding-top: calc(12px + var(--safe-area-inset-top));
   background: var(--bg-surface);
-  border-bottom: 1px solid rgba(148, 168, 212, 0.08);
+  border-bottom: 1px solid var(--border-subtle);
   position: sticky;
   top: 0;
   z-index: 10;
@@ -41,11 +41,11 @@
 }
 
 .notif-inbox__back:hover {
-  background: rgba(148, 168, 212, 0.1);
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
 }
 
 .notif-inbox__back:active {
-  background: rgba(148, 168, 212, 0.18);
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
 }
 
 .notif-inbox__title {
@@ -80,20 +80,37 @@
   cursor: pointer;
   text-align: left;
   transition: background 0.12s ease;
-  border-bottom: 1px solid rgba(148, 168, 212, 0.06);
+  border-bottom: 1px solid var(--border-subtle);
   position: relative;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .notif-item:hover {
-  background: rgba(148, 168, 212, 0.05);
+  background: color-mix(in srgb, var(--text-primary) 4%, transparent);
 }
 
 .notif-item:active {
-  background: rgba(148, 168, 212, 0.1);
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
 }
 
 .notif-item--unread {
-  background: rgba(59, 130, 246, 0.06);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+/* Nothing to open (the account is gone or hidden): no pressed state, so the
+   row never looks like it should have done something. */
+.notif-item--inert {
+  cursor: default;
+}
+
+.notif-item--inert:hover,
+.notif-item--inert:active {
+  background: transparent;
+}
+
+.notif-item--inert.notif-item--unread:hover,
+.notif-item--inert.notif-item--unread:active {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
 }
 
 .notif-item--unread:hover {
@@ -177,7 +194,7 @@
   height: 8px;
   border-radius: var(--radius-full);
   background: var(--accent);
-  box-shadow: 0 0 0 2px var(--bg-base), 0 0 6px rgba(59, 130, 246, 0.5);
+  box-shadow: 0 0 0 2px var(--bg-base), 0 0 6px color-mix(in srgb, var(--accent) 50%, transparent);
   align-self: center;
 }
 

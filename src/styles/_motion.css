@@ -58,6 +58,11 @@
 .route-layer--under,
 .route-layer--front {
   min-height: 100%;
+  /* A full screen tall while it moves. 100% resolves against an auto-height
+     stack, so a short page (Notifications) only covered its own content and
+     the page underneath showed through below it for the whole push. Same
+     fill the swiped page gets (.back-slide-top). Only set during motion. */
+  min-height: 100dvh;
   background-color: var(--color-bg-primary);
 }
 

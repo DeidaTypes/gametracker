@@ -148,7 +148,10 @@ function routeFor(n) {
   const p = n.payload || {}
   switch (n.type) {
     case 'follow':
-      return n.actor?.username ? { to: `/user/${n.actor.username}` } : null
+      // Accounts without a username open by id, like every other profile
+      // link in the app. Before this the row looked tappable and did nothing.
+      if (n.actor?.username) return { to: `/user/${n.actor.username}` }
+      return n.actor?.id ? { to: `/user/id/${encodeURIComponent(n.actor.id)}` } : null
     case 'reaction':
     case 'comment':
     case 'review_like':
@@ -194,7 +197,7 @@ function routeFor(n) {
    Notification item
    ============================================================ */
 
-function NotificationItem({ group, onTap, ctx }) {
+function NotificationItem({ group, onTap, ctx, inert = false }) {
   const { lead, rows, actorIds } = group
   const copy = copyFor(lead.type)
   const read = rows.every((r) => r.read)
@@ -213,8 +216,9 @@ function NotificationItem({ group, onTap, ctx }) {
   return (
     <button
       type="button"
-      className={`notif-item ${read ? '' : 'notif-item--unread'}`}
-      onClick={onTap}
+      className={`notif-item${read ? '' : ' notif-item--unread'}${inert ? ' notif-item--inert' : ''}`}
+      onClick={inert ? undefined : onTap}
+      aria-disabled={inert || undefined}
       aria-label={sentence}
     >
       <div className="notif-item__avatar-wrap">
@@ -349,7 +353,12 @@ function NotificationsInbox() {
           ) : (
             groups.map((g) => (
               <div key={g.lead.id} role="listitem">
-                <NotificationItem group={g} onTap={() => handleTap(g)} ctx={ctx} />
+                <NotificationItem
+                  group={g}
+                  onTap={() => handleTap(g)}
+                  ctx={ctx}
+                  inert={!routeFor(g.lead)}
+                />
               </div>
             ))
           )}
