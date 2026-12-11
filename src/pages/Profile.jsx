@@ -3229,11 +3229,11 @@ function ProfileReviewRow({
             <span className="profile-review-row__tier">{vibeLabel}</span>
           )}
         </div>
-        <blockquote
-          className={`profile-review-row__quote${expanded ? ' profile-review-row__quote--expanded' : ''}`}
+        <div
+          className={`profile-review-row__body${expanded ? ' profile-review-row__body--expanded' : ''}`}
         >
           <p ref={quoteRef}>{bodyText}</p>
-        </blockquote>
+        </div>
         {!expanded && bodyOverflows && (
           <button
             type="button"
@@ -3402,16 +3402,20 @@ function ReviewsTab({
                   </button>
                 )}
               </div>
-              <div className="profile-reviews__list">
-                {pinnedRows.map(({ review: row }) => renderRow(row, { pinned: true }))}
+              <div className="profile-reviews__card">
+                <div className="profile-reviews__list">
+                  {pinnedRows.map(({ review: row }) => renderRow(row, { pinned: true }))}
+                </div>
               </div>
             </section>
             <div className="profile-pinned__divider" aria-hidden="true" />
           </>
         )}
 
-        <div className="profile-reviews__list">
-          {reviews.map((row) => renderRow(row))}
+        <div className="profile-reviews__card">
+          <div className="profile-reviews__list">
+            {reviews.map((row) => renderRow(row))}
+          </div>
         </div>
         {hasMore && (
           <div ref={sentinelRef} className="profile-reviews__sentinel" aria-hidden="true" />
@@ -3447,10 +3451,13 @@ function ReviewsTab({
 
 function ProfileStartListCard({ onCreateList }) {
   return (
-    <button type="button" className="profile-lists__start-card" onClick={onCreateList}>
-      <span className="profile-lists__start-title">+ Start a list</span>
-      <span className="profile-lists__start-body">
-        Lists show up here and in Discover&rsquo;s Collections when public
+    <button type="button" className="profile-lists__start-row" onClick={onCreateList}>
+      <span className="profile-lists__start-plus" aria-hidden="true">
+        <Plus size={22} strokeWidth={2} />
+      </span>
+      <span className="profile-lists__start-copy">
+        <span className="profile-lists__start-title">Start a list</span>
+        <span className="profile-lists__start-body">Public lists also show in Discover</span>
       </span>
     </button>
   )
@@ -3474,7 +3481,7 @@ function ListRow({ list, onTap }) {
         }
       }}
     >
-      <ListArt list={list} size={64} className="profile-list-row__art" />
+      <ListArt list={list} size={58} className="profile-list-row__art" />
 
       <div className="profile-list-row__body">
         <div className="profile-list-row__title-row">
@@ -3512,24 +3519,26 @@ function ListsTab({
 
   return (
     <div className="profile-lists">
-      {lists.length > 0 && (
-        <ul className="profile-lists__stack" role="list">
-          {lists.map((list) => (
-            <li key={list.id}>
-              <ListRow list={list} onTap={() => onTapList(list.id)} />
-            </li>
-          ))}
-        </ul>
-      )}
-      {isOwnProfile && onCreateList && (
-        <ProfileStartListCard onCreateList={onCreateList} />
-      )}
+      <div className="profile-lists__card">
+        {lists.length > 0 && (
+          <ul className="profile-lists__stack" role="list">
+            {lists.map((list) => (
+              <li key={list.id}>
+                <ListRow list={list} onTap={() => onTapList(list.id)} />
+              </li>
+            ))}
+          </ul>
+        )}
+        {isOwnProfile && onCreateList && (
+          <ProfileStartListCard onCreateList={onCreateList} />
+        )}
+      </div>
     </div>
   )
 }
 
 /* ============================================================
-   ── Diary tab (V4-06 — grouped by calendar day)
+   ── Diary tab — grouped by calendar month
    ============================================================ */
 
 function diaryDayKey(isoString) {
@@ -3541,57 +3550,105 @@ function diaryDayKey(isoString) {
   return `${y}-${m}-${day}`
 }
 
-function formatDiaryDayHeader(isoString) {
+function diaryMonthKey(isoString) {
+  const d = new Date(isoString)
+  if (Number.isNaN(d.getTime())) return ''
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  return `${y}-${m}`
+}
+
+function formatDiaryMonthHeader(isoString) {
   if (!isoString) return ''
   const date = new Date(isoString)
   if (Number.isNaN(date.getTime())) return ''
-
-  const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate())
-  const today = startOfDay(new Date())
-  const then = startOfDay(date)
-  const dayDiff = Math.round((today - then) / (86400000))
-
-  if (dayDiff === 0) return 'Today'
-  if (dayDiff === 1) return 'Yesterday'
-
-  const fmt = { month: 'short', day: 'numeric' }
-  if (date.getFullYear() !== today.getFullYear()) fmt.year = 'numeric'
-  return date.toLocaleDateString('en-US', fmt)
+  return date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
 }
 
-function groupDiaryEntriesByDay(entries) {
-  const groups = new Map()
+function formatDiaryWeekday(isoString) {
+  if (!isoString) return ''
+  const date = new Date(isoString)
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase()
+}
+
+function formatDiaryDayNumber(isoString) {
+  if (!isoString) return ''
+  const date = new Date(isoString)
+  if (Number.isNaN(date.getTime())) return ''
+  return String(date.getDate())
+}
+
+function groupDiaryEntriesByMonth(entries) {
+  const monthMap = new Map()
   for (const entry of entries || []) {
-    const key = diaryDayKey(entry.created_at)
-    if (!key) continue
-    if (!groups.has(key)) groups.set(key, [])
-    groups.get(key).push(entry)
+    const mKey = diaryMonthKey(entry.created_at)
+    const dKey = diaryDayKey(entry.created_at)
+    if (!mKey || !dKey) continue
+    if (!monthMap.has(mKey)) monthMap.set(mKey, new Map())
+    const days = monthMap.get(mKey)
+    if (!days.has(dKey)) days.set(dKey, [])
+    days.get(dKey).push(entry)
   }
 
-  return [...groups.entries()]
+  return [...monthMap.entries()]
     .sort(([a], [b]) => b.localeCompare(a))
-    .map(([dayKey, dayEntries]) => ({
-      dayKey,
-      header: formatDiaryDayHeader(dayEntries[0]?.created_at),
-      entries: [...dayEntries].sort(
-        (a, b) => new Date(b.created_at) - new Date(a.created_at)
-      ),
-    }))
+    .map(([monthKey, daysMap]) => {
+      const dayGroups = [...daysMap.entries()]
+        .sort(([a], [b]) => b.localeCompare(a))
+        .map(([dayKey, dayEntries]) => ({
+          dayKey,
+          entries: [...dayEntries].sort(
+            (a, b) => new Date(b.created_at) - new Date(a.created_at)
+          ),
+        }))
+      const entryCount = dayGroups.reduce((n, g) => n + g.entries.length, 0)
+      const sampleCreatedAt = dayGroups[0]?.entries[0]?.created_at
+      return {
+        monthKey,
+        header: formatDiaryMonthHeader(sampleCreatedAt),
+        entryCount,
+        dayGroups,
+      }
+    })
 }
 
-function DiaryEntryRow({ entry, onEntryClick, onCoverClick }) {
+function DiaryEntryRow({
+  entry,
+  showDateTile,
+  sameDayAsPrevious,
+  onEntryClick,
+  onCoverClick,
+}) {
   const moodMeta = entry.mood ? getMoodMeta(entry.mood) : null
   const hoursLabel = entry.hours_played != null
     ? `${entry.hours_played} hr${entry.hours_played !== 1 ? 's' : ''}`
     : null
-  const platform = entry.platform || null
   const coverSrc = entry.game_image
-    ? getSizedImageUrl(entry.game_image, 46)
+    ? getSizedImageUrl(entry.game_image, 40)
     : COVER_FALLBACK
   const gameTitle = entry.game_title || 'Unknown game'
 
   return (
-    <li className="profile-diary__row">
+    <li
+      className={
+        sameDayAsPrevious
+          ? 'profile-diary__row profile-diary__row--same-day'
+          : 'profile-diary__row'
+      }
+    >
+      {showDateTile ? (
+        <div className="profile-diary__date-tile" aria-hidden="true">
+          <span className="profile-diary__date-weekday">
+            {formatDiaryWeekday(entry.created_at)}
+          </span>
+          <span className="profile-diary__date-day">
+            {formatDiaryDayNumber(entry.created_at)}
+          </span>
+        </div>
+      ) : (
+        <span className="profile-diary__date-slot" aria-hidden="true" />
+      )}
       <button
         type="button"
         className="profile-diary__cover-hit"
@@ -3616,9 +3673,6 @@ function DiaryEntryRow({ entry, onEntryClick, onCoverClick }) {
         aria-label={`Open journal entry for ${gameTitle}`}
       >
         <h3 className="profile-diary__game-title">{gameTitle}</h3>
-        {platform && (
-          <p className="profile-diary__platform">{platform}</p>
-        )}
         {(moodMeta || hoursLabel) && (
           <div className="profile-diary__chips">
             {moodMeta && (
@@ -3635,7 +3689,7 @@ function DiaryEntryRow({ entry, onEntryClick, onCoverClick }) {
           </div>
         )}
         {entry.is_spoiler ? (
-          <p className="profile-diary__note profile-diary__note--spoiler">[spoiler]</p>
+          <p className="profile-diary__note profile-diary__note--spoiler">Contains spoilers</p>
         ) : entry.body ? (
           <p className="profile-diary__note">{entry.body}</p>
         ) : null}
@@ -3654,8 +3708,8 @@ function DiaryEntryRow({ entry, onEntryClick, onCoverClick }) {
 
 function DiaryTab({ userId, entries, onEntryClick }) {
   const navigate = useNavigate()
-  const dayGroups = useMemo(
-    () => groupDiaryEntriesByDay(entries),
+  const monthGroups = useMemo(
+    () => groupDiaryEntriesByMonth(entries),
     [entries]
   )
 
@@ -3670,7 +3724,7 @@ function DiaryTab({ userId, entries, onEntryClick }) {
     })
   }, [navigate])
 
-  if (dayGroups.length === 0) {
+  if (monthGroups.length === 0) {
     return null
   }
 
@@ -3678,19 +3732,33 @@ function DiaryTab({ userId, entries, onEntryClick }) {
     <div className="profile-diary">
       {userId && <OnThisDaySection userId={userId} />}
 
-      {dayGroups.map((group) => (
-        <section key={group.dayKey} className="profile-diary__day">
-          <h3 className="profile-diary__day-header">{group.header}</h3>
-          <ul className="profile-diary__list" aria-label={`Diary entries for ${group.header}`}>
-            {group.entries.map((entry) => (
-              <DiaryEntryRow
-                key={entry.id}
-                entry={entry}
-                onEntryClick={onEntryClick}
-                onCoverClick={goToGame}
-              />
-            ))}
-          </ul>
+      {monthGroups.map((group) => (
+        <section key={group.monthKey} className="profile-diary__month">
+          <div className="profile-diary__month-head">
+            <h3 className="profile-diary__month-title">{group.header}</h3>
+            <span className="profile-diary__month-count">
+              {group.entryCount} {group.entryCount === 1 ? 'entry' : 'entries'}
+            </span>
+          </div>
+          <div className="profile-diary__card">
+            <ul
+              className="profile-diary__list"
+              aria-label={`Diary entries for ${group.header}`}
+            >
+              {group.dayGroups.flatMap((day) =>
+                day.entries.map((entry, idx) => (
+                  <DiaryEntryRow
+                    key={entry.id}
+                    entry={entry}
+                    showDateTile={idx === 0}
+                    sameDayAsPrevious={idx > 0}
+                    onEntryClick={onEntryClick}
+                    onCoverClick={goToGame}
+                  />
+                ))
+              )}
+            </ul>
+          </div>
         </section>
       ))}
     </div>

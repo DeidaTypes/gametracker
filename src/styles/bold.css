@@ -104,9 +104,10 @@ html[data-look="bold"] .profile-home__section--card.profile-home__taste-rate {
   border-color: var(--card-edge-review);
 }
 
-/* ── Profile: reviews tab rows (not ReviewCardShell — scoped here, not globally) ── */
-html[data-look="bold"] .profile-reviews .profile-review-row {
+/* ── Profile: reviews tab — one card, not per-row boxes ── */
+html[data-look="bold"] .profile-reviews .profile-reviews__card {
   background: var(--card-tint-review);
+  border-color: transparent;
   box-shadow:
     inset 0 0 0 1px var(--card-edge-review),
     inset 0 1px 0 var(--card-sheen);
@@ -129,17 +130,20 @@ html[data-look="bold"] .pinned-lists-section .pinned-list-row {
   border-color: transparent;
 }
 
-html[data-look="bold"] .profile-lists .profile-list-row {
+html[data-look="bold"] .profile-lists .profile-lists__card {
   background: var(--card-tint-journal);
+  border-color: transparent;
   box-shadow:
     inset 0 0 0 1px var(--card-edge-journal),
     inset 0 1px 0 var(--card-sheen);
-  border-radius: var(--radius-lg);
 }
 
-html[data-look="bold"] .profile-lists__start-card {
+html[data-look="bold"] .profile-diary .profile-diary__card {
   background: var(--card-tint-journal);
-  border-color: var(--card-edge-journal);
+  border-color: transparent;
+  box-shadow:
+    inset 0 0 0 1px var(--card-edge-journal),
+    inset 0 1px 0 var(--card-sheen);
 }
 
 /* ── Library: status strip + list rows (not cover-art pinned hero) ── */
