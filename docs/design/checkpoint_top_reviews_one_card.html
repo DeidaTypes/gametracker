@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Checkpoint · Top Reviews, one card</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+body{font-family:'DM Sans',system-ui,sans-serif;background:#0d0f14;color:#e9ecf3;line-height:1.4;padding:28px 20px 80px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:2px solid #7fb0ff;outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:26px;font-weight:700;letter-spacing:-.02em}
+.lede{color:#a3abbd;max-width:70ch;margin-top:6px;font-size:15px}
+.sw{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 20px}
+.sw button{min-height:36px;padding:0 14px;border-radius:999px;border:1px solid #2a2f3d;font-size:13.5px;font-weight:500}
+.sw button[aria-pressed=true]{background:#e9ecf3;color:#0d0f14;border-color:#e9ecf3;font-weight:600}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,390px));gap:24px;justify-content:start}
+@media(max-width:1250px){.cols{grid-template-columns:repeat(2,minmax(0,390px))}}
+@media(max-width:840px){.cols{grid-template-columns:minmax(0,390px)}}
+.cap{font-size:13px;font-weight:600;color:#c5cbd9;margin-bottom:8px}
+.cap span{font-weight:400;color:#8a93a6}
+.rules{margin-top:26px;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.rules div{background:#151821;border:1px solid #232733;border-radius:12px;padding:12px 14px;font-size:13.5px;color:#c5cbd9}
+.rules b{display:block;font-size:14px;color:#e9ecf3;margin-bottom:2px}
+.replay{margin-left:auto;min-height:36px;padding:0 14px;border-radius:999px;border:1px solid #2a2f3d;font-size:13.5px}
+
+/* phone */
+.ph{border-radius:30px;overflow:hidden;background:var(--base);color:var(--text);border:1px solid rgba(128,128,128,.3);position:relative}
+.ph .sky{position:absolute;inset:0;background:radial-gradient(80% 40% at 0% 10%,var(--glow),transparent 70%),radial-gradient(70% 35% at 100% 60%,var(--glow2),transparent 70%);opacity:.55;pointer-events:none}
+.scr{height:800px;overflow-y:auto;position:relative;padding:18px 18px 40px}
+.act{display:flex;gap:10px}
+.act .rv{flex:1.6;min-height:48px;border-radius:14px;display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;font-size:16px;color:#fff;background:linear-gradient(110deg in oklab,var(--primary),var(--review))}
+.act .jr{flex:1;min-height:48px;border-radius:14px;display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;font-size:16px;background:var(--surface);border:1px solid var(--line)}
+.act svg,.lk svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.act .jr svg,.lk>div>svg:first-child{color:var(--jink)}
+.lk{display:flex;gap:10px;margin:16px 2px 0;font-size:15px}
+.lk>div{flex:1;display:flex;align-items:center;gap:8px}
+.lk b{font-weight:700}
+.lk span{margin-left:auto;color:var(--muted);display:flex;align-items:center;gap:2px}
+.lab{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:26px 2px 12px;display:flex;justify-content:space-between;align-items:center}
+.lab a{text-transform:none;letter-spacing:0;font-size:14px;color:var(--ink);font-weight:600;display:flex;align-items:center;gap:2px}
+.lab a svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.wtb{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px 18px;display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:17px}
+.wtb svg{width:18px;height:18px;fill:none;stroke:var(--muted);stroke-width:2;stroke-linecap:round}
+.shots{display:flex;gap:10px}
+.shots i{flex:none;width:230px;height:130px;border-radius:14px;background:color-mix(in srgb,var(--text) 10%,var(--surface))}
+
+/* ── THE ONE CARD ── */
+.tr{background:linear-gradient(170deg,color-mix(in srgb,var(--primary) 8%,var(--surface)),var(--surface) 42%);border:1px solid color-mix(in srgb,var(--primary) 16%,var(--line));border-radius:20px;overflow:hidden;box-shadow:var(--shadow)}
+
+/* score + spread */
+.sum{display:flex;align-items:flex-end;gap:16px;padding:16px 16px 14px;position:relative}
+.avg{flex:none;display:flex;flex-direction:column;gap:3px;min-width:86px}
+.avg b{font-size:40px;line-height:40px;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.avg small{font-size:12.5px;color:var(--muted);white-space:nowrap}
+.spread{flex:1;min-width:0;position:relative}
+.bars{display:flex;align-items:flex-end;gap:3px;height:52px}
+.bar{flex:1;height:100%;display:flex;align-items:flex-end;padding:0;position:relative}
+.bar i{display:block;width:100%;border-radius:4px 4px 2px 2px;background:color-mix(in srgb,var(--text) 20%,transparent);height:var(--h);transform-origin:bottom;transition:transform 520ms cubic-bezier(.2,.8,.2,1),background-color 200ms ease}
+.bar.zero i{height:3px;background:color-mix(in srgb,var(--text) 9%,transparent)}
+.bar.mine i{background:var(--primary)}
+.bar.sel i{background:var(--gold)}
+.tr.pre .bar i{transform:scaleY(0)}
+.ends{display:flex;justify-content:space-between;margin-top:6px;font-size:11px;color:var(--gold);letter-spacing:1px}
+.avg small.on{color:var(--text);font-weight:600}.avg small .g{color:var(--gold);letter-spacing:1px}.tip{position:absolute;bottom:calc(100% + 8px);transform:translateX(-50%);white-space:nowrap;background:var(--text);color:var(--base);font-size:12px;font-weight:600;padding:5px 9px;border-radius:8px;pointer-events:none;opacity:0;transition:opacity 160ms ease}
+.tip.on{opacity:1}
+.tip::after{content:'';position:absolute;top:100%;left:50%;margin-left:-5px;border:5px solid transparent;border-top-color:var(--text)}
+
+/* entries */
+.en{display:flex;gap:12px;padding:14px 16px;position:relative;width:100%;text-align:left}
+.en::before{content:'';position:absolute;top:0;left:16px;right:16px;height:1px;background:var(--line)}
+.en.sm{padding-top:11px;padding-bottom:11px;align-items:center}
+.en:active{background:color-mix(in srgb,var(--text) 4%,transparent)}
+.av{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:600;font-size:14px;background:var(--avbg);box-shadow:0 0 0 2px var(--surface),0 0 0 3.5px var(--ring)}
+.en.sm .av{width:30px;height:30px;font-size:12px}
+.mn{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.en.sm .mn{gap:0}
+.hl{display:flex;align-items:center;gap:8px;min-width:0}
+.nm{flex:1;min-width:0;display:flex;align-items:baseline;gap:6px;white-space:nowrap;overflow:hidden}
+.nm b{font-weight:600;font-size:15.5px;overflow:hidden;text-overflow:ellipsis}
+.nm time{color:var(--muted);font-size:13px}
+.st{flex:none;display:inline-flex;gap:1.5px}
+.st svg{width:13px;height:13px}
+.body{font-size:15px;line-height:21px;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.ft{display:flex;gap:18px;color:var(--muted);font-size:13px}
+.ft span{display:inline-flex;align-items:center;gap:5px}
+.ft svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.you{font-size:11.5px;font-weight:600;color:var(--ink);background:color-mix(in srgb,var(--primary) 13%,transparent);padding:2px 8px;border-radius:99px;flex:none}
+.add{margin-top:2px;font-size:13.5px;font-weight:600;color:var(--ink);display:inline-flex;align-items:center;gap:5px;align-self:flex-start}
+.add svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.en.dim{opacity:.32;transition:opacity 200ms ease}
+.en{transition:opacity 200ms ease}
+.filt{display:flex;align-items:center;justify-content:space-between;padding:9px 16px;font-size:13px;color:var(--muted);position:relative}
+.filt::before{content:'';position:absolute;top:0;left:16px;right:16px;height:1px;background:var(--line)}
+.filt button{color:var(--ink);font-weight:600;font-size:13px}
+@media (prefers-reduced-motion:reduce){.bar i,.tip,.en{transition:none!important}.tr.pre .bar i{transform:none}}
+</style></head>
+<body><div class="wrap">
+<h1>Top Reviews, one card</h1>
+<p class="lede">One section, one name, one card. The top shows the game's score and how everyone rated it. Below it, written reviews and ratings sit in the same list: a review shows its words, a rating is just the person and their stars. Tap any bar to see who rated it that way; tap it again to clear. Names, text and numbers are layout samples.</p>
+<div class="sw" id="sw"></div>
+<div class="cols" id="cols"></div>
+<div class="rules">
+<div><b>One card</b>Score and spread on top, then one list. Written reviews and ratings are rows in the same card, split by hairlines. Nothing is labelled "Ratings" separately.</div>
+<div><b>Order</b>You first if you've rated it. Then written reviews by likes, then ratings newest first. Up to 6 rows; "See all" has the rest.</div>
+<div><b>The spread</b>Ten half-star bars from real ratings. Your bar is in the app color. Tap a bar: it turns gold, the line under the score says how many, and rows with other scores fade. Tap again to clear. Shows once a game has 3 or more ratings.</div>
+<div><b>Motion</b>Bars rise once when the card first scrolls into view. With Reduce Motion on, they're simply there.</div>
+</div>
+</div>
+<script>
+(function(){
+var T={
+ pink:{n:'Light Pink',base:'#fec8da',surface:'#fdebf1',line:'rgba(120,30,60,.16)',text:'#35121f',muted:'#7d4052',primary:'#d20660',review:'#0e8069',ink:'#ad0353',jink:'#6923d3',gold:'#d09200',glow:'rgba(210,6,96,.40)',glow2:'rgba(123,28,243,.30)',shadow:'0 1px 2px rgba(60,10,30,.05),0 6px 16px rgba(60,10,30,.06)'},
+ navy:{n:'Navy',base:'#060b38',surface:'#101062',line:'rgba(148,168,212,.12)',text:'#f0f3fa',muted:'#99b0e3',primary:'#3381fe',review:'#17df98',ink:'#8ab7ff',jink:'#c890fe',gold:'#f5b50a',glow:'rgba(51,129,254,.62)',glow2:'rgba(195,141,254,.46)',shadow:'none'},
+ cream:{n:'Cream',base:'#f5ecd7',surface:'#fffaf0',line:'rgba(70,50,20,.14)',text:'#2a2217',muted:'#62563f',primary:'#035a9e',review:'#275c34',ink:'#0e4e86',jink:'#7a3874',gold:'#b98309',glow:'rgba(3,90,158,.24)',glow2:'rgba(149,42,141,.16)',shadow:'0 1px 2px rgba(40,30,10,.05),0 6px 16px rgba(40,30,10,.06)'}
+};
+var th='pink';
+var S=function(d){return '<svg viewBox="0 0 24 24">'+d+'</svg>'};
+var I={star:S('<path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/>'),book:S('<path d="M5 4h11a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2z"/><path d="M5 18a2 2 0 0 1 2-2h11"/>'),q:S('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.4M12 17h.01"/>'),doc:S('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>'),ch:S('<path d="m9 18 6-6-6-6"/>'),dn:S('<path d="m6 9 6 6 6-6"/>'),h:S('<path d="M12 20s-7-4.4-9.3-8.8A5.2 5.2 0 0 1 12 6a5.2 5.2 0 0 1 9.3 5.2C19 15.6 12 20 12 20z"/>'),c:S('<path d="M21 11.5a8.4 8.4 0 0 1-12.2 7.5L3 21l2-5.8A8.4 8.4 0 1 1 21 11.5z"/><path d="M8 11.5h.01M12 11.5h.01M16 11.5h.01"/>'),pen:S('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>')};
+var gid=0;
+function stars(r){var o='<span class="st" aria-label="Rated '+r+' out of 5">';for(var i=1;i<=5;i++){var f=Math.max(0,Math.min(1,r-(i-1)));var id='g'+(gid++);o+='<svg viewBox="0 0 24 24"><defs><linearGradient id="'+id+'"><stop offset="'+f+'" stop-color="var(--gold)"/><stop offset="'+f+'" stop-color="color-mix(in srgb,var(--muted) 32%,transparent)"/></linearGradient></defs><path fill="url(#'+id+')" d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>'}return o+'</span>'}
+var P={goofy:{n:'iamgoofy',bg:'#5b8def',ring:'#b8743a'},ana:{n:'analogoff',bg:'#8ec9f2',ring:'#c9d3de'},anti:{n:'theantifail',bg:'#9a6ad6',ring:'#c9d3de'},nova:{n:'novaplays',bg:'#e08a5b',ring:'#d9b54a'},kai:{n:'kaicodes',bg:'#4fae8f',ring:'#c9d3de'},me:{n:'ry',bg:'#d2477e',ring:'#b8743a'}};
+function av(p){return '<span class="av" style="--avbg:'+p.bg+';--ring:'+p.ring+'">'+p.n[0].toUpperCase()+'</span>'}
+function written(p,r,t,body,l,c){return '<button type="button" class="en" data-r="'+r+'">'+av(p)+'<span class="mn"><span class="hl"><span class="nm"><b>'+p.n+'</b><time>'+t+'</time></span>'+stars(r)+'</span><span class="body">'+body+'</span><span class="ft"><span>'+I.h+(l||'')+'</span><span>'+I.c+(c||'')+'</span></span></span></button>'}
+function rated(p,r,t){return '<button type="button" class="en sm" data-r="'+r+'">'+av(p)+'<span class="mn"><span class="hl"><span class="nm"><b>'+p.n+'</b><time>'+t+'</time></span>'+stars(r)+'</span></span></button>'}
+function mine(r,t){return '<button type="button" class="en sm" data-r="'+r+'">'+av(P.me)+'<span class="mn"><span class="hl"><span class="nm"><b>'+P.me.n+'</b><span class="you">You</span><time>'+t+'</time></span>'+stars(r)+'</span><span class="add">'+I.pen+'Add a few words</span></span></button>'}
+/* counts per half-star bucket, 0.5 .. 5.0 (layout sample) */
+function summary(counts,mineR,nrev){var tot=0,sum=0,mx=0;counts.forEach(function(c,i){tot+=c;sum+=c*(i+1)/2;mx=Math.max(mx,c)});
+ var bars=counts.map(function(c,i){var v=(i+1)/2;return '<button type="button" class="bar'+(c?'':' zero')+(mineR===v?' mine':'')+'" data-v="'+v+'" data-c="'+c+'" aria-label="'+c+' rated '+v+'"><i style="--h:'+(c?Math.max(8,Math.round(c/mx*100)):0)+'%"></i></button>'}).join('');
+ return '<div class="sum"><div class="avg"><b>'+(sum/tot).toFixed(1)+'</b>'+stars(Math.round(sum/tot*2)/2)+'<small data-d="'+tot+' ratings · '+nrev+(nrev===1?' review':' reviews')+'">'+tot+' ratings · '+nrev+(nrev===1?' review':' reviews')+'</small></div><div class="spread"><div class="bars">'+bars+'</div><div class="ends"><span>½</span><span>★★★★★</span></div></div></div>'}
+function top(){return '<div class="act"><span class="rv">'+I.star+'Add a Review</span><span class="jr">'+I.book+'Journal</span></div><div class="lk"><div>'+I.q+'<b>Questions</b><span>Ask'+I.ch+'</span></div><div>'+I.doc+'<b>Posts</b><span>Write'+I.ch+'</span></div></div><p class="lab">Where to buy</p><div class="wtb">1 store'+I.dn+'</div>'}
+function lab(){return '<p class="lab">Top Reviews<a>See all'+I.ch+'</a></p>'}
+function after(){return '<p class="lab">Screenshots</p><div class="shots"><i></i><i></i></div>'}
+function phone(kind){var c=T[th];var v='--base:'+c.base+';--surface:'+c.surface+';--line:'+c.line+';--text:'+c.text+';--muted:'+c.muted+';--primary:'+c.primary+';--review:'+c.review+';--ink:'+c.ink+';--jink:'+c.jink+';--gold:'+c.gold+';--glow:'+c.glow+';--glow2:'+c.glow2+';--shadow:'+c.shadow;
+ var card;
+ if(kind==='full'){card='<div class="tr pre">'+summary([0,1,0,1,2,2,3,4,2,1],3.5,1)+'<div class="list">'+mine(3.5,'2d')+written(P.anti,4.5,'3d','Battle chips still feel great. The first two areas drag, but once the Undernet opens up it never lets go.',4,2)+rated(P.goofy,2.5,'1d')+rated(P.ana,4,'1d')+rated(P.nova,5,'4d')+rated(P.kai,4,'6d')+'</div></div>'}
+ else if(kind==='few'){card='<div class="tr"><div class="list">'+rated(P.goofy,2.5,'1d')+rated(P.ana,4,'1d')+'</div></div>'}
+ else {card='<div class="tr pre">'+summary([0,0,1,0,1,3,2,5,3,2],null,2)+'<div class="list">'+written(P.anti,4.5,'3d','Battle chips still feel great. The first two areas drag, but once the Undernet opens up it never lets go.',4,2)+written(P.nova,4,'5d','Played it on the Legacy Collection. Holds up better than I remembered, and the soundtrack is still a banger.',9,3)+rated(P.goofy,2.5,'1d')+rated(P.ana,4,'1d')+rated(P.kai,4,'6d')+'</div></div>'}
+ return '<div class="ph" style="'+v+'"><div class="sky"></div><div class="scr">'+top()+lab()+card+after()+'</div></div>'}
+function wire(){
+ document.querySelectorAll('.tr').forEach(function(tr){var sm=tr.querySelector('.avg small'),sel=null;
+  tr.querySelectorAll('.bar').forEach(function(b){b.onclick=function(){var v=b.dataset.v;
+   tr.querySelectorAll('.bar').forEach(function(x){x.classList.remove('sel')});
+   tr.querySelectorAll('.en').forEach(function(e){e.classList.remove('dim')});
+   sm.classList.remove('on');
+   if(sel===v||b.dataset.c==='0'){sel=null;sm.textContent=sm.dataset.d;return}
+   sel=v;b.classList.add('sel');
+   var n=+b.dataset.c, whole=Math.floor(v), half=v%1?'½':'';
+   sm.innerHTML=n+' rated <span class="g">'+'★'.repeat(whole)+half+'</span>';sm.classList.add('on');
+   tr.querySelectorAll('.en').forEach(function(e){if(e.dataset.r!==v)e.classList.add('dim')})}});
+ });
+ var reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ document.querySelectorAll('.tr.pre').forEach(function(tr){
+  if(reduce){tr.classList.remove('pre');return}
+  var bars=tr.querySelectorAll('.bar i');bars.forEach(function(b,i){b.style.transitionDelay=(i*28)+'ms'});
+  var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){tr.classList.remove('pre');io.disconnect();setTimeout(function(){bars.forEach(function(b){b.style.transitionDelay=''})},900)}})},{threshold:.5});io.observe(tr)});
+}
+function render(){document.getElementById('sw').innerHTML=Object.keys(T).map(function(k){return '<button type="button" aria-pressed="'+(k===th)+'" data-k="'+k+'">'+T[k].n+'</button>'}).join('');
+ document.getElementById('cols').innerHTML='<div><p class="cap">Your rating, one review, four ratings</p>'+phone('full')+'</div><div><p class="cap">Two reviews, three ratings <span>· you haven’t rated</span></p>'+phone('rev')+'</div><div><p class="cap">Two ratings so far <span>· no spread yet</span></p>'+phone('few')+'</div>';
+ document.querySelectorAll('#sw button').forEach(function(b){b.onclick=function(){th=b.dataset.k;render()}});
+ document.querySelectorAll('.scr').forEach(function(s){s.scrollTop=230});
+ wire()}
+render();
+})();
+</script>
+</body></html>
