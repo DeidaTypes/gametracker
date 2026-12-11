@@ -11,6 +11,7 @@ import {
   getListCommentLikeStates,
 } from '../services/listInteractionService'
 import { whenKeyboardSettled } from '../services/keyboardInset'
+import { scrollAboveComposer } from '../utils/scrollAboveComposer'
 import { getSWR, mutateSWR, peekSWR, subscribeSWR } from '../services/swrCache'
 import { useComposerLift } from '../hooks/useComposerLift'
 import { showToast } from './Toast'
@@ -35,12 +36,6 @@ function commentsCacheKey(listId) {
 function cacheComments(listId, updater) {
   const key = commentsCacheKey(listId)
   if (key) mutateSWR(key, updater)
-}
-
-function scrollBehavior() {
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    || document.body?.dataset?.reduceMotion === 'true'
-  return reduced ? 'auto' : 'smooth'
 }
 
 function displayNameFor(user) {
@@ -84,20 +79,23 @@ export default function ListComments({ listId, currentUserId, isOwner, onUnsentC
   const [likeStates, setLikeStates] = useState(() => new Map())
   const [ownerId, setOwnerId] = useState(() => peekSWR(`list:${listId}`)?.userId || null)
   const textareaRef = useRef(null)
-  const listBottomRef = useRef(null)
   const likeFlightRef = useRef(new Set())
-
-  const scrollListIntoView = useCallback(() => {
-    listBottomRef.current?.scrollIntoView({ behavior: scrollBehavior(), block: 'end' })
-  }, [])
+  // Read inside whenKeyboardSettled, which fires after the reply setState
+  // has committed. A plain focus (no reply) leaves this null and scrolls nothing.
+  const replyToRef = useRef(null)
 
   const composerLift = useComposerLift(textareaRef)
   const { onFocus: liftOnFocus } = composerLift
 
   const handleComposerFocus = useCallback(() => {
     liftOnFocus()
-    whenKeyboardSettled(scrollListIntoView)
-  }, [scrollListIntoView, liftOnFocus])
+    whenKeyboardSettled(() => {
+      const reply = replyToRef.current
+      if (!reply?.id) return
+      const el = document.querySelector(`[data-comment-id="${CSS.escape(String(reply.id))}"]`)
+      if (el) scrollAboveComposer(el)
+    })
+  }, [liftOnFocus])
 
   useEffect(() => {
     const key = `list:${listId}`
@@ -170,16 +168,22 @@ export default function ListComments({ listId, currentUserId, isOwner, onUnsentC
     report: !!currentUserId,
   }), [currentUserId])
 
+  useEffect(() => {
+    replyToRef.current = replyTo
+  }, [replyTo])
+
   const handleReply = useCallback((comment) => {
     if (!comment?.id || isTempId(comment.id)) return
     setComposerError(null)
+    replyToRef.current = comment
     setReplyTo(comment)
     window.requestAnimationFrame(() => {
-      textareaRef.current?.focus()
+      textareaRef.current?.focus({ preventScroll: true })
     })
   }, [])
 
   const handleCancelReply = useCallback(() => {
+    replyToRef.current = null
     setReplyTo(null)
   }, [])
 
@@ -249,8 +253,16 @@ export default function ListComments({ listId, currentUserId, isOwner, onUnsentC
     setComments((prev) => [...prev, optimistic])
     cacheComments(listId, (prev) => [...(prev || []), optimistic])
     setDraft('')
+    replyToRef.current = null
     setReplyTo(null)
-    requestAnimationFrame(scrollListIntoView)
+    // The new row mounts on this commit. Scroll it once it has a box,
+    // so its bottom sits just above the bar. A plain focus never does this.
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        const el = document.querySelector(`[data-comment-id="${CSS.escape(tempId)}"]`)
+        if (el) scrollAboveComposer(el)
+      })
+    })
 
     try {
       const confirmed = await postListComment(listId, currentUserId, trimmed, parentCommentId)
@@ -260,6 +272,13 @@ export default function ListComments({ listId, currentUserId, isOwner, onUnsentC
       cacheComments(listId, (prev) =>
         (prev || []).map((c) => (c.id === tempId ? confirmed : c))
       )
+      const confirmedId = confirmed?.id
+      if (confirmedId) {
+        window.requestAnimationFrame(() => {
+          const el = document.querySelector(`[data-comment-id="${CSS.escape(String(confirmedId))}"]`)
+          if (el) scrollAboveComposer(el)
+        })
+      }
     } catch (err) {
       setComments((prev) => prev.filter((c) => c.id !== tempId))
       cacheComments(listId, (prev) => (prev || []).filter((c) => c.id !== tempId))
@@ -383,7 +402,6 @@ export default function ListComments({ listId, currentUserId, isOwner, onUnsentC
           <p className="cm__text">{comment.body}</p>
         )}
       />
-      <div ref={listBottomRef} aria-hidden="true" />
 
       {composer && createPortal(composer, document.body)}
 

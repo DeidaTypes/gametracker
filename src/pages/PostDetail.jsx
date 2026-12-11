@@ -39,10 +39,10 @@ import { useComposerLift } from '../hooks/useComposerLift'
 import { useHideNav } from '../hooks/useHideNav'
 import { removePulseFeedItem } from '../hooks/useHomeFeed'
 import { useLongPressMenu } from '../hooks/useLongPressMenu'
-import { useMotionPreference } from '../hooks/useMotionPreference'
 import { bumpSharesCount } from '../hooks/useUserStats'
 import { BLOCK_CHANGED_EVENT, blockUser } from '../services/blockService'
 import { whenKeyboardSettled } from '../services/keyboardInset'
+import { scrollAboveComposer } from '../utils/scrollAboveComposer'
 import {
   CONTENT_BLOCKED_MESSAGE,
   accountSuspendedMessage,
@@ -198,7 +198,6 @@ export default function PostDetail() {
   const { id: postId } = useParams()
   const navigate = useNavigate()
   const { user, profile } = useAuth()
-  const { reduced } = useMotionPreference()
   const online = useOnline()
   const [confirm, confirmSheet] = useConfirmSheet()
 
@@ -284,7 +283,10 @@ export default function PostDetail() {
   const [posting, setPosting] = useState(false)
   const postingRef = useRef(false)
   const composerInputRef = useRef(null)
-  const threadBottomRef = useRef(null)
+  // Read inside whenKeyboardSettled. A plain focus leaves both null and
+  // does not scroll — scrollIntoView on a bottom sentinel jumped the page.
+  const replyToRef = useRef(null)
+  const editingReplyRef = useRef(null)
   const composerLift = useComposerLift(composerInputRef)
   const { onFocus: liftOnFocus } = composerLift
   useAutoGrowTextarea(composerInputRef, draft, 90)
@@ -323,10 +325,20 @@ export default function PostDetail() {
 
   /* ── Composer ──────────────────────────────────────────────── */
 
+  useEffect(() => {
+    replyToRef.current = replyTo
+  }, [replyTo])
+
+  useEffect(() => {
+    editingReplyRef.current = editingReply
+  }, [editingReply])
+
   const focusComposer = useCallback(() => {
     const el = composerInputRef.current
     if (!el) return
-    el.focus()
+    // preventScroll: the browser's own scroll-into-view on a fixed field
+    // walks .main-content and yanks a long page to the top.
+    el.focus({ preventScroll: true })
     const len = el.value.length
     try {
       el.setSelectionRange(len, len)
@@ -338,19 +350,28 @@ export default function PostDetail() {
   const handleComposerFocus = useCallback(() => {
     liftOnFocus()
     whenKeyboardSettled(() => {
-      threadBottomRef.current?.scrollIntoView({
-        behavior: reduced ? 'auto' : 'smooth',
-        block: 'end',
-      })
+      const editing = editingReplyRef.current
+      const reply = replyToRef.current
+      const id = editing?.id || reply?.replyId
+      if (!id) return
+      const el = document.querySelector(`[data-reply-id="${CSS.escape(String(id))}"]`)
+      if (el) scrollAboveComposer(el)
     })
-  }, [liftOnFocus, reduced])
+  }, [liftOnFocus])
 
   const onReplyTo = useCallback(
     (reply) => {
       if (!reply?.author?.id) return
+      editingReplyRef.current = null
+      replyToRef.current = {
+        replyId: reply.id,
+        userId: reply.author.id,
+        name: authorName(reply.author),
+        author: reply.author,
+      }
       setEditingReply(null)
       setComposerError(null)
-      setReplyTo({ userId: reply.author.id, name: authorName(reply.author), author: reply.author })
+      setReplyTo(replyToRef.current)
       window.requestAnimationFrame(focusComposer)
     },
     [focusComposer]
@@ -358,6 +379,8 @@ export default function PostDetail() {
 
   const onEditReply = useCallback(
     (reply) => {
+      replyToRef.current = null
+      editingReplyRef.current = reply
       setReplyTo(null)
       setComposerError(null)
       setEditingReply(reply)
@@ -369,6 +392,8 @@ export default function PostDetail() {
 
   const cancelChip = () => {
     if (editingReply) setDraft('')
+    editingReplyRef.current = null
+    replyToRef.current = null
     setEditingReply(null)
     setReplyTo(null)
     setComposerError(null)
@@ -380,11 +405,11 @@ export default function PostDetail() {
     if (!scrollToId) return undefined
     const frame = window.requestAnimationFrame(() => {
       const el = document.querySelector(`[data-reply-id="${CSS.escape(scrollToId)}"]`)
-      el?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'nearest' })
+      if (el) scrollAboveComposer(el)
       setScrollToId(null)
     })
     return () => window.cancelAnimationFrame(frame)
-  }, [scrollToId, reduced])
+  }, [scrollToId])
 
   const showReplyError = (code) => {
     if (code === 'content_blocked') setComposerError(CONTENT_BLOCKED_MESSAGE)
@@ -463,6 +488,7 @@ export default function PostDetail() {
       setPostState(post.id, { replyCount: replyCount + 1 })
       hapticSuccess()
       setDraft('')
+      replyToRef.current = null
       setReplyTo(null)
       setScrollToId(mine.id)
     } finally {
@@ -827,10 +853,6 @@ export default function PostDetail() {
                 ))}
               </section>
             ) : null}
-
-            {/* Scrolled into view once the keyboard is up, so the last reply
-                stays above the bar. */}
-            <div ref={threadBottomRef} aria-hidden="true" />
           </div>
         ) : null}
       </div>

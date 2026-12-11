@@ -36,6 +36,7 @@ import ShareMenu from '../components/ShareMenu'
 import { APP_RESUMED_EVENT, isLongAbsence } from '../hooks/useAppResume'
 import { subscribeWithRecovery } from '../services/realtimeRecovery'
 import { whenKeyboardSettled } from '../services/keyboardInset'
+import { scrollAboveComposer } from '../utils/scrollAboveComposer'
 import { useHideNav } from '../hooks/useHideNav'
 import { useComposerLift } from '../hooks/useComposerLift'
 import { useAutoGrowTextarea } from '../hooks/useAutoGrowTextarea'
@@ -56,12 +57,6 @@ const MAX_COMMENT_LEN = 2000
 function displayNameFor(user) {
   if (!user) return 'Anonymous'
   return user.display_name || user.username || 'Anonymous'
-}
-
-function scrollBehavior() {
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    || document.body?.dataset?.reduceMotion === 'true'
-  return reduced ? 'auto' : 'smooth'
 }
 
 /**
@@ -221,15 +216,14 @@ function ReviewDetail() {
   const inputRef = useRef(null)
   const draftRef = useRef('')
   const editingCommentRef = useRef(null)
+  // Read inside whenKeyboardSettled. Null on a plain new-comment focus,
+  // which must not move the page.
+  const replyToRef = useRef(null)
   /** Draft in the bar before edit mode started — restored on cancel. */
   const composerDraftBeforeEditRef = useRef('')
   // The bar lifts only while its own field is focused (see useComposerLift).
   const composerLift = useComposerLift(inputRef)
   const { onFocus: liftOnFocus } = composerLift
-  /** Sentinel at the bottom of the thread — scrolled into view instead of
-   * setting scrollTop directly, since `.rd-scroll` is no longer its own
-   * scroll container (`.main-content` is; see ReviewDetail.css). */
-  const threadBottomRef = useRef(null)
   const likeFlightRef = useRef(new Set())
 
   // ── Report sheet + comment ⋯ menu ───────────────────────────
@@ -415,20 +409,18 @@ function ReviewDetail() {
     editingCommentRef.current = editingComment
   }, [editingComment])
 
-  /* ── Scroll helpers ───────────────────────────────────────── */
-
-  const scrollToBottom = useCallback(() => {
-    window.requestAnimationFrame(() => {
-      threadBottomRef.current?.scrollIntoView({ behavior: scrollBehavior(), block: 'end' })
-    })
-  }, [])
+  useEffect(() => {
+    replyToRef.current = replyTo
+  }, [replyTo])
 
   /* ── Composer focus / blur ────────────────────────────────── */
 
   const focusComposer = useCallback(() => {
     const el = inputRef.current
     if (!el) return
-    el.focus()
+    // preventScroll: the browser's own scroll-into-view on a fixed field
+    // walks .main-content and yanks a long page to the top.
+    el.focus({ preventScroll: true })
     const len = el.value.length
     try {
       el.setSelectionRange(len, len)
@@ -437,22 +429,21 @@ function ReviewDetail() {
     }
   }, [])
 
+  // Plain focus scrolls nothing. Reply and edit, after the keyboard has
+  // settled, bring that one comment up so it clears the bar. The old
+  // scrollIntoView({ block: 'end' }) on a bottom sentinel ignored the
+  // keyboard and jumped the page to the top of the review.
   const handleComposerFocus = useCallback(() => {
     liftOnFocus()
     whenKeyboardSettled(() => {
-      const behavior = scrollBehavior()
       const editing = editingCommentRef.current
-      if (editing) {
-        const el = document.querySelector(`[data-comment-id="${editing.id}"]`)
-        if (el) el.scrollIntoView({ behavior, block: 'nearest' })
-      } else {
-        scrollToBottom()
-      }
+      const reply = replyToRef.current
+      const target = editing?.id ? editing : reply
+      if (!target?.id) return
+      const el = document.querySelector(`[data-comment-id="${CSS.escape(String(target.id))}"]`)
+      if (el) scrollAboveComposer(el)
     })
-    if (!editingCommentRef.current) {
-      scrollToBottom()
-    }
-  }, [scrollToBottom, liftOnFocus])
+  }, [liftOnFocus])
 
   /* ── Derived ──────────────────────────────────────────────── */
 
@@ -474,6 +465,8 @@ function ReviewDetail() {
       showToast('Sign in to leave a comment', 'error')
       return
     }
+    editingCommentRef.current = null
+    replyToRef.current = parentComment
     setEditingComment(null)
     setComposerError(null)
     setReplyTo(parentComment)
@@ -492,6 +485,8 @@ function ReviewDetail() {
 
   const handleEditStart = useCallback(
     (comment) => {
+      replyToRef.current = null
+      editingCommentRef.current = comment
       setReplyTo(null)
       setComposerError(null)
       composerDraftBeforeEditRef.current = draftRef.current
@@ -503,6 +498,7 @@ function ReviewDetail() {
   )
 
   const handleCancelEdit = useCallback(() => {
+    editingCommentRef.current = null
     setEditingComment(null)
     setDraft(composerDraftBeforeEditRef.current)
     setComposerError(null)
@@ -510,6 +506,7 @@ function ReviewDetail() {
 
   /** Cancel reply — clears the @mention prefix and the replyTo state. */
   const cancelReply = useCallback(() => {
+    replyToRef.current = null
     setReplyTo(null)
     setDraft((prev) => prev.replace(/^@\S+\s*/, ''))
   }, [])
@@ -590,13 +587,19 @@ function ReviewDetail() {
 
     // Clear input immediately; keep focus for continued typing
     setDraft('')
+    replyToRef.current = null
     setReplyTo(null)
-    // Scroll to the new optimistic comment
-    scrollToBottom()
-
-    // Restore focus after the React state flush
     window.requestAnimationFrame(() => {
-      inputRef.current?.focus()
+      window.requestAnimationFrame(() => {
+        const el = document.querySelector(`[data-comment-id="${CSS.escape(optimisticId)}"]`)
+        if (el) scrollAboveComposer(el)
+      })
+    })
+
+    // Restore focus after the React state flush. preventScroll so this
+    // second focus does not walk the page back to the top.
+    window.requestAnimationFrame(() => {
+      inputRef.current?.focus({ preventScroll: true })
     })
 
     try {
@@ -615,7 +618,13 @@ function ReviewDetail() {
         next.set(inserted.id, { liked: false, count: 0 })
         return next
       })
-      scrollToBottom()
+      const insertedId = inserted?.id
+      if (insertedId) {
+        window.requestAnimationFrame(() => {
+          const el = document.querySelector(`[data-comment-id="${CSS.escape(String(insertedId))}"]`)
+          if (el) scrollAboveComposer(el)
+        })
+      }
       // Increment local Conversationalist badge counter on successful post.
       bumpCommentsCount(1)
     } catch (err) {
@@ -638,7 +647,7 @@ function ReviewDetail() {
     } finally {
       setPosting(false)
     }
-  }, [draft, posting, reviewId, replyTo, editingComment, handleEdit, user, scrollToBottom])
+  }, [draft, posting, reviewId, replyTo, editingComment, handleEdit, user])
 
   /** Enter sends; Shift+Enter inserts a newline. */
   const handleComposerKeyDown = useCallback((e) => {
@@ -879,10 +888,6 @@ function ReviewDetail() {
             <Reactions targetType="comment" targetId={comment.id} />
           )}
         />
-        {/* Sentinel: scrolled into view after posting or when the
-            keyboard opens, so the newest comment stays visible above
-            the composer (see scrollToBottom / handleComposerFocus). */}
-        <div ref={threadBottomRef} aria-hidden="true" />
       </div>
 
       <CommentComposer

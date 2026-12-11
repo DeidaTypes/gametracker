@@ -60,6 +60,7 @@ import { bumpCommentsCount, bumpSharesCount } from '../hooks/useUserStats'
 import { APP_RESUMED_EVENT, isLongAbsence } from '../hooks/useAppResume'
 import { subscribeWithRecovery } from '../services/realtimeRecovery'
 import { whenKeyboardSettled } from '../services/keyboardInset'
+import { scrollAboveComposer } from '../utils/scrollAboveComposer'
 import { removePulseFeedItem } from '../hooks/useHomeFeed'
 import { useHideNav } from '../hooks/useHideNav'
 import { useComposerLift } from '../hooks/useComposerLift'
@@ -224,11 +225,9 @@ function ReviewComments() {
   // Keep a ref in sync with editingComment so handleComposerFocus can
   // read the current value without being a stale closure.
   const editingCommentRef = useRef(null)
-  // Sentinel at the bottom of the thread list — scrolled into view when
-  // the keyboard opens (see handleComposerFocus). `.rc-scroll` itself is
-  // no longer a scroll container (`.main-content` is), so there's no ref
-  // needed on the body element itself.
-  const threadBottomRef = useRef(null)
+  // Read inside whenKeyboardSettled, after this setState has committed.
+  // Null on a plain "add a comment" focus, which must not scroll.
+  const replyToRef = useRef(null)
 
   // Report sheet — for individual comments, opened from the comment MenuSheet.
   const [reportTarget, setReportTarget] = useState(null)
@@ -259,10 +258,14 @@ function ReviewComments() {
 
   const isAuthed = !!user
 
-  // Keep ref in sync so handleComposerFocus sees the latest value.
+  // Keep refs in sync so handleComposerFocus sees the latest value.
   useEffect(() => {
     editingCommentRef.current = editingComment
   }, [editingComment])
+
+  useEffect(() => {
+    replyToRef.current = replyTo
+  }, [replyTo])
 
   /* ── Resume revalidation ──────────────────────────────────────
      The realtime subscription below only carries INSERTs, and it was dead
@@ -643,7 +646,9 @@ function ReviewComments() {
   const focusComposer = useCallback(() => {
     const el = composerInputRef.current
     if (!el) return
-    el.focus()
+    // preventScroll: the browser's own scroll-into-view on a fixed field
+    // walks .main-content and yanks a long page to the top.
+    el.focus({ preventScroll: true })
     const len = el.value.length
     try {
       el.setSelectionRange(len, len)
@@ -655,6 +660,8 @@ function ReviewComments() {
   const handleReplyClick = useCallback(
     (parent) => {
       // Exit edit mode if the user switches to a reply instead.
+      editingCommentRef.current = null
+      replyToRef.current = parent
       setEditingComment(null)
       setReplyTo(parent)
       const name = displayNameFor(parent.users)
@@ -670,35 +677,32 @@ function ReviewComments() {
   )
 
   const handleCancelReply = useCallback(() => {
+    replyToRef.current = null
     setReplyTo(null)
     setDraft((prev) => prev.replace(/^@\S+\s*/, ''))
   }, [])
 
-  // When the textarea gains focus the keyboard slides in. Once it has
-  // actually settled we either scroll the comment being edited into view
-  // (edit mode) or scroll the bottom sentinel into view (normal mode).
-  // `.rc-scroll` no longer owns its own scroll (see ReviewComments.css) —
-  // `.main-content` is the real scroll container, so we scroll via
-  // scrollIntoView() rather than setting scrollTop directly on a ref.
+  // Plain focus scrolls nothing: the comments are already on screen, and
+  // aligning a bottom sentinel with scrollIntoView jumps the page up under
+  // the keyboard. Reply and edit, once the keyboard has settled, bring that
+  // one comment up so it sits just above the bar.
   const handleComposerFocus = useCallback(() => {
     liftOnFocus()
     whenKeyboardSettled(() => {
-      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-        || document.body?.dataset?.reduceMotion === 'true'
-      const behavior = reduced ? 'auto' : 'smooth'
       const editing = editingCommentRef.current
-      if (editing) {
-        const el = document.querySelector(`[data-comment-id="${editing.id}"]`)
-        if (el) el.scrollIntoView({ behavior, block: 'nearest' })
-      } else {
-        threadBottomRef.current?.scrollIntoView({ behavior, block: 'end' })
-      }
+      const reply = replyToRef.current
+      const target = editing?.id ? editing : reply
+      if (!target?.id) return
+      const el = document.querySelector(`[data-comment-id="${CSS.escape(String(target.id))}"]`)
+      if (el) scrollAboveComposer(el)
     })
   }, [liftOnFocus])
 
   // Enter edit mode: pre-fill the pinned composer and focus it.
   const handleEditStart = useCallback(
     (comment) => {
+      replyToRef.current = null
+      editingCommentRef.current = comment
       setReplyTo(null)
       setEditingComment(comment)
       setDraft(comment.body)
@@ -709,6 +713,7 @@ function ReviewComments() {
 
   // Exit edit mode without saving.
   const handleCancelEdit = useCallback(() => {
+    editingCommentRef.current = null
     setEditingComment(null)
     setDraft('')
     setComposerError(null)
@@ -755,7 +760,7 @@ function ReviewComments() {
     submitLockRef.current = true
     setPosting(true)
     try {
-      await postComment({
+      const created = await postComment({
         reviewId: targetType === 'review' ? targetId : null,
         activityEventId: targetType === 'activity' ? targetId : null,
         body: trimmed,
@@ -763,7 +768,17 @@ function ReviewComments() {
       })
       hapticSuccess()
       setDraft('')
+      replyToRef.current = null
       setReplyTo(null)
+      const createdId = created?.id
+      if (createdId) {
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(() => {
+            const el = document.querySelector(`[data-comment-id="${CSS.escape(String(createdId))}"]`)
+            if (el) scrollAboveComposer(el)
+          })
+        })
+      }
       // Increment local Conversationalist badge counter on successful post.
       bumpCommentsCount(1)
     } catch (err) {
@@ -966,9 +981,6 @@ function ReviewComments() {
             <Reactions targetType="comment" targetId={comment.id} />
           )}
         />
-        {/* Sentinel: scrolled into view after the keyboard opens so the
-            last comment stays visible above the raised composer bar. */}
-        <div ref={threadBottomRef} aria-hidden="true" />
       </div>
 
       <MenuSheet
