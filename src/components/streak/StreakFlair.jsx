@@ -18,9 +18,25 @@ import './StreakFlair.css'
  * Renders nothing for users who haven't reached Spark (3 days) yet —
  * no placeholder/empty chip, per the "hide empty sections" rule.
  */
-export default function StreakFlair({ milestoneDays }) {
+export default function StreakFlair({ milestoneDays, iconOnly = false }) {
   const tier = getTierByDays(milestoneDays)
   if (!tier) return null
+
+  // Icon-only: the flame alone, for rows where the name needs the room.
+  // VoiceOver still hears the tier name.
+  if (iconOnly) {
+    return (
+      <span
+        className="streak-flair streak-flair--icon"
+        style={{ '--streak-flair-color': tier.ringColor }}
+        role="img"
+        aria-label={`${tier.name} streak`}
+        title={`${tier.name} — reached a ${tier.days}-day streak`}
+      >
+        <Flame size={14} strokeWidth={2} aria-hidden="true" />
+      </span>
+    )
+  }
 
   return (
     <span

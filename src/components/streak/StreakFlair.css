@@ -31,3 +31,11 @@
 .streak-flair__label {
   color: inherit;
 }
+
+/* Icon-only: the flame alone, no chip (review rows where the name needs
+   the room). */
+.streak-flair--icon {
+  padding: 0;
+  background: none;
+  border-radius: 0;
+}

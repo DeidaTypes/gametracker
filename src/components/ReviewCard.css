@@ -1099,3 +1099,80 @@
 .review-card__cardrow-add svg {
   flex: none;
 }
+
+/* ── cardrow, written: name first (approved option A) ──
+   The name has its own line and is never cut off (it wraps if it must).
+   Stars, when and hours sit under it. The text and footer run the full
+   width of the card instead of indenting under the name. */
+.review-card--cardrow-full {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-8);
+}
+
+.review-card__cardrow-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+.review-card__cardrow-who {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.review-card__cardrow-line1 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-8);
+  row-gap: var(--space-2);
+  min-width: 0;
+}
+
+.review-card__cardrow-line2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.review-card--cardrow-full .review-card__gd-name,
+.review-card--cardrow-bare .review-card__gd-name {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+
+.review-card__cardrow-line2 .review-card__gd-meta {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.review-card--cardrow-bare .review-card__cardrow-id {
+  flex-wrap: wrap;
+  white-space: normal;
+  overflow: visible;
+  row-gap: var(--space-2);
+}
+
+.review-card--cardrow-full .review-card__gd-footer {
+  gap: var(--space-16);
+}
+
+.review-card--cardrow-full .review-card__gd-footer button {
+  gap: var(--space-4);
+}
+
+.review-card--cardrow-full .review-card__gd-footer button svg {
+  width: 16px;
+  height: 16px;
+}

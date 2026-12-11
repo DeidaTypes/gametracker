@@ -304,6 +304,16 @@ function ReviewCard({
   // fractional fill like every other screen (see StarRatingDisplay.jsx).
   const gdTimeAgo = formatActivityDate(review.createdAt)
   const gdMeta = [review.relationship, gdTimeAgo].filter(Boolean).join(' · ')
+  // cardrow: short date ("2d", "Oct 30") so the name keeps its own line;
+  // written rows add hours played when logged.
+  const cardrowWhen = formatActivityDate(review.createdAt, { pulse: true })
+  const cardrowMeta = [
+    review.relationship,
+    cardrowWhen,
+    review.hoursPlayed > 0 ? formatHours(review.hoursPlayed) : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   const vibeLabel = review.vibeStamp
     ? VIBE_LABELS[review.vibeStamp] || review.vibeStamp
@@ -491,6 +501,7 @@ function ReviewCard({
       variant === 'profilerow' && 'review-card--profilerow',
       variant === 'cardrow' && 'review-card--cardrow',
       cardrowBare && 'review-card--cardrow-bare',
+      variant === 'cardrow' && !cardrowBare && 'review-card--cardrow-full',
       variant === 'detail' && 'review-card--detail',
     ]
       .filter(Boolean)
@@ -706,57 +717,94 @@ function ReviewCard({
           </div>
         </>
       ) : variant === 'cardrow' ? (
-        <>
-          <button
-            type="button"
-            className="review-card__gd-avatar-btn"
-            onClick={handleAuthorClick}
-          >
-            <Avatar
-              user={review.author}
-              size="sm"
-              className="review-card__gd-avatar"
-            />
-          </button>
-          <div className="review-card__cardrow-main">
-            <div className="review-card__cardrow-head">
-              <div className="review-card__cardrow-id">
+        cardrowBare ? (
+          <>
+            <button
+              type="button"
+              className="review-card__gd-avatar-btn"
+              onClick={handleAuthorClick}
+            >
+              <Avatar
+                user={review.author}
+                size="sm"
+                className="review-card__gd-avatar"
+              />
+            </button>
+            <div className="review-card__cardrow-main">
+              <div className="review-card__cardrow-head">
+                <div className="review-card__cardrow-id">
+                  <button
+                    type="button"
+                    className="review-card__gd-name"
+                    onClick={handleAuthorClick}
+                  >
+                    {review.author.displayName || review.author.username || 'Anonymous'}
+                  </button>
+                  <StreakFlair milestoneDays={review.author.highestStreakMilestone} iconOnly />
+                  <PlusBadge active={review.author.plusActive} />
+                  {showOwnPill && <span className="review-card__cardrow-you">You</span>}
+                  {cardrowWhen && <span className="review-card__gd-meta">{cardrowWhen}</span>}
+                </div>
+                <StarRatingDisplay rating={review.rating} size="xs" />
+              </div>
+              {(isOwn || showOwnPill) && (
                 <button
                   type="button"
-                  className="review-card__gd-name"
-                  onClick={handleAuthorClick}
+                  className="review-card__cardrow-add"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onEdit?.(review)
+                  }}
                 >
-                  {review.author.displayName || review.author.username || 'Anonymous'}
+                  <PenLine size={14} strokeWidth={2} aria-hidden="true" />
+                  Add a few words
                 </button>
-                {showOwnPill && <span className="review-card__cardrow-you">You</span>}
-                <PlusBadge active={review.author.plusActive} />
-                <StreakFlair milestoneDays={review.author.highestStreakMilestone} />
-                {gdMeta && <span className="review-card__gd-meta">{gdMeta}</span>}
-              </div>
-              <StarRatingDisplay rating={review.rating} size="xs" />
+              )}
             </div>
-            {!cardrowBare && bodyContent}
-            {!cardrowBare && (
-              <div className="review-card__gd-footer">
-                {likeButton}
-                {commentButton}
-              </div>
-            )}
-            {cardrowBare && (isOwn || showOwnPill) && (
+          </>
+        ) : (
+          <>
+            {/* Name first: the name has its own line (never shares it with
+                stars or a date); stars, when and hours sit under it; the
+                text runs the full width of the card. */}
+            <div className="review-card__cardrow-top">
               <button
                 type="button"
-                className="review-card__cardrow-add"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  onEdit?.(review)
-                }}
+                className="review-card__gd-avatar-btn"
+                onClick={handleAuthorClick}
               >
-                <PenLine size={14} strokeWidth={2} aria-hidden="true" />
-                Add a few words
+                <Avatar
+                  user={review.author}
+                  size="sm"
+                  className="review-card__gd-avatar"
+                />
               </button>
-            )}
-          </div>
-        </>
+              <div className="review-card__cardrow-who">
+                <div className="review-card__cardrow-line1">
+                  <button
+                    type="button"
+                    className="review-card__gd-name"
+                    onClick={handleAuthorClick}
+                  >
+                    {review.author.displayName || review.author.username || 'Anonymous'}
+                  </button>
+                  <StreakFlair milestoneDays={review.author.highestStreakMilestone} iconOnly />
+                  <PlusBadge active={review.author.plusActive} />
+                  {showOwnPill && <span className="review-card__cardrow-you">You</span>}
+                </div>
+                <div className="review-card__cardrow-line2">
+                  <StarRatingDisplay rating={review.rating} size="xs" />
+                  {cardrowMeta && <span className="review-card__gd-meta">{cardrowMeta}</span>}
+                </div>
+              </div>
+            </div>
+            {bodyContent}
+            <div className="review-card__gd-footer">
+              {likeButton}
+              {commentButton}
+            </div>
+          </>
+        )
       ) : (
         <>
         <Pressable
