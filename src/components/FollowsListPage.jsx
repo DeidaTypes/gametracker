@@ -48,11 +48,30 @@ import '../pages/UserFollows.css'
  */
 const PAGE_SIZE = 20
 
+// Session memory only — not localStorage. Keyed by the route target
+// (user id, or lowercased username) plus the list mode, so a second
+// open or a tab switch paints the rows we already had instead of
+// loading bars. Quiet refresh still hits the network.
+const followsMemory = new Map()
+
+function followsMemoryKey(userId, username, mode) {
+  const id = (userId || '').trim()
+  const name = (username || '').trim().toLowerCase()
+  const target = id || name
+  if (!target) return null
+  return `${mode}\0${target}`
+}
+
 function FollowsListPage({ mode: routeMode }) {
   const navigate = useNavigate()
   const { username, userId: paramUserId } = useParams()
   const { user: authUser } = useAuth()
   const currentUserId = authUser?.id || null
+
+  const decodedUsername = decodeURIComponent(username || '')
+  const decodedUserId = decodeURIComponent(paramUserId || '')
+  const initialKey = followsMemoryKey(decodedUserId, decodedUsername, routeMode)
+  const initialEntry = initialKey ? followsMemory.get(initialKey) : null
 
   // Followers / Following is in-page UI state: a tap must not navigate or
   // replace the URL (a new location key replays the route transition). The
@@ -63,23 +82,27 @@ function FollowsListPage({ mode: routeMode }) {
   }, [routeMode])
 
   // Resolved target user (the profile whose followers/following we're listing).
-  const [targetUserId, setTargetUserId] = useState(null)
-  const [resolvedUser, setResolvedUser] = useState(null)
+  const [targetUserId, setTargetUserId] = useState(initialEntry?.targetUserId ?? null)
+  const [resolvedUser, setResolvedUser] = useState(initialEntry?.resolvedUser ?? null)
   const [resolveError, setResolveError] = useState(false)
 
-  // List state
-  const [rows, setRows] = useState([])
+  // List state. A remembered list is the first paint — loading bars only
+  // when this route+mode has never been fetched in this session.
+  const [rows, setRows] = useState(initialEntry?.rows ?? [])
   const rowsRef = useRef(rows)
   rowsRef.current = rows
+  const listGenRef = useRef({ mode, targetUserId: initialEntry?.targetUserId ?? null })
+  listGenRef.current = { mode, targetUserId }
   const [page, setPage] = useState(0)
-  const [loading, setLoading] = useState(true)
-  const [endReached, setEndReached] = useState(false)
+  const [loading, setLoading] = useState(!initialEntry)
+  const [endReached, setEndReached] = useState(initialEntry?.endReached ?? false)
   const sentinelRef = useRef(null)
+  const appliedMemoryKeyRef = useRef(initialKey)
 
   // Per-row "am I following this user?" cache. Built lazily as rows
   // come in so each Follow button can render its initial state without
   // an N+1 spinner storm.
-  const [followingMap, setFollowingMap] = useState({})
+  const [followingMap, setFollowingMap] = useState(initialEntry?.followingMap ?? {})
   // Per-row "mutation in flight" set — guards a double-tap/rapid-toggle
   // from firing a second follow/unfollow write before the first resolves.
   // Mirrors the pendingMap guard in FindFriendsModal.jsx.
@@ -97,8 +120,31 @@ function FollowsListPage({ mode: routeMode }) {
     [playingNow]
   )
 
-  const decodedUsername = decodeURIComponent(username || '')
-  const decodedUserId = decodeURIComponent(paramUserId || '')
+  // Mode switch (or a new route target on the same instance): paint the
+  // remembered list before the browser paints, or clear to loading bars
+  // when this mode has never been opened.
+  const memoryKey = followsMemoryKey(decodedUserId, decodedUsername, mode)
+  if (memoryKey && appliedMemoryKeyRef.current !== memoryKey) {
+    appliedMemoryKeyRef.current = memoryKey
+    const entry = followsMemory.get(memoryKey)
+    if (entry) {
+      setTargetUserId(entry.targetUserId ?? null)
+      setResolvedUser(entry.resolvedUser ?? null)
+      setRows(entry.rows ?? [])
+      setFollowingMap(entry.followingMap ?? {})
+      setEndReached(!!entry.endReached)
+      setPage(0)
+      setLoading(false)
+      setResolveError(false)
+    } else {
+      setRows([])
+      setFollowingMap({})
+      setEndReached(false)
+      setPage(0)
+      setLoading(true)
+      setResolveError(false)
+    }
+  }
 
   /* ── Resolve username|userId -> user_id ───────────────────── */
 
@@ -131,13 +177,13 @@ function FollowsListPage({ mode: routeMode }) {
             setTargetUserId(row.id)
             setResolvedUser(row)
             setResolveError(false)
-          } else {
+          } else if (!targetUserId) {
             setResolveError(true)
             setLoading(false)
           }
         } catch (err) {
           console.error('[follows-page] user resolve (by id) failed:', err)
-          if (!cancelled) {
+          if (!cancelled && !targetUserId) {
             setResolveError(true)
             setLoading(false)
           }
@@ -170,7 +216,7 @@ function FollowsListPage({ mode: routeMode }) {
       }
 
       if (!decodedUsername) {
-        if (!cancelled) {
+        if (!cancelled && !targetUserId) {
           setResolveError(true)
           setLoading(false)
         }
@@ -184,13 +230,13 @@ function FollowsListPage({ mode: routeMode }) {
           setTargetUserId(row.id)
           setResolvedUser(row)
           setResolveError(false)
-        } else {
+        } else if (!targetUserId) {
           setResolveError(true)
           setLoading(false)
         }
       } catch (err) {
         console.error('[follows-page] user resolve failed:', err)
-        if (!cancelled) {
+        if (!cancelled && !targetUserId) {
           setResolveError(true)
           setLoading(false)
         }
@@ -203,27 +249,21 @@ function FollowsListPage({ mode: routeMode }) {
     }
   }, [decodedUsername, decodedUserId, currentUserId])
 
-  /* ── Reset list when target / mode changes ────────────────── */
-
-  useEffect(() => {
-    setRows([])
-    setPage(0)
-    setEndReached(false)
-    setFollowingMap({})
-    if (targetUserId) {
-      setLoading(true)
-    }
-  }, [targetUserId, mode])
-
   /* ── Fetch a page ─────────────────────────────────────────── */
 
   const fetchPage = useCallback(
     async (pageIdx, { quiet = false } = {}) => {
       if (!targetUserId) return
+      const requestMode = mode
+      const requestTarget = targetUserId
       const offset = pageIdx * PAGE_SIZE
       const fetcher = mode === 'followers' ? getFollowers : getFollowing
+      const stillCurrent = () =>
+        listGenRef.current.mode === requestMode &&
+        listGenRef.current.targetUserId === requestTarget
       try {
         const data = await fetcher(targetUserId, PAGE_SIZE, offset)
+        if (!stillCurrent()) return
         const normalized = data.map((row) => {
           const u = mode === 'followers' ? row.follower : row.followee
           return {
@@ -234,7 +274,11 @@ function FollowsListPage({ mode: routeMode }) {
           }
         })
         setRows((prev) => {
-          if (pageIdx !== 0) return [...prev, ...normalized]
+          if (pageIdx !== 0) {
+            const seen = new Set(prev.map((r) => r.id))
+            const extra = normalized.filter((r) => r.id && !seen.has(r.id))
+            return extra.length === 0 ? prev : [...prev, ...extra]
+          }
           if (!quiet || prev.length === 0) return normalized
           const freshIds = new Set(normalized.map((r) => r.id))
           const tail = prev.filter((r) => r.id && !freshIds.has(r.id))
@@ -250,9 +294,10 @@ function FollowsListPage({ mode: routeMode }) {
         if (currentUserId) {
           const ids = normalized
             .map((r) => r.id)
-            .filter((id) => id && id !== currentUserId && !(id in followingMap))
+            .filter((id) => id && id !== currentUserId && (quiet || !(id in followingMap)))
           if (ids.length > 0) {
             const followed = await getFollowingSet(ids)
+            if (!stillCurrent()) return
             const nextMap = {}
             ids.forEach((id) => {
               nextMap[id] = followed.has(id)
@@ -262,25 +307,39 @@ function FollowsListPage({ mode: routeMode }) {
         }
       } catch (err) {
         console.error('[follows-page] page fetch failed:', err)
-        if (!quiet) setEndReached(true)
+        if (!quiet && stillCurrent()) setEndReached(true)
       } finally {
-        setLoading(false)
+        if (stillCurrent()) setLoading(false)
       }
     },
     [targetUserId, mode, currentUserId, followingMap]
   )
 
-  // First page on mount / mode-change.
+  // First page on mount / mode-change. A remembered list refreshes in
+  // place (no loading bars); a first visit loads page 0 the usual way.
   useEffect(() => {
     if (!targetUserId) return
     if (page !== 0) return
-    fetchPage(0)
+    const key = followsMemoryKey(decodedUserId, decodedUsername, mode)
+    fetchPage(0, { quiet: !!(key && followsMemory.has(key)) })
     // We deliberately don't include fetchPage in the deps to avoid
     // re-triggering when followingMap rebuilds. The intent is "fetch
     // the first page once after target/mode resolves" and
     // page-change-driven fetches are handled by the next effect.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [targetUserId, mode])
+
+  // Keep the in-memory list current so the next open paints it.
+  useEffect(() => {
+    if (!memoryKey || !targetUserId || loading) return
+    followsMemory.set(memoryKey, {
+      targetUserId,
+      resolvedUser,
+      rows,
+      followingMap,
+      endReached,
+    })
+  }, [memoryKey, targetUserId, resolvedUser, rows, followingMap, endReached, loading])
 
   // Subsequent pages whenever `page` advances.
   useEffect(() => {
@@ -357,6 +416,7 @@ function FollowsListPage({ mode: routeMode }) {
   const toggleFollow = useCallback(
     async (rowUserId) => {
       if (!rowUserId || !currentUserId || rowUserId === currentUserId) return
+      if (!(rowUserId in followingMap)) return
       if (pendingSet.has(rowUserId)) return
       const wasFollowing = !!followingMap[rowUserId]
       hapticImpact('Light')
@@ -503,15 +563,32 @@ function FollowsListPage({ mode: routeMode }) {
                 <FollowRow
                   row={row}
                   currentUserId={currentUserId}
-                  following={!!followingMap[row.id]}
+                  following={
+                    row.id != null && Object.prototype.hasOwnProperty.call(followingMap, row.id)
+                      ? !!followingMap[row.id]
+                      : null
+                  }
                   pending={pendingSet.has(row.id)}
                   live={liveSet.has(row.id)}
                   onToggle={() => toggleFollow(row.id)}
                   onTap={() => {
+                    const stub = {
+                      id: row.id,
+                      username: row.username || '',
+                      display_name: row.displayName || '',
+                      avatar_url: row.avatarUrl || null,
+                    }
+                    if (
+                      row.id != null &&
+                      Object.prototype.hasOwnProperty.call(followingMap, row.id)
+                    ) {
+                      stub.amFollowing = !!followingMap[row.id]
+                    }
+                    const state = { profileStub: stub }
                     if (row.username) {
-                      navigate(`/user/${encodeURIComponent(row.username)}`)
+                      navigate(`/user/${encodeURIComponent(row.username)}`, { state })
                     } else if (row.id) {
-                      navigate(`/user/id/${encodeURIComponent(row.id)}`)
+                      navigate(`/user/id/${encodeURIComponent(row.id)}`, { state })
                     }
                   }}
                 />
@@ -540,6 +617,8 @@ function FollowsListPage({ mode: routeMode }) {
 
 function FollowRow({ row, currentUserId, following, pending = false, live = false, onToggle, onTap }) {
   const isSelf = currentUserId && row.id === currentUserId
+  const followKnown = following != null
+  const name = row.username || row.displayName || 'this person'
   return (
     <div className="follow-row">
       <button type="button" className="follow-row__main" onClick={onTap}>
@@ -567,21 +646,33 @@ function FollowRow({ row, currentUserId, following, pending = false, live = fals
         <button
           type="button"
           className={`follow-row__follow${
-            following ? ' follow-row__follow--following' : ''
+            !followKnown
+              ? ' follow-row__follow--unknown'
+              : following
+                ? ' follow-row__follow--following'
+                : ''
           }`}
           onClick={(e) => {
             e.stopPropagation()
             onToggle()
           }}
-          disabled={pending}
-          aria-pressed={following}
+          disabled={pending || !followKnown}
+          aria-pressed={followKnown ? following : undefined}
+          aria-busy={!followKnown || undefined}
           aria-label={
-            following
-              ? `Unfollow ${row.username || row.displayName}`
-              : `Follow ${row.username || row.displayName}`
+            !followKnown
+              ? `Follow status for ${name}`
+              : following
+                ? `Unfollow ${name}`
+                : `Follow ${name}`
           }
         >
-          {following ? 'Following' : 'Follow'}
+          <span
+            className={!followKnown ? 'follow-row__follow-label--hidden' : undefined}
+            aria-hidden={!followKnown || undefined}
+          >
+            {!followKnown || following ? 'Following' : 'Follow'}
+          </span>
         </button>
       )}
     </div>

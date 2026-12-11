@@ -259,10 +259,25 @@
   align-items: center;
   gap: 0 14px;
   margin-top: var(--space-4);
+  min-height: 44px;
   font-family: var(--font-body);
   font-size: 14px;
   line-height: 1.35;
   color: var(--text-secondary);
+}
+
+.ppc__social-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  gap: inherit;
+}
+
+.ppc__social-ghost {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .ppc__social button {
@@ -291,6 +306,25 @@
   font-size: 13px;
   line-height: 1.35;
   color: var(--text-tertiary);
+}
+
+/* Visitor header keeps this line's height while Since / taste match load. */
+.ppc__meta--slot {
+  min-height: 1.35em;
+}
+
+.ppc__meta--slot .ptmb-inline {
+  animation: ppc-reveal var(--motion-arrive) var(--ease-fade);
+}
+
+/* The separator sits between Since and the match. Hide it until the
+   match text is actually in the line, so a lone dot never shows. */
+.ppc__meta--slot .ppc__meta-sep {
+  display: none;
+}
+
+.ppc__meta--slot:has(.ptmb-inline) .ppc__meta-sep {
+  display: inline;
 }
 
 .ppc__since {
@@ -388,6 +422,10 @@
 }
 
 .ppc__num-value {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 1.2em;
   font-family: var(--font-body);
   font-size: 17px;
   font-weight: var(--font-weight-bold);
@@ -419,7 +457,47 @@
 }
 
 .ppc__num-skeleton {
-  display: inline-block;
+  display: block;
+  width: 1.75em;
+  height: 1.2em;
+}
+
+.ppc__num-skeleton--rating {
+  width: 2.25em;
+}
+
+@keyframes ppc-reveal {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.ppc__reveal {
+  animation: ppc-reveal var(--motion-arrive) var(--ease-fade);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ppc__reveal,
+  .ppc__meta--slot .ptmb-inline {
+    animation: none;
+  }
+}
+
+body[data-reduce-motion='true'] .ppc__reveal,
+body[data-reduce-motion='true'] .ppc__meta--slot .ptmb-inline {
+  animation: none !important;
+}
+
+/* Follow control while the read is still out: same box, no label, no accent. */
+.ppc__acts .profile-ig-btn--pending {
+  background: var(--bg-surface);
+  color: transparent;
+  border: 1px solid var(--border-subtle);
+}
+
+.ppc__acts .profile-ig-btn--pending:disabled,
+.ppc__acts .profile-ig-btn--holding:disabled {
+  opacity: 1;
+  cursor: default;
 }
 
 @media (max-width: 359px) {

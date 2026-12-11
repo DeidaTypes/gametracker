@@ -6,7 +6,6 @@ import React, {
 import { HiDotsVertical } from 'react-icons/hi'
 import { LuChevronLeft, LuMessageCircle } from 'react-icons/lu'
 import Skeleton from './Skeleton'
-import { Arrive } from './motion/ContentSwap'
 import Avatar from './Avatar'
 import PlusBadge from './PlusBadge'
 import LevelRing from './level/LevelRing'
@@ -83,6 +82,21 @@ function handlesDiffer(displayName, username) {
   return handle.toLowerCase() !== name.toLowerCase()
 }
 
+/**
+ * Opacity-only arrival into a box that is already the final size.
+ * Present on the first paint: no animation. Arrives later: fade with
+ * --motion-arrive. Reduce Motion (OS or in-app): no animation.
+ */
+function FadeIn({ ready, placeholder = null, children, className }) {
+  const { reduced } = useMotionPreference()
+  const waited = useRef(!ready)
+  if (!ready) waited.current = true
+  if (!ready) return placeholder
+  const fade = waited.current && !reduced
+  const classes = [className, fade ? 'ppc__reveal' : ''].filter(Boolean).join(' ')
+  return <span className={classes || undefined}>{children}</span>
+}
+
 function countLabel(kind, count) {
   if (kind === 'games') return count === 1 ? 'game' : 'games'
   if (kind === 'hours') return count === 1 ? 'hour' : 'hours'
@@ -94,15 +108,12 @@ function NumCell({ value, label, loading, onClick, ariaLabel, disabled }) {
   const inner = (
     <>
       <span className="ppc__num-value">
-        <Arrive
-          as="span"
+        <FadeIn
           ready={!loading}
-          placeholder={
-            <Skeleton variant="text" width={28} height={16} className="ppc__num-skeleton" />
-          }
+          placeholder={<Skeleton variant="text" className="ppc__num-skeleton" />}
         >
           {value}
-        </Arrive>
+        </FadeIn>
       </span>
       <span className="ppc__num-label">{label}</span>
     </>
@@ -141,15 +152,14 @@ function AvgRatingNumCell({ avgRating, loading, onClick, disabled }) {
   const inner = (
     <>
       <span className="ppc__num-value ppc__num-value--rating">
-        <Arrive
-          as="span"
+        <FadeIn
           ready={!loading}
           placeholder={
-            <Skeleton variant="text" width={36} height={16} className="ppc__num-skeleton" />
+            <Skeleton variant="text" className="ppc__num-skeleton ppc__num-skeleton--rating" />
           }
         >
           {value}
-        </Arrive>
+        </FadeIn>
       </span>
       <span className="ppc__num-label">avg rating</span>
     </>
@@ -379,42 +389,58 @@ export default function ProfilePlayerCard({
             )}
 
             <div className="ppc__social">
-              {followLoading ? (
-                <>
-                  <Skeleton variant="text" width={14} height={14} />
-                  <Skeleton variant="text" width={14} height={14} />
-                </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={onFollowersClick}
-                    aria-label={`${followersCount} ${followerWord}, view list`}
-                  >
-                    <b>{formatCompactCount(followersCount ?? 0)}</b> {followerWord}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onFollowingClick}
-                    aria-label={`${followingCount} following, view list`}
-                  >
-                    <b>{formatCompactCount(followingCount ?? 0)}</b> following
-                  </button>
-                </>
-              )}
+              <FadeIn
+                ready={!followLoading}
+                className="ppc__social-row"
+                placeholder={
+                  <span className="ppc__social-row" aria-hidden="true">
+                    <button type="button" className="ppc__social-ghost" tabIndex={-1} disabled />
+                    <button type="button" className="ppc__social-ghost" tabIndex={-1} disabled />
+                  </span>
+                }
+              >
+                <button
+                  type="button"
+                  onClick={onFollowersClick}
+                  aria-label={`${followersCount} ${followerWord}, view list`}
+                >
+                  <b>{formatCompactCount(followersCount ?? 0)}</b> {followerWord}
+                </button>
+                <button
+                  type="button"
+                  onClick={onFollowingClick}
+                  aria-label={`${followingCount} following, view list`}
+                >
+                  <b>{formatCompactCount(followingCount ?? 0)}</b> following
+                </button>
+              </FadeIn>
             </div>
 
-            {(joinedYear != null || tasteMatch) && (
-              <p className="ppc__meta">
-                {joinedYear != null && (
+            {isOwnProfile ? (
+              (joinedYear != null || tasteMatch) && (
+                <p className="ppc__meta">
+                  {joinedYear != null && (
+                    <span className="ppc__since">Since {joinedYear}</span>
+                  )}
+                  {joinedYear != null && tasteMatch && (
+                    <span className="ppc__meta-sep" aria-hidden="true">
+                      {' · '}
+                    </span>
+                  )}
+                  {tasteMatch && <span className="ppc__match">{tasteMatch}</span>}
+                </p>
+              )
+            ) : (
+              <p className="ppc__meta ppc__meta--slot">
+                <FadeIn ready={joinedYear != null}>
                   <span className="ppc__since">Since {joinedYear}</span>
-                )}
+                </FadeIn>
                 {joinedYear != null && tasteMatch && (
                   <span className="ppc__meta-sep" aria-hidden="true">
                     {' · '}
                   </span>
                 )}
-                {tasteMatch && <span className="ppc__match">{tasteMatch}</span>}
+                {tasteMatch}
               </p>
             )}
           </div>

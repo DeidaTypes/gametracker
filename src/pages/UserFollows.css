@@ -256,6 +256,9 @@
 
 .follow-row__follow {
   flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   background: var(--color-brand-primary);
   color: var(--color-bg-primary);
   border: 1px solid var(--color-brand-primary);
@@ -267,9 +270,21 @@
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   min-height: 32px;
+  white-space: nowrap;
   transition: background var(--transition-fast),
     color var(--transition-fast),
     border-color var(--transition-fast);
+}
+
+/* Unknown follow state keeps the wider "Following" box, with no label. */
+.follow-row__follow--unknown {
+  background: transparent;
+  color: var(--color-text-primary);
+  border-color: var(--color-border);
+}
+
+.follow-row__follow-label--hidden {
+  visibility: hidden;
 }
 
 .follow-row__follow:active {
@@ -279,6 +294,11 @@
 .follow-row__follow:disabled {
   cursor: default;
   opacity: 0.6;
+}
+
+.follow-row__follow--unknown:disabled {
+  opacity: 1;
+  cursor: default;
 }
 
 .follow-row__follow--following {

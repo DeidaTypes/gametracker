@@ -572,6 +572,38 @@ function profileBlobFromPublicRow(row) {
   }
 }
 
+// Header-only shape from a follow-row tap. No counts, bio, or favorites —
+// those stay empty until the real profile row arrives.
+function profileBlobFromStub(stub) {
+  return {
+    displayName: stub.display_name || stub.username || '',
+    username: stub.username || '',
+    avatarUrl: stub.avatar_url || null,
+    id: stub.id || null,
+    bio: '',
+    socialLinks: {},
+    favoriteGames: [],
+    currentObsessions: [],
+    currentlyPlayingGame: null,
+    plusActive: false,
+    fromStub: true,
+  }
+}
+
+function matchingProfileStub(stub, paramUsername, paramUserId) {
+  if (!stub || typeof stub !== 'object') return null
+  if (paramUserId) {
+    const id = decodeURIComponent(paramUserId)
+    return stub.id && stub.id === id ? stub : null
+  }
+  if (paramUsername) {
+    const name = (stub.username || '').trim().toLowerCase()
+    const param = decodeURIComponent(paramUsername).trim().toLowerCase()
+    return name && name === param ? stub : null
+  }
+  return null
+}
+
 const NO_PLATFORM_ROWS = []
 
 function Profile() {
@@ -811,6 +843,11 @@ function Profile() {
     return isOwnProfile ? (getProfile() || initializeProfile()) : null
   })
 
+  // A follow-row tap carries just enough to paint the header while the
+  // real lookup is still in flight. It never becomes resolvedUser, so
+  // every profile read still waits on the same resolve as before.
+  const routeStub = matchingProfileStub(location.state?.profileStub, paramUsername, paramUserId)
+
   // Route param changed since the last render. Apply a cached visitor
   // (or clear to the skeleton) before paint so we never show user A's
   // hero on user B's URL.
@@ -835,6 +872,18 @@ function Profile() {
       setResolving(false)
       setUserNotFound(false)
       setProfile(getProfile() || initializeProfile())
+    } else if (routeStub && user?.id && routeStub.id === user.id) {
+      resolvedForKeyRef.current = paramKey
+      setResolvedUser(null)
+      setResolving(false)
+      setUserNotFound(false)
+      setProfile(getProfile() || initializeProfile())
+    } else if (routeStub) {
+      resolvedForKeyRef.current = paramKey
+      setResolvedUser(null)
+      setResolving(true)
+      setUserNotFound(false)
+      setProfile(profileBlobFromStub(routeStub))
     } else {
       resolvedForKeyRef.current = paramKey
       setResolvedUser(null)
@@ -1111,9 +1160,20 @@ function Profile() {
   } = useCachedResource(followKey, loadFollowCounts, { enabled: !!targetUserId })
   const followersCount = followData?.followers ?? 0
   const followingCount = followData?.following ?? 0
-  const following = followData?.amFollowing ?? false
-  // Numerals skeleton only when this profile has never been cached.
-  const followLoading = !!targetUserId && followData === undefined && !followError
+  const followLoaded = followData !== undefined
+  const following = followLoaded ? !!followData.amFollowing : false
+  const stubAmFollowing =
+    routeStub && typeof routeStub.amFollowing === 'boolean' ? routeStub.amFollowing : null
+  // While the follow read is in flight, show the value carried from the
+  // list when we have it. Never guess "Follow" and correct it later.
+  const followShown = followLoaded ? !!followData.amFollowing : stubAmFollowing
+  const followUnknown = !followLoaded && followShown == null
+  // Visitor counts stay in their reserved row until the read returns,
+  // including the moment before targetUserId exists (header painted
+  // from the tap stub). Own profile keeps the previous gate.
+  const followLoading = isOwnProfile
+    ? !!targetUserId && !followLoaded && !followError
+    : !followLoaded && !followError
 
   // Visitor Message button. Hidden only once can_message_user returns
   // false. A missing RPC (migration not applied yet) resolves true, so
@@ -1766,7 +1826,7 @@ function Profile() {
   }, [wrappedSharing, profile, user?.id])
 
   const handleFollowToggle = useCallback(async () => {
-    if (!targetUserId || isOwnProfile || followPending) return
+    if (!targetUserId || isOwnProfile || followPending || followData === undefined) return
     const wasFollowing = following
     hapticImpact('Light')
 
@@ -1812,7 +1872,7 @@ function Profile() {
     } finally {
       setFollowPending(false)
     }
-  }, [targetUserId, isOwnProfile, followPending, following, mutateFollows])
+  }, [targetUserId, isOwnProfile, followPending, following, followData, mutateFollows])
 
   /* ── Pin / Unpin / Reorder handlers (Sprint 6 P3) ─────────────── */
 
@@ -2011,9 +2071,10 @@ function Profile() {
 
   /* ── Loading state ────────────────────────────────────────────── */
 
-  // While the username → UUID resolution round-trip is in-flight, show
-  // the same skeleton to avoid a blank flash before the profile paints.
-  if (resolving || (!profile && !userNotFound)) {
+  // While the username → UUID resolution round-trip is in-flight and we
+  // have nothing to paint (no cache, no tap stub), show the skeleton.
+  // A stub already stored on `profile` paints the real header instead.
+  if (!profile && !userNotFound) {
     return (
       <div className="profile-page" aria-hidden="true">
         <div className="profile-header-sk">
@@ -2137,17 +2198,26 @@ function Profile() {
       <button
         type="button"
         className={`profile-ig-btn${
-          following
-            ? ' profile-ig-btn--secondary profile-ig-btn--following'
-            : ' profile-ig-btn--follow'
-        }`}
+          followUnknown
+            ? ' profile-ig-btn--pending'
+            : followShown
+              ? ' profile-ig-btn--secondary profile-ig-btn--following'
+              : ' profile-ig-btn--follow'
+        }${!followLoaded && !followUnknown ? ' profile-ig-btn--holding' : ''}`}
         onClick={handleFollowToggle}
-        disabled={followPending}
-        aria-pressed={following ? 'true' : 'false'}
-        aria-label={following ? 'Unfollow' : 'Follow'}
+        disabled={followPending || !followLoaded}
+        aria-busy={!followLoaded || undefined}
+        aria-pressed={followUnknown ? undefined : followShown ? 'true' : 'false'}
+        aria-label={
+          followUnknown ? 'Follow status' : followShown ? 'Unfollow' : 'Follow'
+        }
       >
-        {following && <LuCheck size={16} aria-hidden="true" />}{' '}
-        {following ? 'Following' : 'Follow'}
+        {followUnknown ? null : (
+          <>
+            {followShown && <LuCheck size={16} aria-hidden="true" />}{' '}
+            {followShown ? 'Following' : 'Follow'}
+          </>
+        )}
       </button>
       {showMessageAction && (
         <button
@@ -2229,7 +2299,9 @@ function Profile() {
           careerLoading={careerLoading}
           hasUnreadMessages={isOwnProfile && unreadCount > 0}
           onBack={() => navigate(-1)}
-          onOverflow={() => setOverflowSheetOpen(true)}
+          onOverflow={() => {
+            if (!profile.fromStub) setOverflowSheetOpen(true)
+          }}
           onMessages={() => navigate('/messages')}
           onAvatarClick={isOwnProfile ? () => setPhotoMenuOpen(true) : undefined}
           onFollowersClick={() => navigate(`/user/${profilePathSegment}/followers`)}
@@ -2307,6 +2379,8 @@ function Profile() {
           )}
         </ProfilePlayerCard>
 
+        {!profile.fromStub && (
+        <>
         {/* ═════════════════════════════════════════════════════════
             OVERFLOW SHEET (⋯) — self vs visitor get entirely different
             components. Own profile: Edit profile, Share profile,
@@ -2666,6 +2740,8 @@ function Profile() {
             year={goalProgress?.year ?? thisYear}
             current={goalProgress?.target ?? 0}
           />
+        )}
+        </>
         )}
       </div>
       </PullToRefresh>
