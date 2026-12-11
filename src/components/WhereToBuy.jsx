@@ -6,10 +6,18 @@ import {
   orderStoreLinks,
   summarizeStoreLinks,
 } from '../services/storeLinks'
+import { getSWR, peekSWR, subscribeSWR } from '../services/swrCache'
 import { hapticImpact } from '../utils/haptics'
 import { useMotionPreference } from '../hooks/useMotionPreference'
 import { MOTION } from '../motion/xMotion'
 import './WhereToBuy.css'
+
+// IGDB-backed, same window as the game page cache.
+const STORES_TTL_MS = 5 * 60 * 1000
+
+function storesCacheKey(gameId) {
+  return gameId ? `stores:${gameId}` : null
+}
 
 const STORAGE_KEY = 'cp.wtb.open'
 
@@ -78,36 +86,47 @@ function ExternalIcon({ className }) {
 export default function WhereToBuy({ gameId }) {
   const { reduced } = useMotionPreference()
   const [open, setOpen] = useState(readOpenPref)
-  const [rows, setRows] = useState([])
-  const [loading, setLoading] = useState(true)
+  const cacheKey = storesCacheKey(gameId)
+  const cachedRows = cacheKey ? peekSWR(cacheKey) : undefined
+  const [rows, setRows] = useState(() => (Array.isArray(cachedRows) ? cachedRows : []))
+  const [loading, setLoading] = useState(() => cacheKey != null && cachedRows === undefined)
 
   useEffect(() => {
+    if (!cacheKey) {
+      setRows([])
+      setLoading(false)
+      return undefined
+    }
     let cancelled = false
-    setLoading(true)
-    setRows([])
-
-    async function load() {
-      try {
+    const apply = (next) => {
+      if (cancelled || !Array.isArray(next)) return
+      setRows(next)
+      setLoading(false)
+    }
+    const unsub = subscribeSWR(cacheKey, apply)
+    if (peekSWR(cacheKey) === undefined) setLoading(true)
+    getSWR(
+      cacheKey,
+      async () => {
         const [links, platforms] = await Promise.all([
           getStoreLinks(gameId),
           getMyPlatforms(),
         ])
+        return orderStoreLinks(links, platforms)
+      },
+      { ttlMs: STORES_TTL_MS }
+    )
+      .then(apply)
+      .catch(() => {
         if (cancelled) return
-        setRows(orderStoreLinks(links, platforms))
-      } catch {
-        if (!cancelled) setRows([])
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
-    }
-
-    if (gameId) load()
-    else setLoading(false)
-
+        if (peekSWR(cacheKey) === undefined) setRows([])
+        setLoading(false)
+      })
     return () => {
       cancelled = true
+      unsub()
     }
-  }, [gameId])
+  }, [cacheKey, gameId])
 
   const toggleOpen = useCallback(() => {
     hapticImpact('Light')

@@ -13,10 +13,16 @@ import { getGameById } from '../services/igdb'
 import { getReviewsForGamePaginated } from '../services/reviewService'
 import { prefetchLikeStatesForReviews } from '../hooks/useLikeState'
 import { getCommentCountsForReviews } from '../services/commentService'
+import { getSWR, peekSWR } from '../services/swrCache'
 import { useAuth } from '../contexts/AuthContext'
 import './GameReviewsAll.css'
 
 const PAGE_SIZE = 20
+const REVIEWS_TTL_MS = 60 * 1000
+
+function reviewsCacheKey(gameId) {
+  return gameId ? `game-reviews:${gameId}:1` : null
+}
 
 // ── Shape adapter (same logic as GameDetail) ────────────────────────────────
 function toReviewCardShape(row, game, likeCounts, commentCounts) {
@@ -71,7 +77,8 @@ export default function GameReviewsAll() {
   const { user, profile } = useAuth()
 
   const [game, setGame] = useState(null)
-  const [reviews, setReviews] = useState([])
+  const cachedPage = peekSWR(reviewsCacheKey(gameId))
+  const [reviews, setReviews] = useState(() => cachedPage?.items || [])
   // Sprint 6 P0 — like count per visible review id. Grows as more
   // pages are loaded via the infinite-scroll sentinel.
   const [reviewLikeCounts, setReviewLikeCounts] = useState(() => new Map())
@@ -79,8 +86,8 @@ export default function GameReviewsAll() {
   // accumulated reviews list as the user scrolls.
   const [reviewCommentCounts, setReviewCommentCounts] = useState(() => new Map())
   const [page, setPage] = useState(1)
-  const [hasMore, setHasMore] = useState(true)
-  const [loadingInitial, setLoadingInitial] = useState(true)
+  const [hasMore, setHasMore] = useState(() => (cachedPage ? !!cachedPage.hasMore : true))
+  const [loadingInitial, setLoadingInitial] = useState(() => cachedPage === undefined)
   const [loadingMore, setLoadingMore] = useState(false)
   const [kebabOpen, setKebabOpen] = useState(false)
 
@@ -98,16 +105,22 @@ export default function GameReviewsAll() {
 
   // ── Fetch a page of reviews ────────────────────────────────────────────
   const fetchPage = useCallback(
-    async (pageNum) => {
+    async (pageNum, { force = false } = {}) => {
       if (isFetchingRef.current) return
       isFetchingRef.current = true
 
       try {
-        const { items, hasMore: more } = await getReviewsForGamePaginated({
-          gameId,
-          page: pageNum,
-          limit: PAGE_SIZE,
-        })
+        const { items, hasMore: more } = pageNum === 1
+          ? await getSWR(
+              reviewsCacheKey(gameId),
+              () => getReviewsForGamePaginated({ gameId, page: 1, limit: PAGE_SIZE }),
+              { ttlMs: REVIEWS_TTL_MS, force }
+            )
+          : await getReviewsForGamePaginated({
+              gameId,
+              page: pageNum,
+              limit: PAGE_SIZE,
+            })
         setReviews((prev) =>
           pageNum === 1 ? items : [...prev, ...items]
         )
@@ -149,9 +162,10 @@ export default function GameReviewsAll() {
     [gameId]
   )
 
-  // Initial load
+  // Initial load. A warm first page is already in state, so this must
+  // not flip the skeleton back on — that would shorten the page after
+  // the scroll restore had already measured it.
   useEffect(() => {
-    setLoadingInitial(true)
     fetchPage(1)
   }, [fetchPage])
 
@@ -209,7 +223,7 @@ export default function GameReviewsAll() {
   // ReviewComposer dispatches `reviewAdded`.
   useEffect(() => {
     const handleReviewAdded = () => {
-      fetchPage(1)
+      fetchPage(1, { force: true })
     }
     window.addEventListener('reviewAdded', handleReviewAdded)
     return () => window.removeEventListener('reviewAdded', handleReviewAdded)

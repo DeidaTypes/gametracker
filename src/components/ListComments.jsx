@@ -11,7 +11,7 @@ import {
   getListCommentLikeStates,
 } from '../services/listInteractionService'
 import { whenKeyboardSettled } from '../services/keyboardInset'
-import { peekSWR, subscribeSWR } from '../services/swrCache'
+import { getSWR, mutateSWR, peekSWR, subscribeSWR } from '../services/swrCache'
 import { useComposerLift } from '../hooks/useComposerLift'
 import { showToast } from './Toast'
 import { hapticImpact, hapticSuccess } from '../utils/haptics'
@@ -25,6 +25,17 @@ import CommentComposer from './comments/CommentComposer'
 import { ugcErrorMessage } from '../services/moderationService'
 import './forms/forms.css'
 import './ListComments.css'
+
+const COMMENTS_TTL_MS = 60 * 1000
+
+function commentsCacheKey(listId) {
+  return listId ? `list-comments:${listId}` : null
+}
+
+function cacheComments(listId, updater) {
+  const key = commentsCacheKey(listId)
+  if (key) mutateSWR(key, updater)
+}
 
 function scrollBehavior() {
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -60,8 +71,10 @@ export default function ListComments({ listId, currentUserId, isOwner, onUnsentC
   const navigate = useNavigate()
   const { user: authUser, profile } = useAuth()
   const [confirm, confirmSheet] = useConfirmSheet()
-  const [comments, setComments] = useState([])
-  const [loading, setLoading] = useState(true)
+  const commentsKey = commentsCacheKey(listId)
+  const cachedComments = commentsKey ? peekSWR(commentsKey) : undefined
+  const [comments, setComments] = useState(() => (Array.isArray(cachedComments) ? cachedComments : []))
+  const [loading, setLoading] = useState(() => commentsKey != null && cachedComments === undefined)
   const [draft, setDraft] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [composerError, setComposerError] = useState(null)
@@ -96,9 +109,10 @@ export default function ListComments({ listId, currentUserId, isOwner, onUnsentC
 
   const load = useCallback(async () => {
     if (!listId) return
-    setLoading(true)
-    const data = await getListComments(listId)
-    setComments(data)
+    const key = commentsCacheKey(listId)
+    if (peekSWR(key) === undefined) setLoading(true)
+    const data = await getSWR(key, () => getListComments(listId), { ttlMs: COMMENTS_TTL_MS })
+    setComments(Array.isArray(data) ? data : [])
     setLoading(false)
   }, [listId])
 
@@ -233,6 +247,7 @@ export default function ListComments({ listId, currentUserId, isOwner, onUnsentC
       __optimistic: true,
     }
     setComments((prev) => [...prev, optimistic])
+    cacheComments(listId, (prev) => [...(prev || []), optimistic])
     setDraft('')
     setReplyTo(null)
     requestAnimationFrame(scrollListIntoView)
@@ -242,8 +257,12 @@ export default function ListComments({ listId, currentUserId, isOwner, onUnsentC
       setComments((prev) =>
         prev.map((c) => (c.id === tempId ? confirmed : c))
       )
+      cacheComments(listId, (prev) =>
+        (prev || []).map((c) => (c.id === tempId ? confirmed : c))
+      )
     } catch (err) {
       setComments((prev) => prev.filter((c) => c.id !== tempId))
+      cacheComments(listId, (prev) => (prev || []).filter((c) => c.id !== tempId))
       const blocked = ugcErrorMessage(err)
       if (blocked) {
         setDraft((current) => current || trimmed)
@@ -263,6 +282,9 @@ export default function ListComments({ listId, currentUserId, isOwner, onUnsentC
     setComments((prev) => prev.filter(
       (c) => c.id !== comment.id && c.parent_comment_id !== comment.id
     ))
+    cacheComments(listId, (prev) => (prev || []).filter(
+      (c) => c.id !== comment.id && c.parent_comment_id !== comment.id
+    ))
     setReplyTo((current) => {
       if (!current) return current
       if (current.id === comment.id || current.parent_comment_id === comment.id) return null
@@ -275,7 +297,7 @@ export default function ListComments({ listId, currentUserId, isOwner, onUnsentC
       load()
       showToast("Couldn't delete comment", 'error', null, null, null, { sub: err?.message || 'Try again' })
     }
-  }, [confirm, load])
+  }, [confirm, load, listId])
 
   const openProfile = useCallback((comment) => {
     const username = comment?.users?.username || ''

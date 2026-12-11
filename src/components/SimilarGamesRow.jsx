@@ -2,12 +2,19 @@ import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { fetchSimilarGamesForRow } from '../services/igdb'
 import { getSizedImageUrl } from '../services/imageUtils'
+import { getSWR, peekSWR, subscribeSWR } from '../services/swrCache'
 import { getGameNavStub } from '../utils/gameNavStub'
 import ReservedSlot from './ReservedSlot'
 import './SimilarGamesRow.css'
 
 const COVER_W = 120
 const COVER_H = 180 // 2:3 aspect
+// Same window as the game page's IGDB cache (GameDetail GAME_TTL_MS).
+const SIMILAR_TTL_MS = 5 * 60 * 1000
+
+function similarCacheKey(gameId) {
+  return gameId ? `similar:${gameId}` : null
+}
 
 function CoverSkeleton() {
   return (
@@ -30,31 +37,52 @@ export default function SimilarGamesRow({
   fetchEnabled = true,
 }) {
   const navigate = useNavigate()
-  const [games, setGames] = useState([])
-  const [loading, setLoading] = useState(true)
+  const cacheKey = similarCacheKey(gameId)
+  const cached = cacheKey ? peekSWR(cacheKey) : undefined
+  const [games, setGames] = useState(() => (Array.isArray(cached) ? cached : []))
+  const [loading, setLoading] = useState(() => cached === undefined)
 
   useEffect(() => {
-    if (!fetchEnabled) return undefined
+    if (!cacheKey) return undefined
     let cancelled = false
-
-    async function load() {
-      setLoading(true)
-      try {
-        const results = await fetchSimilarGamesForRow(gameId, genreIds, themeIds, similarGameIds)
-        if (!cancelled) setGames(results)
-      } catch {
-        if (!cancelled) setGames([])
-      } finally {
-        if (!cancelled) setLoading(false)
+    const apply = (next) => {
+      if (cancelled || !Array.isArray(next)) return
+      setGames(next)
+      setLoading(false)
+    }
+    const unsub = subscribeSWR(cacheKey, apply)
+    if (!fetchEnabled) {
+      return () => {
+        cancelled = true
+        unsub()
       }
     }
+    // A warm row is already on screen. Don't flip back to skeletons —
+    // that collapses the page for a frame and the scroll restore clamps.
+    if (peekSWR(cacheKey) === undefined) setLoading(true)
+    getSWR(
+      cacheKey,
+      () => fetchSimilarGamesForRow(gameId, genreIds, themeIds, similarGameIds),
+      { ttlMs: SIMILAR_TTL_MS }
+    )
+      .then(apply)
+      .catch(() => {
+        if (cancelled) return
+        if (peekSWR(cacheKey) === undefined) setGames([])
+        setLoading(false)
+      })
+    return () => {
+      cancelled = true
+      unsub()
+    }
+  }, [fetchEnabled, cacheKey, gameId, genreIds, themeIds, similarGameIds])
 
-    load()
-    return () => { cancelled = true }
-  }, [fetchEnabled, gameId, genreIds, themeIds, similarGameIds])
-
-  const waiting = !fetchEnabled || loading
-  const empty = fetchEnabled && !loading && games.length === 0
+  const hasGames = games.length > 0
+  // A cached empty result is already known, so the row stays collapsed
+  // on the first frame instead of reserving skeletons and then shrinking.
+  const known = cacheKey != null && peekSWR(cacheKey) !== undefined
+  const waiting = !hasGames && !known && (!fetchEnabled || loading)
+  const empty = !hasGames && !waiting && (known || fetchEnabled)
 
   return (
     <ReservedSlot open={!empty}>
@@ -77,11 +105,8 @@ export default function SimilarGamesRow({
           )}
         </div>
         <div className="sgr-scroll" role="list" aria-label="More like this">
-          {waiting || empty
-            ? Array.from({ length: 8 }).map((_, i) => (
-                <CoverSkeleton key={i} />
-              ))
-            : games.map((game) => (
+          {hasGames
+            ? games.map((game) => (
                 <div key={game.id} className="sgr-item" role="listitem">
                   <button
                     className="sgr-cover-btn"
@@ -110,6 +135,9 @@ export default function SimilarGamesRow({
                     <p className="sgr-match">{Math.round(game.matchPercent)}% match</p>
                   )}
                 </div>
+              ))
+            : (waiting || empty) && Array.from({ length: 8 }).map((_, i) => (
+                <CoverSkeleton key={i} />
               ))
           }
         </div>

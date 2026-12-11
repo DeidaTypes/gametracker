@@ -612,9 +612,11 @@ function AnimatedRoutes({ location, navigationType, children, onEnterComplete, s
       idleMotion()
       beginContentHold()
       heldLayerKeyRef.current = incomingKey
+      // The page under a gesture reveal is not animating, so its deferred
+      // work starts on the first frame instead of after the slide.
       setLayers((prev) => compose(
         prev,
-        incomingFor(prev, { direction, enterMode: 'instant', deferWork: true }),
+        incomingFor(prev, { direction, enterMode: 'instant', deferWork: false }),
         null
       ))
       showTab(true)
@@ -647,7 +649,11 @@ function AnimatedRoutes({ location, navigationType, children, onEnterComplete, s
       const incoming = incomingFor(prev, {
         direction,
         enterMode: sliding ? 'instant' : 'animate',
-        deferWork: true,
+        // A push is the page that's sliding, so heavy work waits out the
+        // tween. A pop sits under the reveal with nothing animating on it,
+        // so the same work starts immediately and the page can reach its
+        // saved height before the cover lifts.
+        deferWork: pushing,
         role: pushing ? 'push-enter' : livePop ? 'pop-under' : null,
         motionGen: gen,
       })
@@ -1028,9 +1034,10 @@ function AppContent() {
   //   2. Once we do attempt it, we only ever WRITE scrollTop once. We
   //      poll scrollHeight (a read — never visible) each frame to ask
   //      "can this page hold the full saved offset yet?" and only when
-  //      the answer is yes do we perform the single, non-clamped write.
-  //      If RESTORE_WINDOW_MS passes without the page growing enough, we
-  //      give up and leave it at top — never a late, partial write.
+  //      the answer is yes do we perform that write. If RESTORE_WINDOW_MS
+  //      passes first, that one write is the deepest offset the page can
+  //      hold at that moment. Nothing writes again after the reveal lifts,
+  //      and a touch or wheel during the poll cancels it with no write.
   //
   // PUSH (and REPLACE) always reset to top, and now via useLayoutEffect
   // (before paint) rather than useEffect (after first paint), so a new
@@ -1125,6 +1132,9 @@ function AppContent() {
 
       attemptedKeysRef.current.add(key)
 
+      // HOLD_CAP_MS in backTransition.js is 700, so this is not raised
+      // to 1200 — a write past the cap would land after the cover lifts.
+      // A warm page settles on the first frames, while the cover is up.
       const RESTORE_WINDOW_MS = 800
       const deadline = performance.now() + RESTORE_WINDOW_MS
       let frame = 0
@@ -1154,7 +1164,11 @@ function AppContent() {
           return
         }
         if (performance.now() > deadline) {
-          stop() // gave up — stays at top, which reads as correct, not broken
+          // Deepest offset the page can hold right now. One write, then
+          // the reveal is free to lift. A later growth does not scroll.
+          const reachable = Math.max(0, el.scrollHeight - el.clientHeight)
+          el.scrollTop = Math.min(saved, reachable)
+          stop()
           return
         }
         frame = requestAnimationFrame(poll)
