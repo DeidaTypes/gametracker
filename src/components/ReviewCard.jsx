@@ -11,6 +11,7 @@ import {
   HiOutlineFlag,
 } from 'react-icons/hi'
 import { LuPin, LuPinOff } from 'react-icons/lu'
+import { PenLine } from 'lucide-react'
 import StarRatingDisplay from './StarRatingDisplay'
 import Pressable from './Pressable'
 import Avatar from './Avatar'
@@ -90,9 +91,9 @@ const LIFE_LABELS = {
  * /profilerow — those surfaces keep the layouts below.
  *
  * variant="profilerow" is the compact row used by the Profile Reviews
- * tab. It is the only variant that is not a bounded <ReviewCardShell/>
- * card: that tab is a dense list, so rows carry a bottom hairline and
- * the surrounding surface belongs to the tab, not the row.
+ * tab. It is not a bounded <ReviewCardShell/> card: that tab is a dense
+ * list, so rows carry a bottom hairline and the surrounding surface
+ * belongs to the tab, not the row.
  *   1. Cover thumbnail, left
  *   2. Game title
  *   3. Star rating + vibe label as green (--accent-review) inline text
@@ -109,6 +110,14 @@ const LIFE_LABELS = {
  * All markup/styling for this variant lives behind `variant === 'gamedetail'`
  * checks and a scoped `review-card--gamedetail` class, so it cannot affect
  * the other variants.
+ *
+ * variant="cardrow" is that same header (avatar, name, time, stars),
+ * body, and like / comment row, rendered on a motion.article with no
+ * shell chrome so several rows can share one card. A row whose body is
+ * empty after trim is the header line only (30px avatar, no like or
+ * comment); tapping it opens the author's profile. The viewer's own
+ * row shows a "You" pill instead of "Your review", and an own row with
+ * no body also offers "Add a few words", which calls onEdit.
  *
  * Color extraction reuses the Sprint 4 P8 infrastructure
  * (`getDominantColor` from src/services/colorExtract.js), which is already
@@ -157,7 +166,7 @@ function ReviewCard({
   // Detail drops the tinted panel, so it never needs a swatch.
   useEffect(() => {
     let cancelled = false
-    if (variant === 'detail' || !coverThumbUrl) return undefined
+    if (variant === 'detail' || variant === 'cardrow' || !coverThumbUrl) return undefined
     getDominantColor(coverThumbUrl).then((c) => {
       if (!cancelled && c) setColor(c)
     })
@@ -249,8 +258,7 @@ function ReviewCard({
     navigate(`/game/${review.game.id}`, { state: getGameNavStub(review.game) })
   }
 
-  const handleAuthorClick = (e) => {
-    e.stopPropagation()
+  const openAuthorProfile = () => {
     const username = review.author.username
     const userId = review.author.userId || review.userId
     const target = username
@@ -266,6 +274,11 @@ function ReviewCard({
     }
   }
 
+  const handleAuthorClick = (e) => {
+    e.stopPropagation()
+    openAuthorProfile()
+  }
+
   // The CSS gradient reads --dominant-rgb as space-separated channels so
   // the rgba(... / alpha) modern syntax can compose alpha at use sites.
   const dominantStyle = color
@@ -273,7 +286,11 @@ function ReviewCard({
     : undefined
 
   // detail variant: no body clamping, card is not a tappable button
-  const clampClass = variant === 'compact' ? 'clamp-3' : variant === 'detail' ? '' : 'clamp-5'
+  const clampClass =
+    variant === 'compact' ? 'clamp-3'
+    : variant === 'detail' ? ''
+    : variant === 'cardrow' ? 'clamp-4'
+    : 'clamp-5'
   // likeState.count is now the canonical, Supabase-backed count
   // (seeded by parents via prefetchLikeStatesForReviews); the
   // review.likeCount fallback keeps demo / dev fixtures rendering.
@@ -460,15 +477,20 @@ function ReviewCard({
     </div>
   )
 
-  // profilerow is the one variant without card chrome, so it renders the
-  // motion root directly instead of through the shared shell.
-  const Root = variant === 'profilerow' ? motion.article : ReviewCardShell
+  // profilerow and cardrow have no card chrome of their own, so they
+  // render the motion root directly instead of through the shared shell.
+  // A cardrow with no body opens the author, the same path as the name.
+  const cardrowBare = variant === 'cardrow' && !String(review.body || '').trim()
+  const chromeless = variant === 'profilerow' || variant === 'cardrow'
+  const Root = chromeless ? motion.article : ReviewCardShell
   const rootProps = {
-    ...(variant === 'profilerow' ? {} : { as: motion.article }),
+    ...(chromeless ? {} : { as: motion.article }),
     className: [
       'review-card',
       variant === 'gamedetail' && 'review-card--gamedetail',
       variant === 'profilerow' && 'review-card--profilerow',
+      variant === 'cardrow' && 'review-card--cardrow',
+      cardrowBare && 'review-card--cardrow-bare',
       variant === 'detail' && 'review-card--detail',
     ]
       .filter(Boolean)
@@ -476,19 +498,39 @@ function ReviewCard({
     initial: reduced ? false : { opacity: 0 },
     animate: reduced ? undefined : { opacity: 1 },
     transition: { duration: 0.2 },
-    onClick: variant === 'detail' ? undefined : goToReview,
+    onClick: variant === 'detail' ? undefined : (e) => {
+      if (variant === 'cardrow') {
+        const el = e.target instanceof Element ? e.target : e.target?.parentElement
+        // Heart, comment, name, avatar, and "Add a few words" are their
+        // own buttons. The row's tap must not also fire.
+        if (el?.closest?.('button, a')) return
+        if (cardrowBare) {
+          openAuthorProfile()
+          return
+        }
+      }
+      goToReview()
+    },
     role: variant === 'detail' ? undefined : 'button',
     tabIndex: variant === 'detail' ? undefined : 0,
     onKeyDown:
       variant === 'detail'
         ? undefined
-        : (e) => { if (e.key === 'Enter' || e.key === ' ') goToReview() },
+        : (e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return
+            if (variant === 'cardrow' && e.target !== e.currentTarget) return
+            if (cardrowBare) {
+              openAuthorProfile()
+              return
+            }
+            goToReview()
+          },
   }
 
   return (
     <>
     <Root {...rootProps}>
-      {showOwnPill && variant !== 'profilerow' && (
+      {showOwnPill && variant !== 'profilerow' && variant !== 'cardrow' && (
         <div className="review-card__own-pill">Your review</div>
       )}
 
@@ -661,6 +703,58 @@ function ReviewCard({
           <div className="review-card__gd-footer">
             {likeButton}
             {commentButton}
+          </div>
+        </>
+      ) : variant === 'cardrow' ? (
+        <>
+          <button
+            type="button"
+            className="review-card__gd-avatar-btn"
+            onClick={handleAuthorClick}
+          >
+            <Avatar
+              user={review.author}
+              size="sm"
+              className="review-card__gd-avatar"
+            />
+          </button>
+          <div className="review-card__cardrow-main">
+            <div className="review-card__cardrow-head">
+              <div className="review-card__cardrow-id">
+                <button
+                  type="button"
+                  className="review-card__gd-name"
+                  onClick={handleAuthorClick}
+                >
+                  {review.author.displayName || review.author.username || 'Anonymous'}
+                </button>
+                {showOwnPill && <span className="review-card__cardrow-you">You</span>}
+                <PlusBadge active={review.author.plusActive} />
+                <StreakFlair milestoneDays={review.author.highestStreakMilestone} />
+                {gdMeta && <span className="review-card__gd-meta">{gdMeta}</span>}
+              </div>
+              <StarRatingDisplay rating={review.rating} size="xs" />
+            </div>
+            {!cardrowBare && bodyContent}
+            {!cardrowBare && (
+              <div className="review-card__gd-footer">
+                {likeButton}
+                {commentButton}
+              </div>
+            )}
+            {cardrowBare && (isOwn || showOwnPill) && (
+              <button
+                type="button"
+                className="review-card__cardrow-add"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onEdit?.(review)
+                }}
+              >
+                <PenLine size={14} strokeWidth={2} aria-hidden="true" />
+                Add a few words
+              </button>
+            )}
           </div>
         </>
       ) : (

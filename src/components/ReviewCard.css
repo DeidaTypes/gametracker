@@ -909,3 +909,193 @@
     animation: none;
   }
 }
+
+/* =====================================================
+   VARIANT: cardrow — a row inside TopReviewsCard
+   ---------------------------------------------------------------
+   Same header / body / like / comment pieces as gamedetail, with no
+   card chrome: the parent card owns the surface. A hairline inset
+   16px separates rows. Written rows are 14px tall in the padding;
+   a row with no body is the header line only.
+   ===================================================== */
+
+.review-card--cardrow {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-12);
+  width: 100%;
+  border: none;
+  background: none;
+  text-align: left;
+  /* Approved checkpoint padding, off the 4px grid on purpose. */
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  padding: 14px var(--space-16);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.review-card--cardrow-bare {
+  align-items: center;
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  padding: 11px var(--space-16);
+}
+
+.review-card--cardrow::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: var(--space-16);
+  right: var(--space-16);
+  height: 1px;
+  background: var(--border-subtle);
+}
+
+.review-card--cardrow:active:not(:has(button:active)) {
+  background: color-mix(in srgb, var(--text-primary) 4%, transparent);
+}
+
+.review-card--cardrow .review-card__gd-avatar-btn {
+  display: flex;
+  flex: none;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.review-card--cardrow-bare .avatar {
+  width: 30px;
+  height: 30px;
+  font-size: 12px;
+}
+
+.review-card__cardrow-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.review-card--cardrow-bare .review-card__cardrow-main {
+  gap: var(--space-4);
+}
+
+.review-card__cardrow-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.review-card__cardrow-id {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.review-card--cardrow .review-card__gd-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.review-card__cardrow-you {
+  flex: none;
+  padding: var(--space-4) var(--space-8);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  color: var(--theme-primary-ink);
+  font-family: var(--font-body);
+  font-size: var(--font-size-label);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.2;
+}
+
+.review-card--cardrow .review-card__gd-meta {
+  flex: none;
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: var(--font-size-caption);
+}
+
+.review-card--cardrow .star-rating-display {
+  flex-shrink: 0;
+}
+
+.review-card--cardrow .star-rating__layer--fill {
+  filter: none;
+}
+
+.review-card--cardrow .review-card__body .clamp-4 {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.review-card--cardrow .review-card__gd-footer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.review-card--cardrow .review-card__gd-footer button {
+  background: none;
+  border: none;
+  padding: var(--space-4) 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  font-family: var(--font-body);
+  cursor: pointer;
+}
+
+.review-card--cardrow .review-card__gd-footer button svg {
+  width: 14px;
+  height: 14px;
+}
+
+.review-card--cardrow .review-card__gd-footer button[aria-pressed='true'] {
+  color: var(--accent);
+}
+
+.review-card__cardrow-add {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  color: var(--theme-primary-ink);
+  font-family: var(--font-body);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-caption);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.review-card__cardrow-add svg {
+  flex: none;
+}

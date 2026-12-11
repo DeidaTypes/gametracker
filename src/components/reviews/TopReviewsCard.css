@@ -1,0 +1,171 @@
+/* ============================================================
+   Top Reviews — one card.
+   Same surface, border, and radius as ReviewCardShell. The Bold
+   tint matches html[data-look="bold"] .review-card-shell (bold.css):
+   --card-tint-review, --card-edge-review, --card-sheen.
+   ============================================================ */
+
+.trc {
+  background: var(--color-bg-tertiary);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+html[data-look="bold"] .game-detail .trc {
+  background: var(--card-tint-review);
+  border-color: transparent;
+  box-shadow:
+    inset 0 0 0 1px var(--card-edge-review),
+    inset 0 1px 0 var(--card-sheen);
+}
+
+.trc__sum {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-16);
+  padding: var(--space-16);
+}
+
+.trc__avg {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.trc__score {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 40px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.trc__line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.trc__line--on {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.trc__spread {
+  flex: 1;
+  min-width: 0;
+}
+
+.trc__bars {
+  display: flex;
+  align-items: flex-end;
+  height: 52px;
+  /* Approved spread: 3px between half-star bars, not a grid step. */
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  gap: 3px;
+}
+
+.trc__bar {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.trc__bar:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.trc__bar-fill {
+  display: block;
+  width: 100%;
+  border-radius: 4px 4px 2px 2px;
+  background: color-mix(in srgb, var(--text-primary) 20%, transparent);
+  transform-origin: bottom;
+  transition: background-color var(--motion-tab-out) var(--ease-fade);
+}
+
+.trc__bar--zero .trc__bar-fill {
+  background: color-mix(in srgb, var(--text-primary) 9%, transparent);
+}
+
+.trc__bar--mine .trc__bar-fill {
+  background: var(--accent);
+}
+
+.trc__bar--sel .trc__bar-fill {
+  background: var(--star);
+}
+
+.trc--pending .trc__bar-fill {
+  transform: scaleY(0);
+}
+
+.trc--risen .trc__bar-fill {
+  animation: trc-bar-rise var(--motion-slide) var(--ease-move) both;
+  animation-delay: calc(var(--i, 0) * 28ms);
+}
+
+@keyframes trc-bar-rise {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+
+.trc__ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: var(--space-4);
+  font-family: var(--font-body);
+  font-size: var(--font-size-label);
+  line-height: 1;
+  letter-spacing: 1px;
+  color: var(--star);
+}
+
+.trc__row {
+  transition: opacity var(--motion-tab-out) var(--ease-fade);
+}
+
+.trc__row--dim {
+  opacity: 0.32;
+}
+
+/* The flat gold fill. The shared star component's drop-shadow is a
+   warm glow; this card keeps the --star ink without it. */
+.trc .star-rating__layer--fill {
+  filter: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trc--pending .trc__bar-fill,
+  .trc--risen .trc__bar-fill {
+    animation: none;
+    transform: none;
+  }
+}
+
+body[data-reduce-motion='true'] .trc--pending .trc__bar-fill,
+body[data-reduce-motion='true'] .trc--risen .trc__bar-fill {
+  animation: none;
+  transform: none;
+}

@@ -7,7 +7,7 @@ import { getDominantColor, getGameSwatches } from '../services/colorExtract'
 import { useGameColor } from '../contexts/GameColorContext'
 import { useTransitionComplete } from '../components/PageTransition'
 import { runAfterSlide } from '../motion/xMotion'
-import ReviewCard from '../components/ReviewCard'
+import TopReviewsCard, { pickTopReviewRows } from '../components/reviews/TopReviewsCard'
 import { STATUS_TILES } from '../components/AddToListButton'
 import StatusChip, { STATUS_META } from '../components/StatusChip'
 import SharedCover, { getRecentCoverImage } from '../components/SharedCover'
@@ -688,6 +688,18 @@ function GameDetail() {
   const ownReviewShape = ownReviewRow
     ? toReviewCardShape(ownReviewRow, game, reviewLikeCounts, reviewCommentCounts)
     : null
+  // Own entry stays in the card even when the newest-20 list missed it
+  // (the cached row is already loaded for the rating tag). Nothing is
+  // picked until the social block has actually arrived, so a cold load
+  // doesn't flash the viewer's row in place of the empty state.
+  const shapedReviews = reviews.map((row) =>
+    toReviewCardShape(row, game, reviewLikeCounts, reviewCommentCounts)
+  )
+  const shapedPool =
+    ownReviewShape && !shapedReviews.some((row) => row.id === ownReviewShape.id)
+      ? [ownReviewShape, ...shapedReviews]
+      : shapedReviews
+  const topReviewRows = social ? pickTopReviewRows(shapedPool, user?.id) : []
   const showCircleCard = circleHasRows || followedPeople.length > 0
 
   const effectiveColor = getEffectiveColor(dominantColor)
@@ -953,67 +965,31 @@ function GameDetail() {
             )}
           </div>
 
-          {(() => {
-            const ownReview = reviews.find(r => r.user_id === user?.id)
-            const othersTop = reviews
-              .filter(r => r.user_id !== user?.id)
-              .sort(
-                (a, b) =>
-                  (reviewLikeCounts.get(b.id) || 0) -
-                  (reviewLikeCounts.get(a.id) || 0)
-              )
-              .slice(0, ownReview ? 4 : 5)
-
-            if (!ownReview && othersTop.length === 0) {
-              return (
-                <div className="gd-reviews-empty">
-                  <span className="gd-reviews-empty-tile" aria-hidden="true">
-                    <PenLine size={20} strokeWidth={1.8} />
-                  </span>
-                  <span className="gd-reviews-empty-text">
-                    <span className="gd-reviews-empty-title">No reviews yet</span>
-                    <span className="gd-reviews-empty-sub">Be the first</span>
-                  </span>
-                  <button
-                    className="gd-reviews-empty-cta"
-                    onClick={() => setComposeSheetOpen(true)}
-                  >
-                    Write a review
-                  </button>
-                </div>
-              )
-            }
-
-            const visibleRows = [
-              ...(ownReview ? [ownReview] : []),
-              ...othersTop,
-            ]
-
-            return (
-              <div className="gd-top-reviews-list">
-                {visibleRows.map((row) => {
-                  const shaped = toReviewCardShape(
-                    row,
-                    game,
-                    reviewLikeCounts,
-                    reviewCommentCounts
-                  )
-                  const own = row.user_id === user?.id
-                  return (
-                    <div key={row.id} id={`review-${row.id}`}>
-                      <ReviewCard
-                        review={shaped}
-                        variant="gamedetail"
-                        showOwnPill={own}
-                        isOwn={own}
-                        onEdit={openReviewComposer}
-                      />
-                    </div>
-                  )
-                })}
-              </div>
-            )
-          })()}
+          {topReviewRows.length === 0 ? (
+            <div className="gd-reviews-empty">
+              <span className="gd-reviews-empty-tile" aria-hidden="true">
+                <PenLine size={20} strokeWidth={1.8} />
+              </span>
+              <span className="gd-reviews-empty-text">
+                <span className="gd-reviews-empty-title">No reviews yet</span>
+                <span className="gd-reviews-empty-sub">Be the first</span>
+              </span>
+              <button
+                className="gd-reviews-empty-cta"
+                onClick={() => setComposeSheetOpen(true)}
+              >
+                Write a review
+              </button>
+            </div>
+          ) : (
+            <TopReviewsCard
+              rows={topReviewRows}
+              ratingDist={ratingDist}
+              ownRating={myRating}
+              userId={user?.id}
+              onEdit={openReviewComposer}
+            />
+          )}
         </div>
 
         {/* Your Circle — one card: friends playing now, circle rank and

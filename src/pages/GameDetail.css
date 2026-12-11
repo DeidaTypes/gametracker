@@ -587,14 +587,6 @@ html[data-app-theme="paper"] .gd-hero::after {
   color: var(--accent-hover);
 }
 
-/* Vertical stack of ReviewCards — shared shell gap, consistent with
-   every other review-display surface (Home, Explore, Profile, thread). */
-.gd-top-reviews-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--section-gap);
-}
-
 /* Top Reviews, empty: one card row with a text link to the composer. */
 .gd-reviews-empty {
   display: flex;
