@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { LuLink, LuSend, LuShare2 } from 'react-icons/lu'
 import MenuSheet from './MenuSheet'
 import DmShareSheet from './DmShareSheet'
+import { MOTION } from '../motion/xMotion'
 import { showToast } from './Toast'
 import { siteLink } from '../config/site'
 import { shareContent } from '../utils/share'
@@ -105,6 +106,7 @@ export default function ShareMenu({
   onSendOpenChange,
 }) {
   const [dmOpen, setDmOpen] = useState(false)
+  const [dmQueued, setDmQueued] = useState(false)
 
   const reportSendOpen = useRef(onSendOpenChange)
   reportSendOpen.current = onSendOpenChange
@@ -117,6 +119,20 @@ export default function ShareMenu({
     }
     reportSendOpen.current?.(dmOpen)
   }, [dmOpen])
+
+  useEffect(() => {
+    if (!dmQueued || isOpen) return undefined
+    const id = window.setTimeout(() => {
+      setDmOpen(true)
+      setDmQueued(false)
+    }, MOTION.sheetOut)
+    return () => window.clearTimeout(id)
+  }, [dmQueued, isOpen])
+
+  const openDmPicker = () => {
+    onClose()
+    setDmQueued(true)
+  }
 
   const url = siteLink(kind, id, { title, subtitle, covers })
   const linkable = !!canLink && !!url
@@ -155,7 +171,7 @@ export default function ShareMenu({
     {
       icon: <LuSend size={18} />,
       label: 'Send in Checkpoint',
-      onClick: () => setDmOpen(true),
+      onClick: openDmPicker,
     },
     ...(extraItems?.length ? [{ divider: true }, ...extraItems] : []),
   ]
@@ -173,6 +189,7 @@ export default function ShareMenu({
         isOpen={dmOpen}
         onClose={() => setDmOpen(false)}
         attachment={attachment}
+        layer={layer}
       />
     </>
   )
