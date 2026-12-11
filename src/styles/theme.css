@@ -1036,7 +1036,7 @@ html[data-app-theme="light"] {
 
 html[data-app-theme="sky"] {
   --theme-base: #c2dffe;
-  --theme-surface: #eaf3fd;
+  --theme-surface: #d1e7fe;
   --theme-surface-2: #abd4fd;
   --theme-line: rgba(20, 70, 130, 0.16);
   --theme-text: #0b2340;
@@ -1058,7 +1058,7 @@ html[data-app-theme="sky"] {
   --theme-g4: #e0558f;
   --theme-glow: rgba(0, 97, 215, 0.40);
   --theme-glow-2: rgba(95, 31, 254, 0.30);
-  --theme-nav-bg: rgba(234, 243, 253, 0.94);
+  --theme-nav-bg: rgba(209, 231, 254, 0.94);
   --theme-shadow: 0 1px 2px rgba(11, 35, 64, 0.06), 0 6px 16px rgba(11, 35, 64, 0.07);
   --auth-accent: var(--theme-primary);
   --auth-on-accent: var(--theme-on-primary);
@@ -1066,7 +1066,7 @@ html[data-app-theme="sky"] {
 
 html[data-app-theme="pink"] {
   --theme-base: #fec8da;
-  --theme-surface: #fdebf1;
+  --theme-surface: #fed6e3;
   --theme-surface-2: #feb5ce;
   --theme-line: rgba(120, 30, 60, 0.16);
   --theme-text: #35121f;
@@ -1088,7 +1088,7 @@ html[data-app-theme="pink"] {
   --theme-g4: #3b8fd9;
   --theme-glow: rgba(210, 6, 96, 0.40);
   --theme-glow-2: rgba(123, 28, 243, 0.30);
-  --theme-nav-bg: rgba(253, 235, 241, 0.94);
+  --theme-nav-bg: rgba(254, 214, 227, 0.94);
   --theme-shadow: 0 1px 2px rgba(60, 10, 30, 0.05), 0 6px 16px rgba(60, 10, 30, 0.06);
   --auth-accent: var(--theme-primary);
   --auth-on-accent: var(--theme-on-primary);
@@ -1096,7 +1096,7 @@ html[data-app-theme="pink"] {
 
 html[data-app-theme="cream"] {
   --theme-base: #f5ecd7;
-  --theme-surface: #fffaf0;
+  --theme-surface: #f8f1e1;
   --theme-surface-2: #ebdfc6;
   --theme-line: rgba(70, 50, 20, 0.14);
   --theme-text: #2a2217;
@@ -1118,7 +1118,7 @@ html[data-app-theme="cream"] {
   --theme-g4: #4c93a0;
   --theme-glow: rgba(3, 90, 158, 0.24);
   --theme-glow-2: rgba(149, 42, 141, 0.16);
-  --theme-nav-bg: rgba(255, 250, 240, 0.94);
+  --theme-nav-bg: rgba(248, 241, 225, 0.94);
   --theme-shadow: 0 1px 2px rgba(60, 40, 10, 0.06), 0 6px 16px rgba(60, 40, 10, 0.06);
   --auth-accent: var(--theme-primary);
   --auth-on-accent: var(--theme-on-primary);
@@ -1246,7 +1246,7 @@ html[data-app-theme="cherry"] {
 
 html[data-app-theme="lavender"] {
   --theme-base: #e5dafd;
-  --theme-surface: #f6f3fe;
+  --theme-surface: #ece3fe;
   --theme-surface-2: #d8c9fd;
   --theme-line: rgba(60, 30, 110, 0.14);
   --theme-text: #1e1433;
@@ -1268,7 +1268,7 @@ html[data-app-theme="lavender"] {
   --theme-g4: #3b8fd9;
   --theme-glow: rgba(112, 26, 247, 0.40);
   --theme-glow-2: rgba(190, 0, 126, 0.30);
-  --theme-nav-bg: rgba(246, 243, 254, 0.94);
+  --theme-nav-bg: rgba(236, 227, 254, 0.94);
   --theme-shadow: 0 1px 2px rgba(40, 20, 80, 0.06), 0 6px 16px rgba(40, 20, 80, 0.07);
   --auth-accent: var(--theme-primary);
   --auth-on-accent: var(--theme-on-primary);
@@ -1276,7 +1276,7 @@ html[data-app-theme="lavender"] {
 
 html[data-app-theme="sage"] {
   --theme-base: #d1e7c4;
-  --theme-surface: #eafae0;
+  --theme-surface: #dcedd3;
   --theme-surface-2: #bbdca8;
   --theme-line: rgba(30, 60, 30, 0.15);
   --theme-text: #16241a;
@@ -1298,7 +1298,7 @@ html[data-app-theme="sage"] {
   --theme-g4: #c04a7a;
   --theme-glow: rgba(11, 111, 60, 0.40);
   --theme-glow-2: rgba(152, 40, 162, 0.30);
-  --theme-nav-bg: rgba(234, 250, 224, 0.94);
+  --theme-nav-bg: rgba(220, 237, 211, 0.94);
   --theme-shadow: 0 1px 2px rgba(20, 40, 20, 0.07), 0 6px 16px rgba(20, 40, 20, 0.07);
   --auth-accent: var(--theme-primary);
   --auth-on-accent: var(--theme-on-primary);
@@ -1306,7 +1306,7 @@ html[data-app-theme="sage"] {
 
 html[data-app-theme="lemonade"] {
   --theme-base: #feed5e;
-  --theme-surface: #fffae2;
+  --theme-surface: #fef286;
   --theme-surface-2: #f6e00d;
   --theme-line: rgba(70, 60, 0, 0.16);
   --theme-text: #1c1a0b;
@@ -1328,7 +1328,7 @@ html[data-app-theme="lemonade"] {
   --theme-g4: #2a86c9;
   --theme-glow: rgba(60, 7, 216, 0.40);
   --theme-glow-2: rgba(188, 3, 123, 0.30);
-  --theme-nav-bg: rgba(255, 250, 226, 0.94);
+  --theme-nav-bg: rgba(254, 242, 134, 0.94);
   --theme-shadow: 0 1px 2px rgba(60, 50, 0, 0.07), 0 6px 16px rgba(60, 50, 0, 0.07);
   --auth-accent: var(--theme-primary);
   --auth-on-accent: var(--theme-on-primary);
@@ -1435,7 +1435,9 @@ html[data-app-theme="paper"] {
   --pcard-shadow: 0 18px 36px rgba(40, 30, 10, 0.14), 0 1px 2px rgba(40, 30, 10, 0.08);
   --pcard-sheen: 0.28;
   --pulse-wash: 0.2;
-  --card-sheen: rgba(255, 255, 255, 0.7);
+  /* Softer than dark themes' rim: at 0.7 it read as a white border on the
+     tinted light-theme cards. */
+  --card-sheen: rgba(255, 255, 255, 0.4);
   --card-shade: rgba(15, 20, 40, 0.3);
 
   /* Bottom-nav glass, light variants. Dark ink on a lighter tint. */

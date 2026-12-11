@@ -248,3 +248,20 @@ html[data-look="bold"] .follows-page .follow-row {
   background: var(--card-tint-journal);
   box-shadow: inset 0 0 0 1px var(--card-edge-journal);
 }
+/* ── Light themes: review cards in the theme's own color ──
+   Green mixed into a pale pink or blue card read as a gray edge and a gray
+   corner. On light themes the review wash and edge follow the app color;
+   green stays on review buttons and marks. */
+html[data-look="bold"]:is(
+    [data-app-theme="light"],
+    [data-app-theme="sky"],
+    [data-app-theme="pink"],
+    [data-app-theme="cream"],
+    [data-app-theme="lavender"],
+    [data-app-theme="sage"],
+    [data-app-theme="lemonade"],
+    [data-app-theme="paper"]
+  ) {
+  --card-tint-review: var(--card-tint-app);
+  --card-edge-review: var(--card-edge-app);
+}

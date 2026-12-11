@@ -18,12 +18,12 @@ export const THEMES = Object.freeze({
   volt: theme('dark', '#0a1104', '#191f01', '#c6ff2e'),
   cherry: theme('dark', '#220011', '#3a0120', '#ff5c8a'),
   light: theme('light', '#edf2fd', '#ffffff', '#135cfe'),
-  sky: theme('light', '#c2dffe', '#eaf3fd', '#0061d7'),
-  pink: theme('light', '#fec8da', '#fdebf1', '#d20660'),
-  cream: theme('light', '#f5ecd7', '#fffaf0', '#035a9e'),
-  lavender: theme('light', '#e5dafd', '#f6f3fe', '#701af7'),
-  sage: theme('light', '#d1e7c4', '#eafae0', '#0b6f3c'),
-  lemonade: theme('light', '#feed5e', '#fffae2', '#3c07d8'),
+  sky: theme('light', '#c2dffe', '#d1e7fe', '#0061d7'),
+  pink: theme('light', '#fec8da', '#fed6e3', '#d20660'),
+  cream: theme('light', '#f5ecd7', '#f8f1e1', '#035a9e'),
+  lavender: theme('light', '#e5dafd', '#ece3fe', '#701af7'),
+  sage: theme('light', '#d1e7c4', '#dcedd3', '#0b6f3c'),
+  lemonade: theme('light', '#feed5e', '#fef286', '#3c07d8'),
   paper: theme('light', '#f4f3f0', '#ffffff', '#1a1a1a'),
 })
 

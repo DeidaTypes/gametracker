@@ -19,7 +19,11 @@
   /* Sticky header sits at scroll-top — reserve the notch/Dynamic Island
      inset so the back button doesn't render into the status bar. */
   padding-top: calc(12px + var(--safe-area-inset-top));
-  background: var(--bg-surface);
+  /* Page color, frosted, like every other page header. The card color made
+     it a separate band once light-theme cards took the theme's tint. */
+  background: color-mix(in srgb, var(--bg-base) 78%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  backdrop-filter: blur(16px) saturate(1.2);
   border-bottom: 1px solid var(--border-subtle);
   position: sticky;
   top: 0;

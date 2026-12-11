@@ -79,7 +79,7 @@ test('shareThemeVars maps a theme and derives the two inks', () => {
   const pink = shareThemeVars('pink')
   assert.deepEqual(Object.keys(pink), KEYS)
   assert.equal(pink['--share-bg'], '#fec8da')
-  assert.equal(pink['--share-surface'], '#fdebf1')
+  assert.equal(pink['--share-surface'], '#fed6e3')
   assert.equal(pink['--share-primary'], '#d20660')
   assert.equal(pink['--share-review'], '#0e8069')
   assert.equal(pink['--share-journal'], '#7b1cf3')
