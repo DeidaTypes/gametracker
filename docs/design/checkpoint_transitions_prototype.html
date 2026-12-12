@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Checkpoint · Screen transitions, now vs new</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+body{font-family:'DM Sans',system-ui,sans-serif;background:#0d0f14;color:#e9ecf3;line-height:1.4;padding:20px 16px 60px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent;text-align:left}
+button:focus-visible{outline:2px solid #7fb0ff;outline-offset:2px}
+.wrap{max-width:900px;margin:0 auto;display:grid;grid-template-columns:minmax(0,390px) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:820px){.wrap{grid-template-columns:minmax(0,390px);justify-content:center}}
+h1{font-size:24px;font-weight:700;letter-spacing:-.02em}
+.lede{color:#a3abbd;margin-top:6px;font-size:15px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.seg{display:inline-flex;border:1px solid #2a2f3d;border-radius:999px;padding:3px}
+.seg button,.ctl>button{min-height:36px;padding:0 14px;border-radius:999px;font-size:13.5px;font-weight:500}
+.ctl>button{border:1px solid #2a2f3d}
+.seg button[aria-pressed=true],.ctl>button[aria-pressed=true]{background:#e9ecf3;color:#0d0f14;font-weight:600}
+.notes div{background:#151821;border:1px solid #232733;border-radius:12px;padding:12px 14px;font-size:13.5px;color:#c5cbd9;margin-top:10px}
+.notes b{display:block;font-size:14px;color:#e9ecf3;margin-bottom:2px}
+
+.ph{--base:#edf2fd;--surface:#fff;--line:rgba(20,30,60,.10);--text:#111827;--muted:#4d5b75;--primary:#135cfe;--review:#0d7a55;--journal:#7f24fd;
+ border-radius:30px;overflow:hidden;color:var(--text);border:1px solid rgba(128,128,128,.3);position:relative;height:760px;background:var(--base);contain:layout paint}
+.layer{position:absolute;inset:0;background:var(--base);overflow:hidden;will-change:transform}
+.layer .in{position:absolute;inset:0;overflow-y:auto;padding:18px 16px 110px}
+.layer::after{content:'';position:absolute;inset:0;background:#0a0c1e;opacity:0;pointer-events:none}
+.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.top b{font-size:23px;letter-spacing:-.02em}
+.sec{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:16px 2px 10px;display:flex;justify-content:space-between}
+.sec button{text-transform:none;letter-spacing:0;font-size:14px;color:var(--primary);font-weight:600}
+.row{display:flex;gap:12px;align-items:center;width:100%;padding:12px;border-radius:16px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);margin-bottom:10px}
+.cv{flex:none;width:52px;height:70px;border-radius:8px;background:var(--cv);box-shadow:0 2px 6px rgba(0,0,0,.18)}
+.row b{display:block;font-size:15.5px}
+.row small{color:var(--muted);font-size:13px}
+.bk{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--text) 7%,transparent);font-size:20px;margin-bottom:10px}
+.hero{display:flex;gap:14px}
+.hero .cv{width:96px;height:130px;border-radius:12px}
+.hero h2{font-size:24px;line-height:1.1;letter-spacing:-.02em}
+.hero p{color:var(--muted);font-size:14.5px;margin-top:6px;min-height:20px}
+.pill{display:inline-block;margin-top:10px;padding:5px 12px;border-radius:99px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);font-weight:600;font-size:14px;min-width:58px;min-height:30px}
+.blk{background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);border-radius:16px;padding:14px;margin-top:12px;min-height:54px;font-weight:600}
+.cta{margin-top:12px;min-height:46px;border-radius:14px;display:grid;place-items:center;color:#fff;font-weight:700;background:linear-gradient(110deg in oklab,var(--primary),var(--review))}
+.shots{display:flex;gap:10px;margin-top:4px}
+.shots i{flex:none;width:200px;height:112px;border-radius:12px;background:linear-gradient(135deg,#55603a,#8a6a3d 50%,#2c2c2c)}
+.late{transition:opacity 240ms ease}
+.sk{background:color-mix(in srgb,var(--text) 8%,transparent)!important;color:transparent!important;box-shadow:none!important}
+.nav{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);width:230px;height:58px;border-radius:29px;background:color-mix(in srgb,var(--surface) 78%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:inset 0 0 0 1px var(--line),0 8px 24px rgba(20,30,60,.14);z-index:20;display:grid;grid-template-columns:repeat(3,1fr);padding:5px}
+.nav button{border-radius:24px;display:grid;place-items:center;font-size:12.5px;font-weight:600;color:var(--muted);position:relative;z-index:1}
+.nav button[aria-pressed=true]{color:#fff}
+.nav .bub{position:absolute;top:5px;left:5px;width:calc((100% - 10px)/3);height:48px;border-radius:24px;background:linear-gradient(110deg in oklab,var(--primary),var(--journal));transition:transform 220ms cubic-bezier(.32,.72,0,1),opacity 150ms ease}
+@media (prefers-reduced-motion:reduce){.late,.nav .bub{transition:none}}
+</style></head>
+<body><div class="wrap">
+<div>
+<div class="ph" id="ph"><div id="stack"></div>
+<div class="nav"><span class="bub"></span><button data-tab="home" aria-pressed="true">Home</button><button data-tab="library" aria-pressed="false">Library</button><button data-tab="profile" aria-pressed="false">Profile</button></div></div>
+</div>
+<div>
+<h1>Screen transitions, now vs new</h1>
+<p class="lede">Use the phone: tap a game, tap "See all", switch tabs, tap ‹ to go back. Flip between Now and New and feel the difference. "Slow" plays everything at quarter speed so you can see what changes.</p>
+<div class="ctl"><span class="seg"><button id="mNow" aria-pressed="false">Now</button><button id="mNew" aria-pressed="true">New</button></span><button id="slow" aria-pressed="false">Slow</button></div>
+<div class="notes">
+<div><b>What your recording shows today</b>The slide is over in about a tenth of a second, because the page is being built at the same moment and the first frames are lost. The new page arrives washed out, then the subtitle, rating, stores and screenshots pop in one by one over most of a second. The tab highlight vanishes during the slide. Tab switches cross-fade two screens on top of each other.</div>
+<div><b>1 · A real slide</b>Half a second, the same curve iPhone apps use, and it starts one beat after the page is ready so no frames are lost. The page behind drifts and dims slightly.</div>
+<div><b>2 · Pages arrive finished</b>The page slides in fully drawn from what the app already knows (cover, title, year, rating). Anything that truly loads later keeps its space and fades in where it sits. Nothing pops or pushes.</div>
+<div><b>3 · Games open from their cover</b>Tapping a game grows the page out of the cover you touched, and going back shrinks it into the cover again. Other pages slide.</div>
+<div><b>4 · Tabs switch cleanly</b>No two screens ghosting over each other. The old tab is gone at once and the new one settles in quickly, while the highlight glides across.</div>
+<div><b>5 · The tab bar stays put</b>It no longer blinks or loses its highlight when a page opens.</div>
+</div>
+</div>
+</div>
+<script>
+(function(){
+var MODE='new',SLOW=1,busy=false,reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+var stack=document.getElementById('stack'),ph=document.getElementById('ph');
+var EASE='cubic-bezier(.32,.72,0,1)';
+var G=[['Risk of Rain','2013 · Hopoo Games','linear-gradient(160deg,#5a5040,#1a1612)','3.8'],['Bastion','2011 · Supergiant Games','linear-gradient(160deg,#d0a050,#7a3a2a)','4.4'],['XCOM: Enemy Unknown','2012 · Firaxis','linear-gradient(160deg,#3a8ab0,#14202a)','4.1'],['No Man’s Sky','2016 · Hello Games','linear-gradient(160deg,#e05a4a,#3a6a5a)','3.9']];
+function rows(n){return G.slice(0,n||4).map(function(g,i){return '<button class="row" data-g="'+i+'"><span class="cv" style="--cv:'+g[2]+'"></span><span><b>'+g[0]+'</b><small>'+g[1]+'</small></span></button>'}).join('')}
+var TABS={home:function(){return '<div class="top"><b>Checkpoint</b></div><p class="sec">Pulse<button data-list="1">See all ›</button></p>'+rows()},
+ library:function(){return '<div class="top"><b>Library</b></div><p class="sec">Currently Playing<button data-list="1">See all ›</button></p>'+rows(3)},
+ profile:function(){return '<div class="top"><b>theantifail</b></div><p class="sec">Favorites<button data-list="1">See all ›</button></p>'+rows(2)}};
+function gamePage(i,full){var g=G[i];var late=function(c,t){return full?'<div class="'+c+'">'+t+'</div>':'<div class="'+c+' sk late" data-late="'+encodeURIComponent(t)+'">&nbsp;</div>'};
+ return '<button class="bk" data-back="1">‹</button><div class="hero"><span class="cv" style="--cv:'+g[2]+'"></span><div><h2>'+g[0]+'</h2><p class="'+(MODE==='now'?'pop':'')+'" data-t="'+g[1]+'">'+(MODE==='now'?'':g[1])+'</p><span class="pill '+(MODE==='now'?'pop':'')+'" data-t="★ '+g[3]+'">'+(MODE==='now'?'':'★ '+g[3])+'</span></div></div><div class="cta">Add a Review</div><p class="sec">Where to buy</p>'+late('blk','5 stores')+'<p class="sec">Screenshots</p><div class="shots late'+' sk2" style="opacity:0"><i></i><i></i></div>'}
+function listPage(){return '<button class="bk" data-back="1">‹</button><div class="top"><b>All activity</b></div>'+rows()+rows()}
+function mk(html,kind){var l=document.createElement('div');l.className='layer';l.dataset.kind=kind;l.innerHTML='<div class="in">'+html+'</div>';return l}
+function dur(ms){return reduce?1:ms*SLOW}
+function anim(el,kf,ms,ease){return el.animate(kf,{duration:dur(ms),easing:ease||EASE,fill:'both'}).finished}
+function dimTo(el,a,ms){el.animate([{opacity:getComputedStyle(el,'::after').opacity},{opacity:a}],{pseudoElement:'::after',duration:dur(ms),easing:EASE,fill:'both'})}
+function fillLate(l){var wait=MODE==='now'?[420,620,760]:[520,520,640];
+ l.querySelectorAll('.pop').forEach(function(e,i){setTimeout(function(){e.textContent=e.dataset.t},wait[0]*SLOW+i*120*SLOW)});
+ l.querySelectorAll('[data-late]').forEach(function(e){setTimeout(function(){if(MODE==='new'){e.style.opacity=0;setTimeout(function(){e.classList.remove('sk');e.innerHTML=decodeURIComponent(e.dataset.late);e.style.opacity=1},120)}else{e.classList.remove('sk');e.innerHTML=decodeURIComponent(e.dataset.late)}},wait[1]*SLOW)});
+ l.querySelectorAll('.sk2').forEach(function(e){setTimeout(function(){if(MODE==='now')e.style.transition='none';e.style.opacity=1},wait[2]*SLOW)})}
+function bubble(show){document.querySelector('.bub').style.opacity=show?1:0}
+function top(){return stack.lastElementChild}
+function wire(l){l.querySelectorAll('[data-g]').forEach(function(b){b.onclick=function(){openGame(+b.dataset.g,b.querySelector('.cv'))}});
+ l.querySelectorAll('[data-list]').forEach(function(b){b.onclick=function(){push(mk(listPage(),'list'))}});
+ l.querySelectorAll('[data-back]').forEach(function(b){b.onclick=back})}
+function push(l,opts){if(busy)return;busy=true;var under=top();stack.appendChild(l);wire(l);
+ if(MODE==='now'){bubble(false);l.style.transform='translateX(100%)';
+  // page is built on the same frame: first ~100ms of travel is lost, lands hazy
+  setTimeout(function(){anim(l,[{transform:'translateX(45%)',opacity:.55},{transform:'none',opacity:.75}],120*1,'ease-out').then(function(){return anim(l,[{opacity:.75},{opacity:1}],220,'ease')}).then(function(){l.style.transform='';busy=false})},90*SLOW);
+  fillLate(l);return}
+ if(opts&&opts.from){var r=opts.from.getBoundingClientRect(),p=ph.getBoundingClientRect();var sx=r.width/p.width,sy=sx;var tx=r.left-p.left,ty=r.top-p.top;
+  l.style.transformOrigin='0 0';l.style.borderRadius='18px';l._from={tx:tx,ty:ty,s:sx};
+  dimTo(under,.28,460);
+  anim(l,[{transform:'translate('+tx+'px,'+ty+'px) scale('+sx+')',opacity:.0,borderRadius:'60px'},{opacity:1,offset:.25},{transform:'none',opacity:1,borderRadius:'0px'}],480).then(function(){busy=false});
+  anim(under,[{transform:'none'},{transform:'scale(.96)'}],480);
+ }else{dimTo(under,.12,500);
+  requestAnimationFrame(function(){requestAnimationFrame(function(){anim(l,[{transform:'translateX(100%)'},{transform:'none'}],500).then(function(){busy=false});anim(under,[{transform:'none'},{transform:'translateX(-30%)'}],500)})});l.style.transform='translateX(100%)'}
+ fillLate(l)}
+function openGame(i,cov){push(mk(gamePage(i),'game'),MODE==='new'?{from:cov}:null)}
+function back(){if(busy||stack.children.length<2)return;busy=true;var l=top(),under=l.previousElementSibling;
+ function done(){l.remove();under.style.transform='';busy=false;if(stack.children.length===1)bubble(true)}
+ if(MODE==='now'){anim(l,[{transform:'none'},{transform:'translateX(100%)'}],340).then(done);anim(under,[{transform:'translateX(-30%)'},{transform:'none'}],340);return}
+ dimTo(under,0,420);
+ if(l._from){var f=l._from;anim(l,[{transform:'none',opacity:1,borderRadius:'0px'},{opacity:1,offset:.7},{transform:'translate('+f.tx+'px,'+f.ty+'px) scale('+f.s+')',opacity:0,borderRadius:'60px'}],400).then(done);anim(under,[{transform:'scale(.96)'},{transform:'none'}],400)}
+ else{anim(l,[{transform:'none'},{transform:'translateX(100%)'}],440).then(done);anim(under,[{transform:'translateX(-30%)'},{transform:'none'}],440)}}
+var cur='home';
+function setTab(t){if(busy||t===cur&&stack.children.length===1)return;var i=['home','library','profile'].indexOf(t);
+ document.querySelectorAll('.nav button').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.tab===t)});
+ document.querySelector('.bub').style.transform='translateX('+(i*100)+'%)';bubble(true);
+ var old=[].slice.call(stack.children),l=mk(TABS[t](),'tab');cur=t;wire(l);
+ if(MODE==='now'){stack.appendChild(l);anim(l,[{opacity:0},{opacity:1}],300,'ease');old.forEach(function(o){anim(o,[{opacity:1},{opacity:0}],200,'ease').then(function(){o.remove()})})}
+ else{old.forEach(function(o){o.remove()});stack.appendChild(l);anim(l.firstChild,[{opacity:0,transform:'translateY(6px)'},{opacity:1,transform:'none'}],200)}}
+document.querySelectorAll('.nav button').forEach(function(b){b.onclick=function(){setTab(b.dataset.tab)}});
+function mode(m){MODE=m;document.getElementById('mNow').setAttribute('aria-pressed',m==='now');document.getElementById('mNew').setAttribute('aria-pressed',m==='new')}
+document.getElementById('mNow').onclick=function(){mode('now')};document.getElementById('mNew').onclick=function(){mode('new')};
+document.getElementById('slow').onclick=function(){SLOW=SLOW===1?4:1;this.setAttribute('aria-pressed',SLOW!==1)};
+var first=mk(TABS.home(),'tab');stack.appendChild(first);wire(first);
+})();
+</script>
+</body></html>
