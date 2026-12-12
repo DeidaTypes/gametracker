@@ -10,8 +10,11 @@
   touch-action: pan-y;
 }
 
-.swipe-back--dragging,
-.swipe-back--dragging * {
+/* On the wrapper only. A descendant selector here (`.swipe-back--dragging *`)
+   made the browser restyle every element on the page when the class came
+   off at finger release, which dropped a frame in the middle of the slide.
+   Text can't be selected mid-swipe anyway: the gesture cancels its moves. */
+.swipe-back--dragging {
   -webkit-user-select: none;
   user-select: none;
 }

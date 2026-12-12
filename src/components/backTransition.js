@@ -350,8 +350,15 @@ function settleTo(targetP, onComplete) {
   // Record the start transform before changing it — without a flush, enabling
   // transition and updating transform in one turn jumps instantly (most visible
   // on button backs that travel the full width from p=0).
-  void active.win.offsetWidth
-  if (active.topLayer) void active.topLayer.offsetWidth
+  //
+  // After a finger drag the start transform is already on screen from the
+  // drag's own frames, so the transition has a computed value to leave from.
+  // Forcing layout there costs a full-page layout at the moment of release
+  // and drops a frame mid-slide; only do it when nothing has been drawn yet.
+  if (!active.dragDrawn) {
+    void active.win.offsetWidth
+    if (active.topLayer) void active.topLayer.offsetWidth
+  }
   apply(targetP)
   const el = active
   let finished = false
@@ -570,6 +577,7 @@ export function setBackProgress(p) {
     const next = pendingProgress
     pendingProgress = null
     apply(next)
+    active.dragDrawn = true
   })
 }
 
