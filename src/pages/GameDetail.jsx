@@ -110,16 +110,6 @@ function formatToBeatHours(seconds) {
   return h < 1 ? '<1h' : `${h}h`
 }
 
-/** A 5-star average already on a game, or a raw IGDB 0–100 score. */
-function readFiveStar(value) {
-  if (value == null || value === '') return null
-  const n = Number(value)
-  if (!Number.isFinite(n) || n <= 0) return null
-  const scaled = n > 10 ? n / 20 : n
-  if (scaled <= 0 || scaled > 5) return null
-  return scaled
-}
-
 function socialHasCircle(social) {
   if (!social) return false
   const pulse = social.circlePulse
@@ -787,26 +777,24 @@ function GameDetail() {
   const hasSubtitle = !!(game?.year || game?.developers?.length)
   const totalHours = getTotalHoursForGame(sessions)
   const hasPlayed = sessionsReady && totalHours > 0
-  // While the social block is still out, the rating the previous screen
-  // (or the cached game) already held paints in the reserved row. Once
-  // the block has loaded, only its own distribution is shown.
+  // The rating pill only ever shows Checkpoint's own average, from the
+  // rating distribution. An outside score (IGDB) must never stand in for it
+  // first, or the number visibly changes once the distribution lands.
   const socialSettled = socialPaint !== undefined || !!socialError
   const distAverage =
     socialPaint && !ratingDist?.error && ratingDist?.average != null && (ratingDist?.totalCount || 0) > 0
       ? Number(ratingDist.average)
       : null
-  const earlyAverage = !socialSettled
-    ? readFiveStar(navSeed.ratingAverage ?? game?.rating)
-    : null
-  const ratingAverageShown = distAverage ?? earlyAverage
-  const ratingCount =
-    distAverage != null ? (ratingDist?.totalCount || 0) : (!socialSettled ? (navSeed.ratingCount || 0) : 0)
+  const ratingAverageShown = distAverage
+  const ratingCount = distAverage != null ? (ratingDist?.totalCount || 0) : 0
   const hasRatings = ratingAverageShown != null
   const showRatingCount = hasRatings && shouldShowCount(ratingCount)
   const hasTtb = !ttbPending && isPlausibleTimeToBeat(ttb)
   const mainStorySeconds = hasTtb && ttb.normallySeconds > 0 ? ttb.normallySeconds : null
-  const hasAnyTag = hasPlayed || hasRatings || hasTtb
   const tagsSettled = sessionsReady && !ttbPending && socialSettled
+  // Pills arrive together, once, in their final order. Showing them one at
+  // a time makes the later ones push the earlier ones sideways.
+  const hasAnyTag = tagsSettled && (hasPlayed || hasRatings || hasTtb)
   const circleHasRows =
     !!circlePulse &&
     (circlePulse.activePresence.length > 0 || circlePulse.circleRank != null)
@@ -1002,7 +990,7 @@ function GameDetail() {
           </ReservedSlot>
           <ReservedSlot open={tagsHold || hasAnyTag} className="gd-title-tags-slot">
               <div className="gd-title-tags">
-                {hasPlayed && (
+                {tagsSettled && hasPlayed && (
                   <button
                     type="button"
                     className="gd-tag"
@@ -1015,7 +1003,7 @@ function GameDetail() {
                     </span>
                   </button>
                 )}
-                {hasRatings && (
+                {tagsSettled && hasRatings && (
                   <button
                     type="button"
                     className="gd-tag"
@@ -1037,7 +1025,7 @@ function GameDetail() {
                     </span>
                   </button>
                 )}
-                {hasTtb && (
+                {tagsSettled && hasTtb && (
                   <button
                     type="button"
                     className="gd-tag"
@@ -1149,11 +1137,16 @@ function GameDetail() {
             {/* No "See all" until there's a second page worth of reviews to
                 see — on an unreviewed game it only led to another empty
                 state. */}
-            {reviews.length > 0 && (
+            {/* Always in the row so the header keeps one height; it only
+                shows, and only takes taps, once there are reviews. */}
+            {(
               <button
                 className="gd-see-all-link"
                 onClick={() => navigate(`/game/${gameId}/reviews`)}
                 aria-label="See all reviews"
+                style={reviews.length > 0 ? undefined : { visibility: 'hidden' }}
+                tabIndex={reviews.length > 0 ? undefined : -1}
+                aria-hidden={reviews.length > 0 ? undefined : true}
               >
                 See all
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
