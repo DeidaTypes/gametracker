@@ -2219,16 +2219,18 @@ function Profile() {
           </>
         )}
       </button>
-      {showMessageAction && (
-        <button
-          type="button"
-          className="profile-ig-btn profile-ig-btn--secondary"
-          onClick={handleMessageUser}
-          aria-label="Send message"
-        >
-          Message
-        </button>
-      )}
+      <button
+        type="button"
+        className="profile-ig-btn profile-ig-btn--secondary"
+        onClick={handleMessageUser}
+        aria-label="Send message"
+        aria-hidden={canMessage === false || undefined}
+        tabIndex={canMessage === false ? -1 : undefined}
+        disabled={canMessage === false}
+        style={canMessage === false ? { visibility: 'hidden' } : undefined}
+      >
+        Message
+      </button>
     </>
   )
 

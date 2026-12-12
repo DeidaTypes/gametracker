@@ -81,6 +81,8 @@ import TrackerGameList from '../components/TrackerGameList'
 import { supabase } from '../services/supabase'
 import { APP_RESUMED_EVENT, isLongAbsence } from '../hooks/useAppResume'
 import { getSWR, peekSWR } from '../services/swrCache'
+import { runAfterSlide } from '../motion/xMotion'
+import { useAuth } from '../contexts/AuthContext'
 import ClearModeOverlay from '../components/ClearModeOverlay'
 
 /** How long a list's contents are reused before the next entry revalidates. */
@@ -174,6 +176,7 @@ function ListDetail() {
   const { listId } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
+  const { user: authUser } = useAuth()
   const [gridRef] = useAutoAnimateMotion()
   // Seed from the shared cache so re-opening a list the user just backed
   // out of paints the real list on the first frame instead of a skeleton.
@@ -186,7 +189,7 @@ function ListDetail() {
   const [showCoverEditor, setShowCoverEditor] = useState(false)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [showAddGames, setShowAddGames] = useState(false)
-  const [currentUserId, setCurrentUserId] = useState(null)
+  const [currentUserId, setCurrentUserId] = useState(() => authUser?.id ?? null)
   const [reportSheetOpen, setReportSheetOpen] = useState(false)
   const [dmShareOpen, setDmShareOpen] = useState(false)
   const [commentUnsent, setCommentUnsent] = useState(false)
@@ -274,13 +277,20 @@ function ListDetail() {
       setIsLoading(false)
     } else {
       try {
+        const painted = peekSWR(`list:${listId}`) !== undefined
         const data = await getSWR(`list:${listId}`, () => getListById(listId), {
           ttlMs: LIST_TTL_MS,
           force,
         })
-        setListInfo(data)
-        setGames(data?.games || [])
-        setCollaborators(data?.collaborators || [])
+        // A cached list is already on the first frame. Hold the revalidate
+        // until the slide ends. A cold list applies as soon as it arrives
+        // so the slide can land on the real rows.
+        runAfterSlide(() => {
+          setListInfo(data)
+          setGames(data?.games || [])
+          setCollaborators(data?.collaborators || [])
+          setIsLoading(false)
+        }, { placeholder: !painted })
       } catch (err) {
         console.error('[list-detail] failed to load:', err)
         if (!quiet) setLoadError(true)

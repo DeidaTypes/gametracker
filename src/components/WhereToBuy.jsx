@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import ReservedSlot from './ReservedSlot'
+import { Arrive } from './motion/ContentSwap'
 import {
   getStoreLinks,
   getMyPlatforms,
@@ -7,6 +8,7 @@ import {
   summarizeStoreLinks,
 } from '../services/storeLinks'
 import { getSWR, peekSWR, subscribeSWR } from '../services/swrCache'
+import { runAfterSlide } from '../motion/xMotion'
 import { hapticImpact } from '../utils/haptics'
 import { useMotionPreference } from '../hooks/useMotionPreference'
 import { MOTION } from '../motion/xMotion'
@@ -98,13 +100,20 @@ export default function WhereToBuy({ gameId }) {
       return undefined
     }
     let cancelled = false
+    const painted = Array.isArray(peekSWR(cacheKey))
     const apply = (next) => {
       if (cancelled || !Array.isArray(next)) return
-      setRows(next)
-      setLoading(false)
+      // A warm peek is already on the first frame. A later write waits
+      // out the slide so the header doesn't change while the page travels.
+      // A cold result may land during the slide: the row is already its
+      // final height, and only the label's opacity changes.
+      runAfterSlide(() => {
+        if (cancelled) return
+        setRows(next)
+        setLoading(false)
+      }, { placeholder: !painted })
     }
     const unsub = subscribeSWR(cacheKey, apply)
-    if (peekSWR(cacheKey) === undefined) setLoading(true)
     getSWR(
       cacheKey,
       async () => {
@@ -119,8 +128,11 @@ export default function WhereToBuy({ gameId }) {
       .then(apply)
       .catch(() => {
         if (cancelled) return
-        if (peekSWR(cacheKey) === undefined) setRows([])
-        setLoading(false)
+        runAfterSlide(() => {
+          if (cancelled) return
+          if (peekSWR(cacheKey) === undefined) setRows([])
+          setLoading(false)
+        }, { placeholder: !painted })
       })
     return () => {
       cancelled = true
@@ -172,21 +184,18 @@ export default function WhereToBuy({ gameId }) {
             disabled={loading}
           >
             <span className="wtb-header-text">
-              {loading ? (
-                <>
-                  <span className="wtb-header-count wtb-header-count--skel skeleton" aria-hidden="true" />
-                  <span className="wtb-header-platforms wtb-header-platforms--skel skeleton" aria-hidden="true" />
-                </>
-              ) : (
-                <>
-                  <span className="wtb-header-count">
-                    {storeCountLabel(summary.count)}
-                  </span>
-                  {platformLine ? (
-                    <span className="wtb-header-platforms">{platformLine}</span>
-                  ) : null}
-                </>
-              )}
+              <Arrive
+                as="span"
+                ready={!loading}
+                placeholder={<span className="wtb-header-count">{'\u00a0'}</span>}
+              >
+                <span className="wtb-header-count">
+                  {storeCountLabel(summary.count)}
+                </span>
+              </Arrive>
+              <span className="wtb-header-platforms">
+                {!loading && platformLine ? platformLine : '\u00a0'}
+              </span>
             </span>
             <ChevronIcon className="wtb-header-chevron" />
           </button>

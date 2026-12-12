@@ -1065,9 +1065,9 @@ function MessagesThread() {
           </div>
           <div className="dm-thread__partner-info">
             <span className="dm-thread__partner-name">{headerLabel}</span>
-            {presenceLabel && (
-              <span className="dm-thread__presence-line">{presenceLabel}</span>
-            )}
+            <span className="dm-thread__presence-line">
+              {presenceLabel || '\u00a0'}
+            </span>
           </div>
         </button>
         <button
@@ -1120,7 +1120,7 @@ function MessagesThread() {
               className="dm-empty__avatar"
             />
             <h2 className="dm-empty__name">{headerLabel}</h2>
-            {statLine && <p className="dm-empty__stats">{statLine}</p>}
+            <p className="dm-empty__stats">{statLine || '\u00a0'}</p>
             <p className="dm-empty__starter">
               This is the start of your conversation with {headerLabel}.
             </p>

@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { LuChevronLeft, LuChevronRight } from 'react-icons/lu'
 import { BookOpen, Eye, EyeOff, Gamepad2, MoreVertical, Pin, Plus, Share, Target } from 'lucide-react'
 import { runAfterSlide } from '../motion/xMotion'
+import { getGameNavStub } from '../utils/gameNavStub'
 import { useAuth } from '../contexts/AuthContext'
 import useAchievementsViewState from '../hooks/useAchievementsViewState'
 import {
@@ -775,7 +776,9 @@ function AchievementGamePage() {
               <AchButton
                 fullWidth
                 iconAfter={<LuChevronRight />}
-                onClick={() => navigate(`/game/${game.igdbGameId}`)}
+                onClick={() => navigate(`/game/${game.igdbGameId}`, {
+                  state: getGameNavStub({ title: game.title, image: coverUrl }),
+                })}
               >
                 Game page
               </AchButton>
@@ -784,7 +787,9 @@ function AchievementGamePage() {
             <AchButton
               fullWidth
               iconAfter={<LuChevronRight />}
-              onClick={() => navigate(`/game/${game.igdbGameId}`)}
+              onClick={() => navigate(`/game/${game.igdbGameId}`, {
+                state: getGameNavStub({ title: game.title, image: coverUrl }),
+              })}
             >
               Game page
             </AchButton>

@@ -1833,9 +1833,12 @@ function AchievementsPage() {
         />
         <div className="ach-page__header-center">
           <h1 className="ach-page__title text-title">Achievements</h1>
-          {!loading && !failed && subtitle ? (
-            <p className="ach-page__subtitle text-caption">{subtitle}</p>
-          ) : null}
+          <Arrive
+            ready={!loading && !failed && !!subtitle}
+            placeholder={<p className="ach-page__subtitle text-caption">{'\u00a0'}</p>}
+          >
+            <p className="ach-page__subtitle text-caption">{subtitle || '\u00a0'}</p>
+          </Arrive>
         </div>
         {canCustomize ? (
           <AchIconButton

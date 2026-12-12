@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react'
+import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
 import { useParams, useNavigate, useSearchParams, useLocation } from 'react-router-dom'
 import { PenLine } from 'lucide-react'
 import { LuInfo } from 'react-icons/lu'
@@ -33,7 +33,7 @@ import { shouldShowCount } from '../utils/formatSocialCount'
 import { hapticSuccess } from '../utils/haptics'
 import { maybeOpenRateItSheet } from '../services/ratePrompt'
 import { getCurrentCelebration } from '../services/celebrationService'
-import { getTimeToBeat, isPlausibleTimeToBeat } from '../services/timeToBeatService'
+import { getCachedTimeToBeatSync, getTimeToBeat, isPlausibleTimeToBeat } from '../services/timeToBeatService'
 import { getManualSessionsForGame } from '../services/sessionService'
 import { getTotalHoursForGame } from '../services/hoursService'
 import ActionSheet from '../components/ActionSheet'
@@ -108,6 +108,110 @@ function formatCompactCount(n) {
 function formatToBeatHours(seconds) {
   const h = Math.round(seconds / 3600)
   return h < 1 ? '<1h' : `${h}h`
+}
+
+/** A 5-star average already on a game, or a raw IGDB 0–100 score. */
+function readFiveStar(value) {
+  if (value == null || value === '') return null
+  const n = Number(value)
+  if (!Number.isFinite(n) || n <= 0) return null
+  const scaled = n > 10 ? n / 20 : n
+  if (scaled <= 0 || scaled > 5) return null
+  return scaled
+}
+
+function socialHasCircle(social) {
+  if (!social) return false
+  const pulse = social.circlePulse
+  const pulseRows =
+    !!pulse && ((pulse.activePresence?.length || 0) > 0 || pulse.circleRank != null)
+  const people = (social.followedRatings?.followers?.length || 0) > 0
+  return pulseRows || people
+}
+
+/**
+ * Your Circle card. Rendered in its normal slot when that slot was known
+ * before paint (or is still below the fold), and at the end of the page
+ * when inserting it would push something the user can already see.
+ */
+function GameCircle({ circlePulse, followedPeople }) {
+  return (
+    <>
+      <div className="gd-divider" />
+      <div className="gd-section">
+        <p className="gd-section-label">Your Circle</p>
+        <div className="gd-pulse-card">
+          {circlePulse && circlePulse.activePresence.length > 0 && (
+            <div className="gd-pulse-row">
+              <div className="gd-pulse-live-dot" aria-hidden="true" />
+              <div className="gd-pulse-avatars" aria-hidden="true">
+                {circlePulse.activePresence.slice(0, 5).map((p) => (
+                  <Avatar
+                    key={p.userId}
+                    user={p}
+                    size="xs"
+                    className="gd-pulse-avatar"
+                  />
+                ))}
+                {circlePulse.activePresence.length > 5 && (
+                  <div className="gd-pulse-avatar-overflow">
+                    +{circlePulse.activePresence.length - 5}
+                  </div>
+                )}
+              </div>
+              <p className="gd-pulse-label">
+                {circlePulse.activePresence.length === 1
+                  ? `${circlePulse.activePresence[0].displayName} is playing`
+                  : shouldShowCount(circlePulse.activePresence.length)
+                    ? `${circlePulse.activePresence.length} friends playing now`
+                    : 'Friends playing now'}
+              </p>
+            </div>
+          )}
+
+          {circlePulse && circlePulse.circleRank != null && (
+            <div className="gd-pulse-row">
+              <div className="gd-pulse-icon" aria-hidden="true">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="18 15 12 9 6 15" />
+                </svg>
+              </div>
+              <p className="gd-pulse-label">
+                <span className="gd-pulse-rank-num">#{circlePulse.circleRank}</span>
+                {' '}in your circle
+              </p>
+              <span className="gd-pulse-sub">of {circlePulse.circleTotalGames}</span>
+            </div>
+          )}
+
+          {followedPeople.length > 0 && (
+            <>
+              <p className="gd-circle-sub">People you follow</p>
+              {followedPeople.map((f) => (
+                <div key={f.userId} className="gd-circle-person">
+                  <Avatar
+                    user={f}
+                    size="sm"
+                    className="gd-circle-person__avatar"
+                  />
+                  <span className="gd-circle-person__name">{f.displayName}</span>
+                  <span
+                    className="gd-circle-person__rating"
+                    aria-label={`Rated ${f.rating.toFixed(1)} out of 5`}
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                    </svg>
+                    {f.rating.toFixed(1)}
+                  </span>
+                </div>
+              ))}
+            </>
+          )}
+        </div>
+      </div>
+    </>
+  )
 }
 
 // ── Review shape adapter ───────────────────────────────────────────────────
@@ -213,25 +317,27 @@ function GameDetail() {
   // empty default here so downstream reads like `game.developers.length`
   // never crash on a partially-known game.
   const navSeed = getGameNavStub(location.state)
-  const navStub =
-    navSeed.title || navSeed.coverImage || placeholderCover
-      ? {
-          id: gameId,
-          title: navSeed.title || null,
-          year: navSeed.year ?? null,
-          image: navSeed.coverImage || placeholderCover,
-          developers: navSeed.developer ? [navSeed.developer] : [],
-          publishers: [],
-          genres: [],
-          genreIds: [],
-          themes: [],
-          themeIds: [],
-          platforms: [],
-          screenshots: [],
-          description: null,
-        }
-      : null
-  const [game, setGame] = useState(cachedGame ?? navStub ?? null)
+  // Always a shell, even when the caller passed nothing (a notification).
+  // The real headrow renders on the first frame with reserved subtitle and
+  // tag rows; a missing title shimmers in place instead of a separate
+  // skeleton page that would swap the whole layout when the game arrives.
+  const navStub = {
+    id: gameId,
+    title: navSeed.title || null,
+    year: navSeed.year ?? null,
+    image: navSeed.coverImage || placeholderCover || null,
+    developers: navSeed.developer ? [navSeed.developer] : [],
+    publishers: [],
+    genres: [],
+    genreIds: [],
+    themes: [],
+    themeIds: [],
+    platforms: [],
+    screenshots: [],
+    description: null,
+    rating: navSeed.ratingAverage ?? null,
+  }
+  const [game, setGame] = useState(cachedGame ?? navStub)
   const [loading, setLoading] = useState(cachedGame === undefined)
   const [error, setError] = useState(null)
   // Social block — one session cache entry. A warm peek paints reviews,
@@ -243,6 +349,26 @@ function GameDetail() {
   const { data: social, error: socialError, refresh: refreshSocial } = useCachedResource(socialKey, loadSocial, {
     enabled: !!gameId && (transitionComplete || socialWarm),
   })
+  // The hook applies a cold payload as soon as it arrives, which can be
+  // while the page is still sliding. Paint from this copy instead: a warm
+  // peek is in state before the first frame, and anything that arrives
+  // later waits until the slide has finished.
+  const [socialPaint, setSocialPaint] = useState(() =>
+    socialKey ? peekSWR(socialKey) : undefined
+  )
+  const socialKeySeen = useRef(socialKey)
+  if (socialKeySeen.current !== socialKey) {
+    socialKeySeen.current = socialKey
+    setSocialPaint(socialKey ? peekSWR(socialKey) : undefined)
+  }
+  useEffect(() => {
+    if (social === undefined) return undefined
+    let alive = true
+    runAfterSlide(() => {
+      if (alive) setSocialPaint(social)
+    }, { placeholder: false })
+    return () => { alive = false }
+  }, [social])
   const qaPreviewKey = gameId ? qaGameKey(gameId, 'answered', 'helpful') : null
   const qaPreviewWarm = qaPreviewKey != null && peekSWR(qaPreviewKey) !== undefined
   const loadQaPreview = useCallback(
@@ -268,10 +394,10 @@ function GameDetail() {
     { enabled: !!gameId && (transitionComplete || postsSummaryWarm) }
   )
   const postsCountsReady = postsSummary !== undefined
-  const reviews = social?.reviews ?? []
-  const reviewLikeCounts = social?.likeCounts ?? EMPTY_LIKE_COUNTS
-  const reviewCommentCounts = social?.commentCounts ?? EMPTY_LIKE_COUNTS
-  const ratingDist = social?.ratingDist ?? null
+  const reviews = socialPaint?.reviews ?? []
+  const reviewLikeCounts = socialPaint?.likeCounts ?? EMPTY_LIKE_COUNTS
+  const reviewCommentCounts = socialPaint?.commentCounts ?? EMPTY_LIKE_COUNTS
+  const ratingDist = socialPaint?.ratingDist ?? null
   const [status, setStatus] = useState(null)
   const [dominantColor, setDominantColor] = useState(null)
   // The resolved (real IGDB, not stub) cover URL, set once getGameById
@@ -281,17 +407,40 @@ function GameDetail() {
   const [resolvedImage, setResolvedImage] = useState(null)
   const { setSwatches: setGlobalSwatches } = useGameColor()
   const [lightboxSrc, setLightboxSrc] = useState(null)
-  const circlePulse = social?.circlePulse ?? null
+  const circlePulse = socialPaint?.circlePulse ?? null
   // Followed users who rated this game — the "People you follow" rows inside
   // the Your Circle card. Nothing renders when no one followed has rated it.
-  const followedRatings = social?.followedRatings ?? null
+  const followedRatings = socialPaint?.followedRatings ?? null
   const statusChangeInFlight = useRef(false)
   const reviewScrollAttempted = useRef(false)
 
-  const [ttb, setTtb] = useState(null)
-  // Time-to-beat arrives on its own request. Until that settles, the
-  // header tags keep their placeholder height instead of popping in.
-  const [ttbPending, setTtbPending] = useState(true)
+  const [ttb, setTtb] = useState(() => {
+    const cached = getCachedTimeToBeatSync(gameId)
+    return cached === undefined ? null : cached
+  })
+  // Time-to-beat arrives on its own request. A value already in the
+  // memory/localStorage cache is on the first frame; only a miss stays pending.
+  const [ttbPending, setTtbPending] = useState(
+    () => getCachedTimeToBeatSync(gameId) === undefined
+  )
+  // Subtitle line and tags row keep their height from the first frame.
+  // They collapse only after the slide, and only when the status row
+  // under them is still below the fold — otherwise a collapse would
+  // pull visible content up.
+  const [subtitleHold, setSubtitleHold] = useState(true)
+  const [tagsHold, setTagsHold] = useState(true)
+  const belowHeroRef = useRef(null)
+  const circleSlotRef = useRef(null)
+  const [circleSpot, setCircleSpot] = useState(() =>
+    socialHasCircle(socialKey ? peekSWR(socialKey) : undefined) ? 'slot' : 'undecided'
+  )
+  const circleKeySeen = useRef(socialKey)
+  if (circleKeySeen.current !== socialKey) {
+    circleKeySeen.current = socialKey
+    setCircleSpot(socialHasCircle(socialKey ? peekSWR(socialKey) : undefined) ? 'slot' : 'undecided')
+    setSubtitleHold(true)
+    setTagsHold(true)
+  }
 
   const refreshFromStore = useCallback(() => {
     setStatus(getGameStatus(gameId))
@@ -339,6 +488,7 @@ function GameDetail() {
         if (cancelled) return
         console.error('Error fetching game:', err)
         setError('Failed to load game details.')
+        setLoading(false)
       } finally {
         if (!cancelled && placeholder) setLoading(false)
       }
@@ -440,20 +590,37 @@ function GameDetail() {
   // getTotalHoursForGame — do not re-derive hours here.
   useEffect(() => {
     let cancelled = false
-    setTtbPending(true)
+    const cachedTtb = getCachedTimeToBeatSync(gameId)
+    if (cachedTtb === undefined) setTtbPending(true)
+    else {
+      setTtb(cachedTtb)
+      setTtbPending(false)
+    }
     setSessionsReady(false)
     getTimeToBeat(gameId)
       .catch(() => null)
       .then((b) => {
         if (cancelled) return
-        setTtb(b)
-        setTtbPending(false)
+        // The row is already reserved. A miss can fill in during the slide;
+        // a value already on screen waits so a revalidate doesn't swap mid-travel.
+        runAfterSlide(() => {
+          if (cancelled) return
+          setTtb(b)
+          setTtbPending(false)
+        }, { placeholder: cachedTtb === undefined })
       })
-    refreshSessions().then(() => {
-      if (!cancelled) setSessionsReady(true)
-    })
+    getManualSessionsForGame(gameId)
+      .catch(() => [])
+      .then((data) => {
+        if (cancelled) return
+        runAfterSlide(() => {
+          if (cancelled) return
+          setSessions(data || [])
+          setSessionsReady(true)
+        }, { placeholder: true })
+      })
     return () => { cancelled = true }
-  }, [gameId, refreshSessions])
+  }, [gameId])
 
   // Resume revalidation. Deliberately NOT a re-run of the mount-time
   // fetchGame(): the IGDB metadata it loads (title, cover, summary) can't have
@@ -617,6 +784,55 @@ function GameDetail() {
     navigate(`/browse/genre-${id}`, { state: { genreName: game.genres[i] } })
   }
 
+  const hasSubtitle = !!(game?.year || game?.developers?.length)
+  const totalHours = getTotalHoursForGame(sessions)
+  const hasPlayed = sessionsReady && totalHours > 0
+  // While the social block is still out, the rating the previous screen
+  // (or the cached game) already held paints in the reserved row. Once
+  // the block has loaded, only its own distribution is shown.
+  const socialSettled = socialPaint !== undefined || !!socialError
+  const distAverage =
+    socialPaint && !ratingDist?.error && ratingDist?.average != null && (ratingDist?.totalCount || 0) > 0
+      ? Number(ratingDist.average)
+      : null
+  const earlyAverage = !socialSettled
+    ? readFiveStar(navSeed.ratingAverage ?? game?.rating)
+    : null
+  const ratingAverageShown = distAverage ?? earlyAverage
+  const ratingCount =
+    distAverage != null ? (ratingDist?.totalCount || 0) : (!socialSettled ? (navSeed.ratingCount || 0) : 0)
+  const hasRatings = ratingAverageShown != null
+  const showRatingCount = hasRatings && shouldShowCount(ratingCount)
+  const hasTtb = !ttbPending && isPlausibleTimeToBeat(ttb)
+  const mainStorySeconds = hasTtb && ttb.normallySeconds > 0 ? ttb.normallySeconds : null
+  const hasAnyTag = hasPlayed || hasRatings || hasTtb
+  const tagsSettled = sessionsReady && !ttbPending && socialSettled
+  const circleHasRows =
+    !!circlePulse &&
+    (circlePulse.activePresence.length > 0 || circlePulse.circleRank != null)
+  const followedPeople = followedRatings?.followers?.slice(0, 3) ?? []
+  const showCircleCard = circleHasRows || followedPeople.length > 0
+
+  // Empty reserved rows drop only after the slide, and only when the
+  // status row under the hero is still below the fold.
+  useLayoutEffect(() => {
+    if (!transitionComplete || loading || !game) return
+    const rect = belowHeroRef.current?.getBoundingClientRect()
+    const onScreen = !rect || (rect.top < window.innerHeight && rect.bottom > 0)
+    if (onScreen) return
+    if (!hasSubtitle) setSubtitleHold(false)
+    if (tagsSettled && !hasAnyTag) setTagsHold(false)
+  }, [transitionComplete, loading, game, hasSubtitle, tagsSettled, hasAnyTag])
+
+  // Circle was not on the first frame. If its slot is already on screen,
+  // appending it there would push Screenshots. Park it at the end instead.
+  useLayoutEffect(() => {
+    if (circleSpot !== 'undecided' || !showCircleCard) return
+    const rect = circleSlotRef.current?.getBoundingClientRect()
+    const belowFold = !!rect && rect.top >= window.innerHeight
+    setCircleSpot(belowFold ? 'slot' : 'end')
+  }, [circleSpot, showCircleCard])
+
   if (loading && !game) {
     return (
       <div className="game-detail margins-style" aria-hidden="true">
@@ -642,7 +858,7 @@ function GameDetail() {
   // hero the user is looking at is already correct, so an IGDB hiccup
   // shouldn't blow it away in favor of an error screen. Only show the
   // error page when there's truly nothing to show.
-  if (error && !game) {
+  if (error && !game?.title && !game?.image) {
     return (
       <div className="game-detail margins-style">
         <div className="error-container">
@@ -657,25 +873,9 @@ function GameDetail() {
 
   const fallbackCover = COVER_FALLBACK
 
-  const hasSubtitle = !!(game.year || game.developers.length > 0)
-
-  // Header tags. Each renders only with real data; the row holds its height
-  // until all three sources have settled, then crossfades in as one.
-  const totalHours = getTotalHoursForGame(sessions)
-  const hasPlayed = totalHours > 0
-  const ratingCount = ratingDist?.totalCount ?? 0
-  const hasRatings = ratingCount > 0 && ratingDist?.average != null && !ratingDist?.error
-  const showRatingCount = hasRatings && shouldShowCount(ratingCount)
-  const hasTtb = isPlausibleTimeToBeat(ttb)
-  const mainStorySeconds = hasTtb && ttb.normallySeconds > 0 ? ttb.normallySeconds : null
-  const tagsPending = !sessionsReady || ttbPending || (social === undefined && !socialError)
-  const hasTags = hasPlayed || hasRatings || hasTtb
-
-  // Your Circle card: one card, hidden when it has nothing to show.
-  const circleHasRows =
-    !!circlePulse &&
-    (circlePulse.activePresence.length > 0 || circlePulse.circleRank != null)
-  const followedPeople = followedRatings?.followers?.slice(0, 3) ?? []
+  const subtitleLine = hasSubtitle
+    ? [game.year, game.developers[0]].filter(Boolean).join(' · ')
+    : ''
 
   // The viewer's own review for this game. The page's list holds only the 20
   // newest reviews, so on a busy game it can miss theirs: fall back to the
@@ -688,10 +888,9 @@ function GameDetail() {
   const ownReviewShape = ownReviewRow
     ? toReviewCardShape(ownReviewRow, game, reviewLikeCounts, reviewCommentCounts)
     : null
-  // Own entry stays in the card even when the newest-20 list missed it
-  // (the cached row is already loaded for the rating tag). Nothing is
-  // picked until the social block has actually arrived, so a cold load
-  // doesn't flash the viewer's row in place of the empty state.
+  // Own entry stays in the card even when the newest-20 list missed it.
+  // Nothing is picked until the social block has actually arrived, so a
+  // cold load holds a blank row instead of the empty state.
   const shapedReviews = reviews.map((row) =>
     toReviewCardShape(row, game, reviewLikeCounts, reviewCommentCounts)
   )
@@ -699,8 +898,9 @@ function GameDetail() {
     ownReviewShape && !shapedReviews.some((row) => row.id === ownReviewShape.id)
       ? [ownReviewShape, ...shapedReviews]
       : shapedReviews
-  const topReviewRows = social ? pickTopReviewRows(shapedPool, user?.id) : []
-  const showCircleCard = circleHasRows || followedPeople.length > 0
+  const topReviewRows = socialPaint ? pickTopReviewRows(shapedPool, user?.id) : []
+  const reviewsPending = socialPaint === undefined
+  const reviewsEmpty = socialPaint != null && topReviewRows.length === 0
 
   const effectiveColor = getEffectiveColor(dominantColor)
 
@@ -792,18 +992,15 @@ function GameDetail() {
           ) : (
             <span className="gd-title-skel skeleton" aria-hidden="true" />
           )}
-          <ReservedSlot open={loading || hasSubtitle}>
-            <p className="gd-subtitle">
-              {hasSubtitle
-                ? [game.year, game.developers[0]].filter(Boolean).join(' · ')
-                : '\u00a0'}
-            </p>
-          </ReservedSlot>
-          <ReservedSlot open={tagsPending || hasTags} className="gd-title-tags-slot">
+          <ReservedSlot open={subtitleHold || hasSubtitle}>
             <Arrive
-              ready={!tagsPending && hasTags}
-              placeholder={<div className="gd-title-tags-hold" />}
+              ready={!!subtitleLine}
+              placeholder={<p className="gd-subtitle">{'\u00a0'}</p>}
             >
+              <p className="gd-subtitle">{subtitleLine}</p>
+            </Arrive>
+          </ReservedSlot>
+          <ReservedSlot open={tagsHold || hasAnyTag} className="gd-title-tags-slot">
               <div className="gd-title-tags">
                 {hasPlayed && (
                   <button
@@ -822,8 +1019,10 @@ function GameDetail() {
                   <button
                     type="button"
                     className="gd-tag"
-                    onClick={() => setRatingDistSheetOpen(true)}
-                    aria-label={`Community rating ${ratingDist.average.toFixed(1)} out of 5${
+                    onClick={() => {
+                      if (distAverage != null) setRatingDistSheetOpen(true)
+                    }}
+                    aria-label={`Community rating ${ratingAverageShown.toFixed(1)} out of 5${
                       showRatingCount ? ` from ${ratingCount.toLocaleString()} ratings` : ''
                     }. View ratings`}
                   >
@@ -831,7 +1030,7 @@ function GameDetail() {
                       <svg className="gd-tag__star" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                         <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
                       </svg>
-                      {ratingDist.average.toFixed(1)}
+                      {ratingAverageShown.toFixed(1)}
                       {showRatingCount && (
                         <span className="gd-tag__muted">{formatCompactCount(ratingCount)}</span>
                       )}
@@ -862,7 +1061,6 @@ function GameDetail() {
                   </button>
                 )}
               </div>
-            </Arrive>
           </ReservedSlot>
         </div>
       </div>
@@ -875,7 +1073,7 @@ function GameDetail() {
            above the fold. GD_STATUS_LABELS below is a display-only label
            override for this compact layout; STATUS_TILES.label (used by
            AddToListButton's sheet) is untouched. ── */}
-      <div className="gd-status-row" role="group" aria-label="Game status">
+      <div className="gd-status-row" role="group" aria-label="Game status" ref={belowHeroRef}>
         <div className="gd-status-grid">
           {STATUS_TILES.map((tile) => {
             const active = status === tile.key
@@ -965,7 +1163,11 @@ function GameDetail() {
             )}
           </div>
 
-          {topReviewRows.length === 0 ? (
+          {reviewsPending ? (
+            <div className="gd-reviews-empty" aria-hidden="true">
+              <span className="gd-reviews-empty-tile" />
+            </div>
+          ) : reviewsEmpty ? (
             <div className="gd-reviews-empty">
               <span className="gd-reviews-empty-tile" aria-hidden="true">
                 <PenLine size={20} strokeWidth={1.8} />
@@ -992,92 +1194,12 @@ function GameDetail() {
           )}
         </div>
 
-        {/* Your Circle — one card: friends playing now, circle rank and
-             circle rating, then (when any followed player rated this game)
-             up to three of them with their stars. Every part hides on its
-             own, and the whole card hides when none has data — nothing is
-             fabricated. Rows are informational, as they were before the
-             move (no row has ever navigated). */}
-        {showCircleCard && (
-          <>
-            <div className="gd-divider" />
-            <div className="gd-section">
-              <p className="gd-section-label">Your Circle</p>
-              <div className="gd-pulse-card">
-
-                {/* Active presence — who's playing now */}
-                {circlePulse && circlePulse.activePresence.length > 0 && (
-                  <div className="gd-pulse-row">
-                    <div className="gd-pulse-live-dot" aria-hidden="true" />
-                    <div className="gd-pulse-avatars" aria-hidden="true">
-                      {circlePulse.activePresence.slice(0, 5).map((p) => (
-                        <Avatar
-                          key={p.userId}
-                          user={p}
-                          size="xs"
-                          className="gd-pulse-avatar"
-                        />
-                      ))}
-                      {circlePulse.activePresence.length > 5 && (
-                        <div className="gd-pulse-avatar-overflow">
-                          +{circlePulse.activePresence.length - 5}
-                        </div>
-                      )}
-                    </div>
-                    <p className="gd-pulse-label">
-                      {circlePulse.activePresence.length === 1
-                        ? `${circlePulse.activePresence[0].displayName} is playing`
-                        : shouldShowCount(circlePulse.activePresence.length)
-                          ? `${circlePulse.activePresence.length} friends playing now`
-                          : 'Friends playing now'}
-                    </p>
-                  </div>
-                )}
-
-                {/* Circle rank */}
-                {circlePulse && circlePulse.circleRank != null && (
-                  <div className="gd-pulse-row">
-                    <div className="gd-pulse-icon" aria-hidden="true">
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                        <polyline points="18 15 12 9 6 15" />
-                      </svg>
-                    </div>
-                    <p className="gd-pulse-label">
-                      <span className="gd-pulse-rank-num">#{circlePulse.circleRank}</span>
-                      {' '}in your circle
-                    </p>
-                    <span className="gd-pulse-sub">of {circlePulse.circleTotalGames}</span>
-                  </div>
-                )}
-
-                {/* People you follow — real ratings from getFollowedRatingsForGame */}
-                {followedPeople.length > 0 && (
-                  <>
-                    <p className="gd-circle-sub">People you follow</p>
-                    {followedPeople.map((f) => (
-                      <div key={f.userId} className="gd-circle-person">
-                        <Avatar
-                          user={f}
-                          size="sm"
-                          className="gd-circle-person__avatar"
-                        />
-                        <span className="gd-circle-person__name">{f.displayName}</span>
-                        <span
-                          className="gd-circle-person__rating"
-                          aria-label={`Rated ${f.rating.toFixed(1)} out of 5`}
-                        >
-                          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                          </svg>
-                          {f.rating.toFixed(1)}
-                        </span>
-                      </div>
-                    ))}
-                  </>
-                )}
-              </div>
-            </div>
-          </>
+        {/* Your Circle sits between reviews and screenshots when it was
+            known before paint, or when that slot is still below the fold.
+            The anchor is what we measure; it takes no space. */}
+        <div ref={circleSlotRef} />
+        {showCircleCard && circleSpot === 'slot' && (
+          <GameCircle circlePulse={circlePulse} followedPeople={followedPeople} />
         )}
 
         {/* Screenshots — scroll-snap + lightbox. Another field a stub
@@ -1126,6 +1248,12 @@ function GameDetail() {
             </div>
           </>
         </ReservedSlot>
+
+        {showCircleCard && circleSpot === 'end' && (
+          <div className="gd-circle--late">
+            <GameCircle circlePulse={circlePulse} followedPeople={followedPeople} />
+          </div>
+        )}
 
         {/* More Like This — deliberately held back until the real
              genreIds/themeIds/similarGameIds land: SimilarGamesRow's own

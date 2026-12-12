@@ -361,6 +361,8 @@ html[data-app-theme="paper"] .gd-hero::after {
   /* stylelint-disable-next-line declaration-property-value-disallowed-list */
   column-gap: 6px;
   padding-bottom: var(--space-8);
+  /* One tag row, reserved from the first frame. Pills fade into it. */
+  min-height: 44px;
 }
 
 .gd-title-tags-hold {
@@ -1494,6 +1496,27 @@ html[data-app-theme="paper"] .gd-hero::after {
   color: var(--star);
 }
 
+/* Circle that could not take its slot without pushing visible content.
+   Opacity only; it sits after Screenshots for this visit. */
+@keyframes gd-circle-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.gd-circle--late {
+  animation: gd-circle-in var(--motion-seg-in) var(--ease-fade) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gd-circle--late {
+    animation: none;
+  }
+}
+
+[data-reduce-motion='true'] .gd-circle--late {
+  animation: none;
+}
+
 /* ── Headrow hero: short art strip + poster/title side-by-side ──
    Hero min-height = topbar footprint (72px + safe-area) + ~28px breathing
    room before the cover. Title section follows in normal flow — no negative
@@ -1505,7 +1528,9 @@ html[data-app-theme="paper"] .gd-hero::after {
 
 .gd-title-section {
   margin-top: 0;
-  align-items: flex-end;
+  /* Top-aligned with the cover. A bottom or center alignment moves the
+     title when the subtitle and tags fill their reserved rows. */
+  align-items: flex-start;
   gap: 14px;
 }
 

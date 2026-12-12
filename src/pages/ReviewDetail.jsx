@@ -19,6 +19,8 @@ import { showToast } from '../components/Toast'
 import { supabase } from '../services/supabase'
 import { hapticImpact, hapticSuccess } from '../utils/haptics'
 import { getReviewById } from '../services/reviewService'
+import { getSWR, peekSWR } from '../services/swrCache'
+import { runAfterSlide } from '../motion/xMotion'
 import {
   getCommentsForReview,
   postComment,
@@ -192,13 +194,17 @@ function ReviewDetail() {
   useHideNav()
 
   // ── Review ─────────────────────────────────────────────────
-  const [review, setReview] = useState(null)
-  const [reviewLoading, setReviewLoading] = useState(true)
-  const [reviewMissing, setReviewMissing] = useState(false)
+  const reviewCacheKey = reviewId ? `review:${reviewId}` : null
+  const cachedReview = reviewCacheKey ? peekSWR(reviewCacheKey) : undefined
+  const [review, setReview] = useState(() => (cachedReview === undefined ? null : cachedReview))
+  const [reviewLoading, setReviewLoading] = useState(() => cachedReview === undefined)
+  const [reviewMissing, setReviewMissing] = useState(() => cachedReview === null)
 
   // ── Comments ────────────────────────────────────────────────
-  const [comments, setComments] = useState([])
-  const [commentsLoading, setCommentsLoading] = useState(true)
+  const commentsCacheKey = reviewId ? `review-comments:${reviewId}` : null
+  const cachedComments = commentsCacheKey ? peekSWR(commentsCacheKey) : undefined
+  const [comments, setComments] = useState(() => (Array.isArray(cachedComments) ? cachedComments : []))
+  const [commentsLoading, setCommentsLoading] = useState(() => !Array.isArray(cachedComments))
 
   // ── Comment likes ───────────────────────────────────────────
   const [likeStates, setLikeStates] = useState(new Map())
@@ -285,39 +291,66 @@ function ReviewDetail() {
       const generation = ++loadGenerationRef.current
       const isStale = () => generation !== loadGenerationRef.current
 
-      if (!silent) {
+      const reviewPainted = peekSWR(reviewCacheKey) !== undefined
+      const commentsPainted = Array.isArray(peekSWR(commentsCacheKey))
+      // A warm review is already on screen. Don't cover it with the skeleton,
+      // and don't swap a revalidate in while the page is still sliding.
+      if (!silent && !reviewPainted) {
         setReviewLoading(true)
         setReviewMissing(false)
       }
-      getReviewById(reviewId)
+      getSWR(reviewCacheKey, () => getReviewById(reviewId), { ttlMs: 60 * 1000 })
         .then((row) => {
           if (isStale()) return
-          if (!row) {
-            if (!silent) { setReviewMissing(true); setReview(null) }
-            return
-          }
-          setReview(row)
+          runAfterSlide(() => {
+            if (isStale()) return
+            if (!row) {
+              if (!silent) {
+                setReviewMissing(true)
+                setReview(null)
+              }
+            } else {
+              setReview(row)
+              setReviewMissing(false)
+            }
+            setReviewLoading(false)
+          }, { placeholder: !reviewPainted && !silent })
         })
-        .catch(() => { if (!isStale() && !silent) setReviewMissing(true) })
-        .finally(() => { if (!isStale()) setReviewLoading(false) })
+        .catch(() => {
+          if (isStale() || silent) return
+          runAfterSlide(() => {
+            if (isStale()) return
+            setReviewMissing(true)
+            setReviewLoading(false)
+          }, { placeholder: !reviewPainted })
+        })
 
-      if (!silent) setCommentsLoading(true)
-      getCommentsForReview(reviewId)
+      if (!silent && !commentsPainted) setCommentsLoading(true)
+      getSWR(commentsCacheKey, () => getCommentsForReview(reviewId), { ttlMs: 30 * 1000 })
         .then((rows) => {
           if (isStale()) return
-          setComments(rows)
-          const ids = rows.map((c) => c.id)
-          getCommentLikeStates(ids, user?.id || null).then((states) => {
-            if (!isStale()) setLikeStates(states)
-          })
+          const list = Array.isArray(rows) ? rows : []
+          runAfterSlide(() => {
+            if (isStale()) return
+            setComments(list)
+            setCommentsLoading(false)
+            const ids = list.map((c) => c.id)
+            getCommentLikeStates(ids, user?.id || null).then((states) => {
+              if (!isStale()) setLikeStates(states)
+            })
+          }, { placeholder: !commentsPainted && !silent })
         })
         .catch((err) => {
           console.error('[ReviewDetail] load failed:', err)
-          if (!isStale() && !silent) setComments([])
+          if (isStale() || silent) return
+          runAfterSlide(() => {
+            if (isStale()) return
+            if (!commentsPainted) setComments([])
+            setCommentsLoading(false)
+          }, { placeholder: !commentsPainted })
         })
-        .finally(() => { if (!isStale()) setCommentsLoading(false) })
     },
-    [reviewId, user?.id]
+    [reviewId, reviewCacheKey, commentsCacheKey, user?.id]
   )
 
   useEffect(() => {
