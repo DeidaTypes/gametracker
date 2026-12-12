@@ -24,6 +24,7 @@ import {
   notifyBackExited,
   notifyBackSettled,
   registerBackHost,
+  schedulePrimedReveal,
   teardownBack,
 } from './components/backTransition'
 import { beginContentHold, endContentHold, MOTION, MOTION_MS } from './motion/xMotion'
@@ -720,15 +721,19 @@ function AnimatedRoutes({ location, navigationType, children, onEnterComplete, s
   useEffect(() => {
     if (motion.phase !== 'run') return undefined
     const gen = motion.gen
+    const kind = motion.kind
     const timer = setTimeout(() => {
       setMotion((m) => (m.gen === gen ? { gen, phase: 'idle', kind: null } : m))
       endContentHold()
+      // The push has landed. Mount the back reveal on idle, not on the
+      // first finger frame.
+      if (kind === 'push') schedulePrimedReveal()
     // After the travel, and after the exiting layer's own timer has
     // unmounted it. Dropping the motion classes earlier lets that fixed
     // layer paint over the page that just arrived.
     }, MOTION_MS + 160)
     return () => clearTimeout(timer)
-  }, [motion.phase, motion.gen])
+  }, [motion.phase, motion.gen, motion.kind])
 
   useEffect(() => {
     if (motion.phase !== 'tab') return undefined

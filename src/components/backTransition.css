@@ -17,6 +17,13 @@
   contain: layout paint;
 }
 
+/* Mounted before the finger moves. Hidden, untappable, and already laid out
+   with its scroll offsets restored. beginBack drops this class to reveal it. */
+.back-reveal--primed {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .back-reveal__dim {
   position: absolute;
   inset: 0;

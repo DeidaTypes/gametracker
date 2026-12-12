@@ -37,8 +37,38 @@ import './SwipeBackWrapper.css'
 // same controller through AnimatedRoutes' POP handling, so the two produce one
 // visual result rather than two similar ones.
 const EDGE = 24 // px from the left edge where a back-swipe may begin
+const DECIDE_PX = 6 // travel before the gesture is called horizontal or vertical
+const HORIZONTAL_LEAN = 0.6 // horizontal when |dx| >= |dy| * this
 const COMMIT_PROGRESS = 0.35 // fraction of the width that commits
 const VELOCITY = 0.5 // px/ms flick speed that commits regardless of travel
+const FPS_FLAG = 'cpSwipeFps'
+
+let fpsBanner = null
+let fpsBannerTimer = 0
+
+function showFpsBanner(text) {
+  if (fpsBannerTimer) clearTimeout(fpsBannerTimer)
+  if (fpsBanner) fpsBanner.remove()
+  const node = document.createElement('div')
+  node.className = 'swipe-fps text-caption'
+  node.setAttribute('aria-hidden', 'true')
+  node.textContent = text
+  document.body.appendChild(node)
+  fpsBanner = node
+  fpsBannerTimer = window.setTimeout(() => {
+    node.remove()
+    if (fpsBanner === node) fpsBanner = null
+    fpsBannerTimer = 0
+  }, 4000)
+}
+
+function fpsFlagOn() {
+  try {
+    return localStorage.getItem(FPS_FLAG) === '1'
+  } catch {
+    return false
+  }
+}
 
 export default function SwipeBackWrapper({ children }) {
   const navigate = useNavigate()
@@ -76,6 +106,29 @@ export default function SwipeBackWrapper({ children }) {
       navigate(-1)
     }
 
+    let fps = null
+
+    const startFps = () => {
+      if (fps || !fpsFlagOn()) return
+      fps = { moves: 0, frames: 0, t0: performance.now(), raf: 0 }
+      const loop = () => {
+        if (!fps) return
+        fps.frames += 1
+        fps.raf = requestAnimationFrame(loop)
+      }
+      fps.raf = requestAnimationFrame(loop)
+    }
+
+    const stopFps = () => {
+      if (!fps) return
+      cancelAnimationFrame(fps.raf)
+      const secs = Math.max((performance.now() - fps.t0) / 1000, 0.001)
+      const moves = Math.round(fps.moves / secs)
+      const frames = Math.round(fps.frames / secs)
+      fps = null
+      showFpsBanner(`moves ${moves}/s · frames ${frames}/s`)
+    }
+
     const reset = () => {
       state.active = false
       state.decided = false
@@ -83,7 +136,6 @@ export default function SwipeBackWrapper({ children }) {
       state.dragging = false
       state.dx = 0
       state.vx = 0
-      el.style.touchAction = ''
       el.style.webkitUserSelect = ''
       el.style.userSelect = ''
       el.classList.remove('swipe-back--dragging')
@@ -109,40 +161,45 @@ export default function SwipeBackWrapper({ children }) {
       if (!state.active) return
       const t = e.touches[0]
       if (!t) return
+
+      // This touch began in the edge strip, so it belongs to the back
+      // gesture. Cancel scrolling on the first move, before the axis is
+      // known — touch-action and a later preventDefault cannot stop a
+      // scroll the browser has already started. A tap has no move, so
+      // clicks in the strip still fire.
+      if (e.cancelable) e.preventDefault()
+
       const dx = t.clientX - state.startX
       const dy = t.clientY - state.startY
 
       if (!state.decided) {
-        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
+        if (Math.abs(dx) < DECIDE_PX && Math.abs(dy) < DECIDE_PX) return
         state.decided = true
-        // Commit to a horizontal gesture only if the motion is clearly
-        // sideways; otherwise yield to vertical scrolling.
-        state.horizontal = Math.abs(dx) > Math.abs(dy)
+        // Lean horizontal: a slightly diagonal edge swipe is a back, not a scroll.
+        state.horizontal = Math.abs(dx) >= Math.abs(dy) * HORIZONTAL_LEAN
         if (!state.horizontal) {
           state.active = false
           return
         }
         // Synchronous — a class update would land a frame late, and iOS
-        // will have already started selecting text or scrolling.
-        el.style.touchAction = 'none'
+        // will have already started selecting text.
         el.style.webkitUserSelect = 'none'
         el.style.userSelect = 'none'
         el.classList.add('swipe-back--dragging')
-        // Mount the reveal on the first horizontal frame, not on touchstart:
-        // an edge tap that turns out to be a scroll never pays for a clone
-        // being inserted and then removed.
+        // Reveal the pre-mounted window. Building one here is only the
+        // fallback for a swipe that arrives before that window exists.
         // Search open: this swipe dismisses the field. Don't reveal
         // the screen underneath — a second swipe is the one that leaves.
         if (!reducedRef.current && !settingsSearchBackActive()) {
           state.width = beginBack({ topLayer: el }) || el.offsetWidth
           state.dragging = true
         }
+        startFps()
       }
 
       if (!state.horizontal) return
 
-      // Block the page's own scroll while we drive the back gesture.
-      if (e.cancelable) e.preventDefault()
+      if (fps) fps.moves += 1
 
       state.dx = dx > 0 ? dx : 0
       const now = performance.now()
@@ -159,6 +216,7 @@ export default function SwipeBackWrapper({ children }) {
         reset()
         return
       }
+      stopFps()
       const progress = state.width ? state.dx / state.width : 0
       const commit = progress > COMMIT_PROGRESS || state.vx > VELOCITY
       const dragging = state.dragging
@@ -191,6 +249,10 @@ export default function SwipeBackWrapper({ children }) {
       // If this page unmounts mid-gesture (a deep link, a programmatic
       // navigation) the reveal must not outlive it.
       if (state.dragging && !state.navigating) teardownBack()
+      if (fps) {
+        cancelAnimationFrame(fps.raf)
+        fps = null
+      }
       el.removeEventListener('touchstart', onStart)
       el.removeEventListener('touchmove', onMove)
       el.removeEventListener('touchend', onEnd)

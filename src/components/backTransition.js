@@ -131,6 +131,18 @@ let holdState = null
  * for as long as the hold lasts — see holdLiveLayer below.
  */
 let heldLiveLayer = null
+/**
+ * The next back's reveal, built after a push has settled so the first drag
+ * frame only reveals it. Null while a gesture owns the window (`active`).
+ */
+let primed = null
+let primeGen = 0
+let primeIdle = 0
+let primeIdleKind = ''
+/** Latest finger progress, written once per frame from setBackProgress. */
+let pendingProgress = null
+let progressFrame = 0
+let dragUntransitioned = false
 
 /**
  * AppContent hands us `.main-content`. The reveal must be a child of it: the
@@ -190,6 +202,17 @@ function sanitize(root) {
     n.style.transition = 'none'
     n.classList.remove('back-slide-top')
   })
+  silenceMedia(root)
+}
+
+function silenceMedia(root) {
+  // A cloned video or audio would start again once the window is inserted.
+  root.querySelectorAll('video, audio').forEach((media) => {
+    media.autoplay = false
+    media.removeAttribute('autoplay')
+    media.muted = true
+    try { media.pause() } catch { /* already detached */ }
+  })
 }
 
 function predecodeImages(root) {
@@ -243,13 +266,18 @@ export function captureSnapshot({ key, layerEl, scrollTop, padTop }) {
       navHidden: document.body.classList.contains('nav-hidden'),
     })
     while (stack.length > MAX_SNAPSHOTS) stack.shift()
+    // The previous prime shows a screen that is no longer where back goes.
+    cancelPrimedReveal()
+    dropLooseReveals()
   } catch {
     // A snapshot is an enhancement. Never let it break navigation.
   }
 }
 
 export function clearSnapshots() {
+  cancelPrimedReveal()
   stack.length = 0
+  dropLooseReveals()
 }
 
 /* ------------------------------------------------------------------ */
@@ -312,6 +340,11 @@ function settleTo(targetP, onComplete) {
     onComplete?.()
     return
   }
+  // A touchend can land while the finger's latest progress is still queued
+  // for the next frame. Write it now, with the transition still off, so the
+  // settle leaves from the position the finger actually released.
+  flushBackProgress()
+  dragUntransitioned = false
   clearSettleCompletion(active)
   setTransitioned(true)
   // Record the start transform before changing it — without a flush, enabling
@@ -338,8 +371,135 @@ function settleTo(targetP, onComplete) {
   el.settleTimer = setTimeout(finish, BACK_SETTLE_MS + BACK_SETTLE_BUFFER_MS + 80)
 }
 
+function dropLooseReveals() {
+  primed = null
+  if (!host) return
+  const keep = active?.win || null
+  for (const child of [...host.children]) {
+    if (child !== keep && child.classList?.contains('back-reveal')) child.remove()
+  }
+}
+
+function cancelPrimedReveal() {
+  primeGen += 1
+  if (!primeIdle) return
+  if (primeIdleKind === 'idle' && typeof cancelIdleCallback === 'function') {
+    cancelIdleCallback(primeIdle)
+  } else {
+    clearTimeout(primeIdle)
+  }
+  primeIdle = 0
+  primeIdleKind = ''
+}
+
 /**
- * Mount the reveal and take ownership of `topLayer`'s transform.
+ * Build the hidden reveal once the main thread is idle. App.jsx calls this
+ * when a push's travel has finished; destroy() calls it after a back so the
+ * next screen underneath is ready too.
+ */
+export function schedulePrimedReveal() {
+  cancelPrimedReveal()
+  const gen = primeGen
+  const run = () => {
+    primeIdle = 0
+    primeIdleKind = ''
+    if (gen !== primeGen) return
+    mountPrimed()
+  }
+  if (typeof requestIdleCallback === 'function') {
+    primeIdleKind = 'idle'
+    primeIdle = requestIdleCallback(run, { timeout: 1000 })
+  } else {
+    primeIdleKind = 'timeout'
+    primeIdle = setTimeout(run, 1)
+  }
+}
+
+function placeSnapshot(win, snap) {
+  // The clone was a child of `.main-content`, so its top edge sat at
+  // (padding-top - scrollTop). Reproducing that offset is what makes the
+  // revealed screen appear at the scroll position the user left it at.
+  snap.node.style.top = `${(parseFloat(snap.padTop) || 0) - snap.scrollTop}px`
+  win.appendChild(snap.node)
+}
+
+function restoreSnapshotOffsets(snap) {
+  if (!snap?.offsets?.length) return
+  const nodes = snap.node.querySelectorAll('*')
+  snap.offsets.forEach(([i, left, top]) => {
+    const el = nodes[i]
+    if (!el) return
+    if (left) el.scrollLeft = left
+    if (top) el.scrollTop = top
+  })
+}
+
+function createRevealShell(hidden) {
+  const win = document.createElement('div')
+  win.className = hidden ? 'back-reveal back-reveal--primed' : 'back-reveal'
+  win.setAttribute('aria-hidden', 'true')
+  const dim = document.createElement('div')
+  dim.className = 'back-reveal__dim'
+  return { win, dim }
+}
+
+function sealReveal(win) {
+  win.inert = true
+}
+
+function mountPrimed() {
+  if (active || !host) return
+  const snap = stack.length ? stack[stack.length - 1] : null
+  if (!snap) {
+    dropLooseReveals()
+    return
+  }
+  if (primed?.snapKey === snap.key && primed.win.isConnected) return
+
+  dropLooseReveals()
+
+  const { win, dim } = createRevealShell(true)
+  placeSnapshot(win, snap)
+  win.appendChild(dim)
+  host.appendChild(win)
+  restoreSnapshotOffsets(snap)
+  silenceMedia(snap.node)
+  sealReveal(win)
+  primed = { win, dim, snapKey: snap.key }
+}
+
+function ownReveal({ win, dim, snap, slideTarget, width, flush }) {
+  active = {
+    win,
+    dim,
+    topLayer: slideTarget,
+    width,
+    progress: 0,
+    snapKey: snap?.key || null,
+    revealsNav: !!snap && !snap.navHidden,
+    destNavHidden: snap ? snap.navHidden : null,
+    settleTimer: null,
+    settleEndHandler: null,
+  }
+  if (slideTarget) slideTarget.classList.add('back-slide-top')
+  setTransitioned(false)
+  dragUntransitioned = true
+  apply(0)
+  // A window inserted on this call has no previously-computed transform to
+  // transition from. The pre-mounted path skips the flush: it was laid out
+  // while the finger was still up.
+  if (flush) void win.offsetWidth
+  return width
+}
+
+/**
+ * Take ownership of `topLayer`'s transform and reveal the screen underneath.
+ *
+ * The steady path only un-hides the window schedulePrimedReveal already
+ * built: visibility, `.back-slide-top`, progress 0. No append, no scroll
+ * restore, no clone. The build-on-demand path below is the fallback for a
+ * swipe that arrives before that window exists (or when there is nothing
+ * to pre-mount).
  *
  * Returns the width the caller should divide finger travel by, or 0 if no
  * reveal could be mounted at all (in which case the caller should navigate
@@ -357,66 +517,60 @@ export function beginBack({ topLayer } = {}) {
 
   const slideTarget = resolveSlideTarget(topLayer)
   const snap = stack.length ? stack[stack.length - 1] : null
+  const snapKey = snap?.key || null
 
-  const win = document.createElement('div')
-  win.className = 'back-reveal'
-  win.setAttribute('aria-hidden', 'true')
-
-  if (snap) {
-    // The clone was a child of `.main-content`, so its top edge sat at
-    // (padding-top - scrollTop). Reproducing that offset is what makes the
-    // revealed screen appear at the scroll position the user left it at.
-    snap.node.style.top = `${(parseFloat(snap.padTop) || 0) - snap.scrollTop}px`
-    win.appendChild(snap.node)
+  if (primed && primed.snapKey === snapKey && primed.win.isConnected) {
+    const { win, dim } = primed
+    primed = null
+    win.classList.remove('back-reveal--primed')
+    return ownReveal({ win, dim, snap, slideTarget, width, flush: false })
   }
 
-  const dim = document.createElement('div')
-  dim.className = 'back-reveal__dim'
+  dropLooseReveals()
+
+  const { win, dim } = createRevealShell(false)
+  if (snap) placeSnapshot(win, snap)
   win.appendChild(dim)
-
   host.appendChild(win)
-
-  if (snap?.offsets?.length) {
-    const nodes = snap.node.querySelectorAll('*')
-    snap.offsets.forEach(([i, left, top]) => {
-      const el = nodes[i]
-      if (!el) return
-      if (left) el.scrollLeft = left
-      if (top) el.scrollTop = top
-    })
-  }
-
-  active = {
-    win,
-    dim,
-    topLayer: slideTarget,
-    width,
-    progress: 0,
-    snapKey: snap?.key || null,
-    revealsNav: !!snap && !snap.navHidden,
-    destNavHidden: snap ? snap.navHidden : null,
-    settleTimer: null,
-    settleEndHandler: null,
-  }
-  if (slideTarget) slideTarget.classList.add('back-slide-top')
-  setTransitioned(false)
-  apply(0)
-  // The window was just inserted, so it has no previously-computed transform
-  // to transition from. Force a style flush before any animated change.
-  void win.offsetWidth
-
-  return width
+  if (snap) restoreSnapshotOffsets(snap)
+  sealReveal(win)
+  return ownReveal({ win, dim, snap, slideTarget, width, flush: true })
 }
 
-/** 1:1 finger tracking — no transition, no rAF, no lag. */
+function flushBackProgress() {
+  if (progressFrame) {
+    cancelAnimationFrame(progressFrame)
+    progressFrame = 0
+  }
+  if (!active || pendingProgress == null) {
+    pendingProgress = null
+    return
+  }
+  const next = pendingProgress
+  pendingProgress = null
+  apply(next)
+}
+
+/** Finger tracking. Several touchmoves in one frame write the transform once. */
 export function setBackProgress(p) {
   if (!active) return
   // A finger landing again while a spring-back is still playing takes the
   // gesture over; the settle that was in flight must not go on to tear the
   // reveal down underneath it.
   clearSettleCompletion(active)
-  setTransitioned(false)
-  apply(p)
+  if (!dragUntransitioned) {
+    setTransitioned(false)
+    dragUntransitioned = true
+  }
+  pendingProgress = p
+  if (progressFrame) return
+  progressFrame = requestAnimationFrame(() => {
+    progressFrame = 0
+    if (!active || pendingProgress == null) return
+    const next = pendingProgress
+    pendingProgress = null
+    apply(next)
+  })
 }
 
 function clearHold() {
@@ -461,8 +615,14 @@ export function holdLiveLayer(el) {
   el.classList.add('route-layer--held')
 }
 
-function destroy({ resetTopLayer = false } = {}) {
+function destroy({ resetTopLayer = false, prime = true } = {}) {
   if (!active) return
+  if (progressFrame) {
+    cancelAnimationFrame(progressFrame)
+    progressFrame = 0
+  }
+  pendingProgress = null
+  dragUntransitioned = false
   clearSettleCompletion(active)
   const { win, topLayer } = active
   if (topLayer) {
@@ -473,6 +633,7 @@ function destroy({ resetTopLayer = false } = {}) {
     // before AnimatedRoutes unmounts it — the "jump" at exit.
     if (resetTopLayer) topLayer.style.transform = ''
   }
+  if (primed && primed.win === win) primed = null
   win.remove()
   active = null
   clearHold()
@@ -480,6 +641,13 @@ function destroy({ resetTopLayer = false } = {}) {
   // it (settled release, HOLD_CAP_MS failsafe, or a stranded-reveal teardown)
   // is gone, so it must be visible again no matter which path got us here.
   clearHeldLiveLayer()
+  // The window we just dropped was the prime. Rebuild for whatever back
+  // goes to next, once the main thread is idle, so a second swipe is light
+  // too. teardownBack opts out: that path is a route change that is about
+  // to drop or replace the stack, and a mount there would land mid-transition.
+  if (!prime) return
+  if (stack.length) schedulePrimedReveal()
+  else dropLooseReveals()
 }
 
 /** Drop everything immediately. Used whenever a navigation arrives that this
@@ -487,7 +655,7 @@ function destroy({ resetTopLayer = false } = {}) {
 export function teardownBack() {
   if (pendingCommit?.timer) clearTimeout(pendingCommit.timer)
   pendingCommit = null
-  destroy({ resetTopLayer: true })
+  destroy({ resetTopLayer: true, prime: false })
 }
 
 /**

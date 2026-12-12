@@ -15,3 +15,18 @@
   -webkit-user-select: none;
   user-select: none;
 }
+
+/* Dev-only frame counter. The node is created only while cpSwipeFps is on. */
+.swipe-fps {
+  position: fixed;
+  z-index: 1300;
+  top: 0;
+  right: 0;
+  left: 0;
+  padding: var(--space-8) var(--space-16);
+  padding-top: calc(env(safe-area-inset-top, 0px) + var(--space-8));
+  background-color: var(--color-bg-elevated);
+  color: var(--color-text-primary);
+  text-align: center;
+  pointer-events: none;
+}
