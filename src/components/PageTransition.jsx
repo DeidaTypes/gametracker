@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { useMotionPreference } from '../hooks/useMotionPreference'
 import SwipeBackWrapper from './SwipeBackWrapper'
-import { MOTION_MS } from '../motion/xMotion'
+import { MOTION, MOTION_MS } from '../motion/xMotion'
 
 /**
  * Supplied by <AnimatedRoutes>. `phase` is 'current' or 'exiting'.
@@ -32,8 +32,10 @@ export function useTransitionComplete() {
 }
 
 export const PAGE_TRANSITION_DURATION_MS = MOTION_MS
-export const PAGE_TRANSITION_EXIT_DURATION_MS = MOTION_MS
+export const PAGE_TRANSITION_EXIT_DURATION_MS = MOTION.back
 
+// Held mount work is released after the push (MOTION_MS) has landed. The slide
+// starts two frames after mount, so 80ms leaves a frame's margin past it.
 const WORK_RELEASE_MS = MOTION_MS + 80
 
 export default function PageTransition({ children, swipeBack = false }) {

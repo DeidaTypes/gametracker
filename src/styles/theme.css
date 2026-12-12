@@ -712,15 +712,25 @@ body[data-larger-text='true'] {
   --ease-move: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-fade: cubic-bezier(0.25, 0.1, 0.25, 1);
   --ease-leave: cubic-bezier(0.4, 0, 1, 1);
+  /* A page pushed / popped: the route stack, the edge swipe and the back
+     button (src/motion/xMotion.js MOTION.push / MOTION.back). */
+  --motion-push: 500ms;
+  --motion-back: 440ms;
+  /* Non-navigation slides (onboarding steps, poll bars, the tab nudge). */
   --motion-slide: 340ms;
   /* The tab bar's bubble travelling between tabs. Quicker than a screen slide. */
   --motion-nav-pill: 220ms;
   /* The bubble's gradient <-> clear lens crossfade (opacity only). */
   --motion-nav-lens: 120ms;
   --ease-linear: linear;
+  /* --motion-tab-out is a generic 200ms leave reused by modals, pills and
+     FABs: it is NOT the tab switch. */
   --motion-tab-out: 200ms;
-  --motion-tab-in: 300ms;
-  --motion-tab-rise: 8px;
+  /* Tab switch: the outgoing tab is hidden on the frame the incoming one
+     starts (leave: 0ms); the incoming tab fades in and rises. */
+  --motion-tab-in: 200ms;
+  --motion-tab-rise: 6px;
+  --motion-tab-leave: 0ms;
   --motion-seg-out: 140ms;
   --motion-seg-in: 240ms;
   --motion-seg-rise: 6px;
@@ -740,7 +750,7 @@ body[data-larger-text='true'] {
   /* The finish shine on a Finished card's cover (PulsePosts.css). */
   --foil-glint: rgba(255, 255, 255, 0.5);
   /* Aliases kept for existing callers (route stack, qa swap). */
-  --motion-duration: var(--motion-slide);
+  --motion-duration: var(--motion-push);
   --motion-ease: var(--ease-move);
   --motion-dim: 0.12;
 

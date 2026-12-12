@@ -11,11 +11,23 @@
  */
 
 export const MOTION = {
+  // A page pushed or popped (route stack, edge swipe, back button). Same
+  // `move` curve as a native iPhone push: it is ~95% done at 45% of its time,
+  // so anything shorter reads as a snap. Mirrors --motion-push / --motion-back.
+  push: 500,
+  back: 440, // pop slide: the back button and an edge-swipe release settle
+  // Everything else that "slides" (onboarding steps, Q&A cards, poll bars, the
+  // tab nudge) keeps its own, shorter timing. Not a navigation duration: use
+  // push / back for pages.
   slide: 340,
   navPill: 220, // the tab bar's bubble travelling between tabs (--motion-nav-pill)
-  tabOut: 200,
-  tabIn: 300,
-  tabRise: 8,
+  tabOut: 200, // generic 200ms leave (modal rows, pills, FABs): NOT the tab switch
+  // Tab switch (AnimatedRoutes, --motion-tab-in / -rise / -leave): the outgoing
+  // tab is gone on the same frame the incoming one starts, which fades in over
+  // tabIn and rises tabRise px. Reduce Motion: same fade, no rise.
+  tabIn: 200,
+  tabRise: 6,
+  tabLeave: 0,
   segOut: 140,
   segIn: 240,
   segRise: 6,
@@ -64,7 +76,8 @@ export const EASE_CSS = {
   leave: 'cubic-bezier(0.4, 0, 1, 1)',
 }
 
-export const MOTION_MS = MOTION.slide
+/** The push slide. Timers that must outlast a page transition derive from this. */
+export const MOTION_MS = MOTION.push
 export const MOTION_EASE_CSS = EASE_CSS.move
 export const MOTION_EASE = EASE.move
 export const PARALLAX = 0.3
@@ -137,7 +150,7 @@ export function popDimTiming(reduced, leaving) {
 }
 
 // A sheet slides on an OUTER wrapper with a whole `transform` string, like
-// popCard: Motion hands it to WAAPI, so the 340 ms slide runs on the
+// popCard: Motion hands it to WAAPI, so the 340 ms sheet runs on the
 // compositor and keeps its frame rate while the sheet's contents mount.
 // (Independent transforms such as `y` run on the main thread.) Drag-to-dismiss
 // keeps `y` on the INNER panel, which is why the slide cannot share an element
@@ -229,9 +242,9 @@ function flush() {
 export function beginContentHold() {
   if (holding) return
   holding = true
-  // The slide itself is MOTION_MS, but it starts a frame later (and a
-  // button-back waits two frames for layout). Hold through that, and
-  // no longer — a second navigation must not stack another full slide.
+  // The slide itself is MOTION_MS (the longest page slide), but it starts a
+  // frame later (and a button-back waits two frames for layout). Hold through
+  // that, and no longer — a second navigation must not stack another full slide.
   holdTimer = setTimeout(() => {
     holding = false
     holdTimer = 0

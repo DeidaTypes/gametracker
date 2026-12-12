@@ -120,10 +120,12 @@ body.nav-pill-away .bottom-nav {
     visibility 0s linear var(--motion-duration);
 }
 
+/* The pill comes back with the page sliding out: a pop, so --motion-back
+   (the push that sends it away runs on --motion-duration, which is the push). */
 body.nav-pill-return .bottom-nav {
   transition:
-    transform var(--motion-duration) var(--motion-ease),
-    opacity var(--motion-duration) var(--motion-ease),
+    transform var(--motion-back) var(--motion-ease),
+    opacity var(--motion-back) var(--motion-ease),
     visibility 0s;
 }
 

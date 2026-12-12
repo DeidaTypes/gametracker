@@ -277,8 +277,9 @@ function LazyScreen({ children }) {
  * account; off screen it is `.route-layer--kept` (no space, no paint, inert).
  * `.main-content` is still the one scroller: a tab's scrollTop is saved when
  * it stops being current and written back, once, when it returns (see
- * pendingShowRef). A tab switch is a crossfade — the old screen fades out
- * from where it was while the new one fades in and settles up. Pushing from
+ * pendingShowRef). A tab switch never overlaps two screens — the old one is
+ * hidden on the frame the new one starts, and the new one fades in and settles
+ * up (200ms, 6px; fade only under Reduce Motion). Pushing from
  * a tab and going back to it work as above; the tab is simply hidden after
  * the push instead of unmounted, and the back reveals the same live tab.
  *
@@ -289,6 +290,8 @@ function LazyScreen({ children }) {
  * underline) never measure that jump as movement.
  */
 const EXIT_SAFETY_BUFFER_MS = 100
+// MOTION_MS is the push (500ms); a live pop is shorter (MOTION.back), so this
+// also outlasts it.
 const EXIT_SAFETY_MS = MOTION_MS + EXIT_SAFETY_BUFFER_MS
 // Must exceed BACK_EXIT_ANIM_MS (defer + settle) so the layer isn't torn down mid-slide.
 const BACK_EXIT_SAFETY_MS = BACK_EXIT_ANIM_MS + EXIT_SAFETY_BUFFER_MS
@@ -326,11 +329,13 @@ function newLayer(location, extra) {
   return { key: tab ? `tab:${tab}` : location.key, tab, location, phase: 'current', ...extra }
 }
 
+// Tab switch: the outgoing tab is hidden on the frame the incoming one starts
+// (no overlap, also under Reduce Motion); the incoming tab fades in, and rises
+// unless Reduce Motion is on. See _motion.css.
 function fadeClass(layer, motion, reduced) {
-  const suffix = reduced ? '-reduced' : ''
-  if (layer.fade === 'out') return `route-layer--tab-out${suffix}`
+  if (layer.fade === 'out') return 'route-layer--tab-out'
   if (layer.fade === 'in' && motion.phase === 'tab' && layer.fadeGen === motion.gen) {
-    return `route-layer--tab-in${suffix}`
+    return reduced ? 'route-layer--tab-in-reduced' : 'route-layer--tab-in'
   }
   return ''
 }
@@ -509,7 +514,7 @@ function AnimatedRoutes({ location, navigationType, children, onEnterComplete, s
     return gen
   }
 
-  // Tab crossfade. Updates that would replace painted content wait for it
+  // Tab switch (hide, then fade in). Updates that would replace painted content wait for it
   // (runAfterSlide), so nothing moves under the fade.
   const startTabMotion = () => {
     cancelAnimationFrame(rafRef.current)
@@ -566,7 +571,7 @@ function AnimatedRoutes({ location, navigationType, children, onEnterComplete, s
           outgoingKey,
           setTimeout(
             () => removeLayer(outgoingKey),
-            (reduced ? MOTION.reducedFade : MOTION.tabOut) + EXIT_SAFETY_BUFFER_MS
+            MOTION.tabLeave + EXIT_SAFETY_BUFFER_MS
           )
         )
       }
@@ -731,9 +736,9 @@ function AnimatedRoutes({ location, navigationType, children, onEnterComplete, s
     const timer = setTimeout(() => {
       setMotion((m) => (m.gen === gen ? { gen, phase: 'idle', kind: null } : m))
       endContentHold()
-    }, (reduced ? MOTION.reducedFade : MOTION.slide) + EXIT_SAFETY_BUFFER_MS)
+    }, MOTION.tabIn + EXIT_SAFETY_BUFFER_MS)
     return () => clearTimeout(timer)
-  }, [motion.phase, motion.gen, reduced])
+  }, [motion.phase, motion.gen])
 
   useEffect(() => {
     const timers = exitTimersRef.current
@@ -758,7 +763,12 @@ function AnimatedRoutes({ location, navigationType, children, onEnterComplete, s
 
   return (
     <div
-      className={motion.phase === 'run' ? 'route-stack route-stack--run' : 'route-stack'}
+      className={[
+        'route-stack',
+        motion.phase === 'run' ? 'route-stack--run' : '',
+        // A pop runs on --motion-back, a push on --motion-push (_motion.css).
+        motion.kind === 'pop' ? 'route-stack--pop' : '',
+      ].filter(Boolean).join(' ')}
       style={{ overflowX: 'clip' }}
     >
       {showDim && <div className={dimClass} aria-hidden="true" />}
@@ -1132,8 +1142,9 @@ function AppContent() {
 
       attemptedKeysRef.current.add(key)
 
-      // HOLD_CAP_MS in backTransition.js is 700, so this is not raised
-      // to 1200 — a write past the cap would land after the cover lifts.
+      // HOLD_CAP_MS in backTransition.js is 900, above this window, so the
+      // one write below still lands behind the cover. It is not raised
+      // further — a write past the cap would land after the cover lifts.
       // A warm page settles on the first frames, while the cover is up.
       const RESTORE_WINDOW_MS = 800
       const deadline = performance.now() + RESTORE_WINDOW_MS

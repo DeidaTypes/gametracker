@@ -25,7 +25,7 @@
  * mounted (AnimatedRoutes holds it for the length of its exit). The clone is
  * inert DOM in the same document, so the same stylesheets paint it: no
  * effects, no fetches, no subscriptions, no context collisions. It is stale
- * only for the ~300ms the transition lasts, and is swapped for the live page
+ * only for the ~440ms the transition lasts, and is swapped for the live page
  * once that page has mounted and restored its scroll BEHIND the clone — which
  * has the side benefit of hiding the restore write entirely.
  *
@@ -63,14 +63,17 @@
  */
 import './backTransition.css'
 import { cancelNavPillRelease, releaseNavPillForBack } from '../hooks/useHideNav'
+import { MOTION } from '../motion/xMotion'
 
 // Fraction of the viewport the previous screen sits to the left while covered.
 const PARALLAX = 0.3
 // Dim over the screen underneath, at rest (covered). Fades to 0 as it returns.
 const DIM_OPACITY = 0.12
 
-// Settle duration and easing. Same 340ms curve as a push.
-export const BACK_SETTLE_MS = 340
+// Settle duration and easing: the `move` curve, MOTION.back (440ms). A little
+// shorter than a push (MOTION.push, 500ms), as on iOS. The swipe release, the
+// swipe cancel and the back button all settle on this one value.
+export const BACK_SETTLE_MS = MOTION.back
 // Button backs defer settleTo by two rAFs so `.route-layer--exiting` commits
 // first; budget that wait when sizing AnimatedRoutes' exit safety timer.
 const BACK_SLIDE_START_DEFER_MS = 34
@@ -99,7 +102,12 @@ const COMMIT_SAFETY_MS = 500
 // but the live page underneath is hidden (see holdLiveLayer) rather than
 // interactive during the hold — brief enough that trading that off for
 // never showing two copies of the destination is the right call.
-const HOLD_CAP_MS = 700
+//
+// Sized against what it protects, not against the slide: it must outlast the
+// button-back exit (BACK_EXIT_ANIM_MS + App.jsx's EXIT_SAFETY_BUFFER_MS, 594ms)
+// and App.jsx's RESTORE_WINDOW_MS (800ms), so a restore that runs to its
+// deadline still writes behind the cover. The old 700 sat under that window.
+const HOLD_CAP_MS = 900
 
 /** `.main-content` — registered by AppContent, see registerBackHost. */
 let host = null

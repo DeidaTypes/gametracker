@@ -55,6 +55,9 @@ export const TAB_RESELECT_EVENT = 'gt:tabReselect'
  *     same component as /discover); this tab reads as active for any of
  *     /discover, /explore, /search, or /browse/* (the last only when the
  *     push started on Discover, see tabOrigin).
+ *   - A pushed page holds the tab that was lit when it opened (see
+ *     litIdxRef): opening and closing pages never hides, fades or resets the
+ *     bubble. Only tab roots (and a cold start) choose the lit tab.
  *   - The bubble travels on MOTION.navPill with the shared `move` curve.
  *     Reduced-motion users get no lift and no glide: it jumps.
  *   - The icon under the bubble carries `data-hot`, set from here (not React
@@ -145,7 +148,8 @@ const QA_ITEM = {
   label: 'Q&A',
   Icon: MessageCircleQuestion,
   // /qa always. /qa/* only when the push started on the Q&A tab.
-  // A push from another tab (or a cold deep link) leaves every tab dark.
+  // Only a cold deep link into one of these leaves every tab dark: a push from
+  // a tab keeps that tab lit (litIdxRef).
   isActive: (path) => path === '/qa' || (path.startsWith('/qa/') && tabOrigin === 'qa'),
 }
 
@@ -205,7 +209,15 @@ function BottomNav({ scrollHidden = false }) {
 
   const onTabRoot = TAB_ROOT_ORIGIN[location.pathname]
   const visuallyHidden = dragReorderActive || scrollHidden
-  const activeIdx = FIVE_ITEMS.findIndex((item) => item.isActive(location.pathname))
+  // Which tab is lit. A tab root lights its own tab. A pushed page (a game, a
+  // list, a thread) holds whatever was lit when it was opened, so a push or a
+  // pop between two screens that both show the bar never touches the bar or
+  // its bubble. Only a cold start straight into a pushed page falls back to
+  // the page's own claim (isActive), or stays dark if no tab claims it.
+  const naturalIdx = FIVE_ITEMS.findIndex((item) => item.isActive(location.pathname))
+  const litIdxRef = useRef(naturalIdx)
+  const activeIdx = !onTabRoot && litIdxRef.current >= 0 ? litIdxRef.current : naturalIdx
+  litIdxRef.current = activeIdx
   const activeId = activeIdx >= 0 ? FIVE_ITEMS[activeIdx].id : null
 
   // Newest values for handlers that outlive a render (pointer gesture, timers).
@@ -784,8 +796,8 @@ function BottomNav({ scrollHidden = false }) {
         <span className="bottom-nav-bubble__fill" />
         <span className="bottom-nav-bubble__lens" />
       </span>
-      {FIVE_ITEMS.map(({ id, to, label, Icon, isActive }, index) => {
-        const active = isActive(location.pathname)
+      {FIVE_ITEMS.map(({ id, to, label, Icon }, index) => {
+        const active = index === activeIdx
         // Profile tab carries the unread-DM dot — there's no dedicated
         // Messages nav tab (out of scope, see BottomNav module docstring),
         // so this is what tells a user there's something to check. The
