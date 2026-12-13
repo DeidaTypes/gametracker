@@ -103,8 +103,15 @@
   box-shadow: var(--shadow-page-edge);
 }
 
+/* Parked one pixel inside the screen, not fully off it. A layer that is
+   entirely off-screen has nothing visible, so the webview can skip drawing
+   it; the page was then first drawn after the slide's clock had started and
+   showed up already ~20% of the way across (measured: the first two frames
+   of every push were missing). One pixel in view makes the parked frame draw
+   the page, so the slide starts from its first frame. */
 .route-layer--from-right {
-  transform: translate3d(100%, 0, 0);
+  transform: translate3d(calc(100% - 1px), 0, 0);
+  will-change: transform;
 }
 
 .route-layer--from-parallax {
