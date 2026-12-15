@@ -954,6 +954,16 @@
   background: color-mix(in srgb, var(--text-primary) 4%, transparent);
 }
 
+/* A row never shrinks when pressed. theme.css scales every [role="button"]
+   to 0.97 on :active, and :active also matches the ancestors of whatever is
+   pressed, so tapping the heart or the comment bubble made the whole review
+   row (avatar, name, stars, text) pulse inward. The row's own press feedback
+   is the tint above; the heart has its own. The selector repeats the global
+   one so it wins on specificity. */
+.review-card--cardrow[role='button']:not([aria-disabled='true']):active {
+  transform: none;
+}
+
 .review-card--cardrow .review-card__gd-avatar-btn {
   display: flex;
   flex: none;
