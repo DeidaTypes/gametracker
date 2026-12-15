@@ -6,7 +6,7 @@ import React, {
   useRef,
   useState,
 } from 'react'
-import { useNavigate, useParams, useLocation } from 'react-router-dom'
+import { useNavigate, useParams, useLocation, useNavigationType } from 'react-router-dom'
 import { LuArrowUp, LuChevronLeft, LuEllipsis, LuX } from 'react-icons/lu'
 import { useAuth } from '../contexts/AuthContext'
 import { supabase } from '../services/supabase'
@@ -726,11 +726,51 @@ function MessagesThread() {
 
   /* ── Auto-scroll to bottom when messages append ──────────── */
 
+  // The page's scroller is the app's `.main-content`, not .dm-thread__scroll
+  // (that box grows with its content and never scrolls itself), so writing
+  // scrollTop on it did nothing and a thread opened at its oldest message.
+  const stickToBottom = useCallback(() => {
+    const el = scrollRef.current?.closest('.main-content')
+    if (el) el.scrollTop = el.scrollHeight
+  }, [])
+
+  // Coming BACK to a thread (from a shared game, say) keeps the spot the app
+  // restores. Every other open, and every new message, lands on the newest.
+  const navigationType = useNavigationType()
+  const keepRestoredSpotRef = useRef(navigationType === 'POP')
+
   useLayoutEffect(() => {
-    const el = scrollRef.current
-    if (!el) return
-    el.scrollTop = el.scrollHeight
-  }, [messages.length, notAccepting])
+    if (keepRestoredSpotRef.current) {
+      if (messages.length > 0) keepRestoredSpotRef.current = false
+      return undefined
+    }
+    stickToBottom()
+    // On a push the app resets the scroller to the top in its own layout
+    // effect, which runs after this one. Both of these still run before the
+    // first paint, so the thread is never drawn at the top.
+    queueMicrotask(stickToBottom)
+    const frame = requestAnimationFrame(stickToBottom)
+    return () => cancelAnimationFrame(frame)
+  }, [messages.length, notAccepting, stickToBottom])
+
+  // The keyboard adds its height under the page over its slide. If the thread
+  // was at the newest message, keep it there while that space opens, so the
+  // last bubble rides up with the field instead of ending behind the keyboard.
+  useEffect(() => {
+    if (!composerLift.active) return undefined
+    const el = scrollRef.current?.closest('.main-content')
+    if (!el) return undefined
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120
+    if (!nearBottom) return undefined
+    const until = performance.now() + 500
+    let frame = 0
+    const tick = () => {
+      stickToBottom()
+      if (performance.now() < until) frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [composerLift.active, stickToBottom])
 
   useAutoGrowTextarea(composerRef, draft, 90)
 
