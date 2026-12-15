@@ -34,29 +34,31 @@
   flex-direction: column;
   min-height: 100vh;
   min-height: 100dvh;
-  /* Reserve exactly the fixed bar's own height, so the last bubble rests
-     --space-12 above the field (the scroll area's bottom padding) and not a
-     thumb's width higher. The bar is 8 + field + 8 over the home-indicator
-     inset (keyboard.css, seamless bar); the thread hides the nav, so
-     --bottom-nav-safe-area is just that inset. The shared 120px reserve the
-     other comment screens use left about 90pt of empty page here. */
+  /* Reserve exactly the fixed bar's field area, so the last bubble rests
+     --space-12 above the field (the scroll area's bottom padding). The bar is
+     8 + field + 8 over the home-indicator inset (keyboard.css, seamless bar).
+     The inset is NOT added here: the thread hides the nav, and .main-content
+     already pads its bottom by that inset (BottomNav.css, body.nav-hidden).
+     Adding it again, on top of the shared 120px reserve the other comment
+     screens use, is what left about 125pt of empty page under the last
+     bubble. */
   --dm-bar-h: calc(var(--dm-field-h) + var(--space-16));
-  padding-bottom: calc(var(--dm-bar-h) + var(--bottom-nav-safe-area));
+  padding-bottom: var(--dm-bar-h);
   background: transparent;
 }
 
 /* A pending attachment adds a row (58pt card + 8pt gap) to the bar. */
 .dm-thread:has(.dm-composer-attachment) {
-  padding-bottom: calc(var(--dm-bar-h) + var(--space-64) + var(--bottom-nav-safe-area));
+  padding-bottom: calc(var(--dm-bar-h) + var(--space-64));
 }
 
 /* A reply chip adds a row too (about 52pt + 8pt gap); both can show at once. */
 .dm-thread:has(.dm-composer-reply) {
-  padding-bottom: calc(var(--dm-bar-h) + var(--space-64) + var(--bottom-nav-safe-area));
+  padding-bottom: calc(var(--dm-bar-h) + var(--space-64));
 }
 
 .dm-thread:has(.dm-composer-reply):has(.dm-composer-attachment) {
-  padding-bottom: calc(var(--dm-bar-h) + var(--space-64) * 2 + var(--bottom-nav-safe-area));
+  padding-bottom: calc(var(--dm-bar-h) + var(--space-64) * 2);
 }
 
 /* ── Header ─────────────────────────────────────────────────────────── */
@@ -218,12 +220,13 @@
   margin: 0 auto;
 }
 
-/* Keyboard up: the page gains exactly what the bar lifts by (keyboard height
-   minus the home-indicator inset, the same sum .kb-lift uses), so the last
-   bubble keeps its --space-12 above the field. The app-wide reserve adds 28pt
-   more and does not subtract the inset, which left a wide gap here. */
+/* Keyboard up: .main-content's bottom padding becomes the keyboard's height
+   (it replaces the home-indicator inset, which is behind the keyboard now).
+   The bar's field area sits directly on the keyboard, so the thread's own
+   reserve above still leaves the last bubble --space-12 over the field. The
+   app-wide rule adds 28pt more, which showed as extra empty page here. */
 body.keyboard-open .main-content:has(.dm-thread) {
-  padding-bottom: max(0px, calc(var(--keyboard-inset) - var(--bottom-nav-safe-area))) !important;
+  padding-bottom: var(--keyboard-inset) !important;
 }
 
 /* Skeleton bubbles use the real bubble height and radius so nothing jumps

@@ -753,6 +753,32 @@ function MessagesThread() {
     return () => cancelAnimationFrame(frame)
   }, [messages.length, notAccepting, stickToBottom])
 
+  // Until the first touch, the thread holds the newest message through
+  // anything that changes its height or moves the scroller after that first
+  // write: rows that arrive late, a card that finishes loading, the page
+  // slide ending. One write on open is not enough if any of those land later.
+  useEffect(() => {
+    if (keepRestoredSpotRef.current) return undefined
+    const box = scrollRef.current
+    const el = box?.closest('.main-content')
+    if (!box || !el) return undefined
+    let holding = true
+    const release = () => { holding = false }
+    const hold = () => { if (holding) stickToBottom() }
+    el.addEventListener('touchstart', release, { passive: true })
+    el.addEventListener('wheel', release, { passive: true })
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(hold) : null
+    observer?.observe(box)
+    const timers = [120, 300, 600, 1000].map((ms) => window.setTimeout(hold, ms))
+    return () => {
+      holding = false
+      el.removeEventListener('touchstart', release)
+      el.removeEventListener('wheel', release)
+      observer?.disconnect()
+      timers.forEach((t) => window.clearTimeout(t))
+    }
+  }, [partnerId, stickToBottom])
+
   // The keyboard adds its height under the page over its slide. If the thread
   // was at the newest message, keep it there while that space opens, so the
   // last bubble rides up with the field instead of ending behind the keyboard.
