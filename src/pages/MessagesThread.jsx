@@ -133,6 +133,9 @@ const TYPING_IDLE_MS = 3000
 // the partner row is remembered under that name in order to find the key
 // before the lookup returns. Memory only — nothing is written to disk.
 const threadCache = new Map()
+
+// history entry key -> was this thread left scrolled up from its newest message
+const leftScrolledUp = new Map()
 const partnerCache = new Map()
 
 function threadCacheKey(userId, partnerId) {
@@ -311,7 +314,7 @@ function MessagesThread() {
 
   /* ── Thread state ─────────────────────────────────────────── */
 
-  const { state: navState } = useLocation()
+  const { state: navState, key: threadLocationKey } = useLocation()
 
   const [messages, setMessages] = useState(
     () => recallThread(user?.id, decodedUsername)?.rows?.slice() ?? [],
@@ -734,10 +737,20 @@ function MessagesThread() {
     if (el) el.scrollTop = el.scrollHeight
   }, [])
 
-  // Coming BACK to a thread (from a shared game, say) keeps the spot the app
-  // restores. Every other open, and every new message, lands on the newest.
+  // Coming BACK to a thread you had scrolled up in (from a shared game, say)
+  // keeps the spot the app restores. Every other open, and every new message,
+  // lands on the newest.
+  //
+  // "POP" alone does not mean "came back": the router also reports POP for
+  // the app's first load, so a thread opened from a notification, or restored
+  // when iOS reloads the app, was treated as a return, skipped the jump, and
+  // sat at its oldest message (measured on device: nav=POP, scrollTop 0 for
+  // the whole open). So a return only counts when this exact history entry
+  // was seen before in this session AND was left scrolled up.
   const navigationType = useNavigationType()
-  const keepRestoredSpotRef = useRef(navigationType === 'POP')
+  const keepRestoredSpotRef = useRef(
+    navigationType === 'POP' && leftScrolledUp.get(threadLocationKey) === true
+  )
 
   useLayoutEffect(() => {
     if (keepRestoredSpotRef.current) {
@@ -757,6 +770,7 @@ function MessagesThread() {
   // anything that changes its height or moves the scroller after that first
   // write: rows that arrive late, a card that finishes loading, the page
   // slide ending. One write on open is not enough if any of those land later.
+  const hasMessages = messages.length > 0
   useEffect(() => {
     if (keepRestoredSpotRef.current) return undefined
     const box = scrollRef.current
@@ -767,6 +781,15 @@ function MessagesThread() {
     const hold = () => { if (holding) stickToBottom() }
     el.addEventListener('touchstart', release, { passive: true })
     el.addEventListener('wheel', release, { passive: true })
+    // Remember whether this visit was left scrolled up (see above).
+    const note = () => {
+      // The app resets the scroller as this page leaves; that is not the user.
+      if (!box.isConnected || box.closest('.route-layer--exiting')) return
+      const up = el.scrollHeight - el.scrollTop - el.clientHeight > 120
+      leftScrolledUp.set(threadLocationKey, up)
+      if (leftScrolledUp.size > 40) leftScrolledUp.delete(leftScrolledUp.keys().next().value)
+    }
+    el.addEventListener('scroll', note, { passive: true })
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(hold) : null
     observer?.observe(box)
     const timers = [120, 300, 600, 1000].map((ms) => window.setTimeout(hold, ms))
@@ -774,10 +797,11 @@ function MessagesThread() {
       holding = false
       el.removeEventListener('touchstart', release)
       el.removeEventListener('wheel', release)
+      el.removeEventListener('scroll', note)
       observer?.disconnect()
       timers.forEach((t) => window.clearTimeout(t))
     }
-  }, [partnerId, stickToBottom])
+  }, [partnerId, stickToBottom, threadLocationKey, hasMessages])
 
   // The keyboard adds its height under the page over its slide. If the thread
   // was at the newest message, keep it there while that space opens, so the
