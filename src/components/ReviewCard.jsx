@@ -154,6 +154,7 @@ function ReviewCard({
   // are idempotent, but overlapping requests can still race and land the
   // cache in the wrong final state.
   const likeInFlightRef = useRef(false)
+  const likeWantedRef = useRef(null)
 
   // Sized once at 64px — the cover header's actual on-screen footprint
   // (--cover-thumb-size) — so the <img> below and getDominantColor
@@ -203,38 +204,47 @@ function ReviewCard({
     }
   }, [kebabOpen])
 
+  // Every tap shows at once. A tap that lands while the last one is still
+  // saving used to be dropped (the in-flight guard returned early), so a
+  // quick like-then-unlike, or a second try on a slow connection, looked
+  // like a dead button. Now the heart always follows the finger and the
+  // saves catch up in order to whatever state it was left in.
   const handleLike = async () => {
+    const shown = likeState
+    const next = {
+      liked: !shown.liked,
+      count: shown.liked ? Math.max(0, shown.count - 1) : shown.count + 1,
+    }
+    // Shared cache: every mounted ReviewCard for this review updates together.
+    publishLikeState(review.id, next)
+    likeWantedRef.current = next.liked
+    if (next.liked) {
+      hapticImpact('Light')
+      if (!reduced) {
+        setHeartPulse(true)
+        window.setTimeout(() => setHeartPulse(false), 260)
+      }
+    }
     if (likeInFlightRef.current) return
     likeInFlightRef.current = true
 
-    const prev = likeState
-    const wasLiked = prev.liked
-    if (!wasLiked) hapticImpact('Light')
-    // Optimistic flip — push the new state into the shared cache so
-    // every mounted ReviewCard rendering this review id updates in
-    // lockstep (Home timeline + Profile Reviews tab, etc.).
-    const optimistic = {
-      liked: !wasLiked,
-      count: wasLiked ? Math.max(0, prev.count - 1) : prev.count + 1,
-    }
-    publishLikeState(review.id, optimistic)
-
-    if (!wasLiked && !reduced) {
-      setHeartPulse(true)
-      window.setTimeout(() => setHeartPulse(false), 260)
-    }
-
+    // What the server holds, and the count that goes with it.
+    let saved = shown.liked
+    const countFor = (liked) =>
+      Math.max(0, shown.count + (liked === shown.liked ? 0 : liked ? 1 : -1))
     try {
-      if (wasLiked) {
-        await unlikeReview(review.id)
-      } else {
-        await likeReview(review.id)
+      while (likeWantedRef.current !== saved) {
+        const target = likeWantedRef.current
+        if (target) await likeReview(review.id)
+        else await unlikeReview(review.id)
+        saved = target
       }
     } catch (err) {
-      // Roll back to the pre-tap state and surface the error.
-      // The service has already logged the underlying cause.
-      publishLikeState(review.id, prev)
-      showToast(wasLiked ? "Couldn't unlike" : "Couldn't like", 'error', null, null, null, {
+      // Back to the last state that did save. The service already logged why.
+      const failedLike = likeWantedRef.current
+      likeWantedRef.current = saved
+      publishLikeState(review.id, { liked: saved, count: countFor(saved) })
+      showToast(failedLike ? "Couldn't like" : "Couldn't unlike", 'error', null, null, null, {
         sub: err?.message || 'Try again',
       })
     } finally {
