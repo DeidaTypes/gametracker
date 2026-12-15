@@ -145,6 +145,30 @@ let progressFrame = 0
 let dragUntransitioned = false
 
 /**
+ * True while a back is in flight: a mounted reveal, a hold, or a committed
+ * swipe waiting for its POP. The native edge swipe is only offered when this
+ * is false, so a second swipe never starts on top of the first one's hand-off.
+ */
+let lastBusy = false
+const busyListeners = new Set()
+
+export function isBackBusy() {
+  return !!(active || holdState || pendingCommit)
+}
+
+function emitBusy() {
+  const busy = isBackBusy()
+  if (busy === lastBusy) return
+  lastBusy = busy
+  for (const fn of busyListeners) fn(busy)
+}
+
+export function subscribeBackBusy(fn) {
+  busyListeners.add(fn)
+  return () => busyListeners.delete(fn)
+}
+
+/**
  * AppContent hands us `.main-content`. The reveal must be a child of it: the
  * exiting route layer is `position: fixed; z-index: 2` INSIDE `.main-content`,
  * which is itself a stacking context (`position: relative; z-index: 1`), so
@@ -489,6 +513,7 @@ function ownReveal({ win, dim, snap, slideTarget, width, flush }) {
     settleEndHandler: null,
   }
   if (slideTarget) slideTarget.classList.add('back-slide-top')
+  emitBusy()
   setTransitioned(false)
   dragUntransitioned = true
   apply(0)
@@ -585,6 +610,7 @@ function clearHold() {
   if (!holdState) return
   if (holdState.timer) clearTimeout(holdState.timer)
   holdState = null
+  emitBusy()
 }
 
 /**
@@ -636,6 +662,7 @@ function destroy({ resetTopLayer = false, prime = true } = {}) {
   if (topLayer) {
     topLayer.classList.remove('back-slide-top')
     topLayer.style.transition = ''
+    topLayer.style.boxShadow = ''
     // Never clear transform when the layer is still mounted off-screen (p≈1).
     // Resetting translateX snaps the outgoing page back into view for a frame
     // before AnimatedRoutes unmounts it — the "jump" at exit.
@@ -653,6 +680,7 @@ function destroy({ resetTopLayer = false, prime = true } = {}) {
   // goes to next, once the main thread is idle, so a second swipe is light
   // too. teardownBack opts out: that path is a route change that is about
   // to drop or replace the stack, and a mount there would land mid-transition.
+  emitBusy()
   if (!prime) return
   if (stack.length) schedulePrimedReveal()
   else dropLooseReveals()
@@ -664,6 +692,7 @@ export function teardownBack() {
   if (pendingCommit?.timer) clearTimeout(pendingCommit.timer)
   pendingCommit = null
   destroy({ resetTopLayer: true, prime: false })
+  emitBusy()
 }
 
 /**
@@ -702,6 +731,7 @@ function maybeRelease() {
   if (!holdState.slideDone || !holdState.settled || !navLayoutReady()) return
   if (holdState.timer) clearTimeout(holdState.timer)
   holdState = null
+  emitBusy()
   // One motion only: the settle is the exit. Drop the cover after the scroll
   // restore has had a frame to paint underneath — same-turn destroy can flash
   // one frame at the wrong offset.
@@ -732,8 +762,10 @@ function startHold() {
     timer: setTimeout(() => {
       holdState = null
       destroy()
+      emitBusy()
     }, HOLD_CAP_MS),
   }
+  emitBusy()
 }
 
 /** Called by App.jsx when a POP's scroll restoration has resolved. */
@@ -777,21 +809,30 @@ export function finishBack({ commit, onDone }) {
       onDone?.()
       return
     }
-    // The page is off-screen; hand the reveal over to the POP that onDone is
-    // about to trigger. claimBack picks it up as 'gesture'.
-    detachTopLayer()
-    pendingCommit = {
-      key,
-      fromGesture: true,
-      timer: setTimeout(() => {
-        // navigate(-1) produced no POP — don't strand the reveal.
-        pendingCommit = null
-        cancelNavPillRelease()
-        destroy()
-      }, COMMIT_SAFETY_MS),
-    }
-    onDone?.()
+    handOffCommit(key, onDone)
   })
+}
+
+/**
+ * The page is off-screen; hand the reveal over to the POP that onDone is
+ * about to trigger. claimBack picks it up as 'gesture'. Shared by the web
+ * swipe (after its settle) and the native swipe (commitNativeBack).
+ */
+function handOffCommit(key, onDone) {
+  detachTopLayer()
+  pendingCommit = {
+    key,
+    fromGesture: true,
+    timer: setTimeout(() => {
+      // navigate(-1) produced no POP — don't strand the reveal.
+      pendingCommit = null
+      cancelNavPillRelease()
+      destroy()
+      emitBusy()
+    }, COMMIT_SAFETY_MS),
+  }
+  emitBusy()
+  onDone?.()
 }
 
 /* ------------------------------------------------------------------ */
@@ -817,6 +858,7 @@ export function claimBack(destKey, topLayer) {
     const { key, fromGesture, timer } = pendingCommit
     clearTimeout(timer)
     pendingCommit = null
+    emitBusy()
     const handoff =
       active && (key === destKey || (fromGesture && key == null))
     if (handoff) {
@@ -865,4 +907,94 @@ export function claimBack(destKey, topLayer) {
   requestAnimationFrame(() => requestAnimationFrame(start))
   setTimeout(start, 48)
   return 'slide'
+}
+
+/* ------------------------------------------------------------------ */
+/* Native iOS finger path                                             */
+/* ------------------------------------------------------------------ */
+//
+// On native iOS the finger is tracked by a UIScreenEdgePanGestureRecognizer
+// in ViewController.swift, which moves a snapshot of this page over the web
+// view at the screen's refresh rate. The web view caps finger-driven motion at
+// 60 updates per second; native does not. Native owns the gesture, the moving
+// picture, the dim, the parallax and the finish animation. This side owns what
+// is under that picture, and navigation: it builds the same reveal as a web
+// swipe, parks it in its FINISHED state (previous screen at rest, dim 0, top
+// page off to the right) and then calls the same internals the web swipe uses.
+
+/** True when the native iOS shell registered the cpSwipeBack handler. */
+export function hasNativeSwipeBack() {
+  return typeof window !== 'undefined' && !!window.webkit?.messageHandlers?.cpSwipeBack
+}
+
+/** Post { enabled }, { ready } or { restored } to the native shell. */
+export function postNativeSwipeBack(message) {
+  try {
+    window.webkit?.messageHandlers?.cpSwipeBack?.postMessage(message)
+  } catch {
+    /* the shell is gone; nothing to tell */
+  }
+}
+
+// Report on the second frame, once the page has painted what native asked
+// for. The timer covers a webview that never schedules one.
+function afterTwoFrames(fn) {
+  let done = false
+  const once = () => {
+    if (done) return
+    done = true
+    fn()
+  }
+  requestAnimationFrame(() => requestAnimationFrame(once))
+  setTimeout(once, 100)
+}
+
+/** Set when begin could not mount a reveal, so commit still navigates. */
+let nativeNoReveal = false
+
+/**
+ * 'begin': mount the reveal exactly as a web swipe does (the primed one when
+ * present), then put it in the finished state with no transition. Native
+ * removes its cover when the { ready: true } below arrives.
+ */
+export function beginNativeBack({ topLayer } = {}) {
+  beginBack({ topLayer })
+  nativeNoReveal = !active
+  if (active) {
+    apply(1)
+    // Native draws the page's leading-edge shadow on its own picture. The
+    // page itself sits off-screen to the right here, and its shadow would
+    // show as a strip along the screen edge.
+    if (active.topLayer) active.topLayer.style.boxShadow = 'none'
+  }
+  afterTwoFrames(() => postNativeSwipeBack({ ready: true }))
+}
+
+/**
+ * 'commit': the hand-off a web swipe runs after its settle, then onDone (the
+ * caller's navigate(-1)). claimBack returns 'gesture' for the POP that
+ * follows, exactly as for a web swipe.
+ */
+export function commitNativeBack({ onDone } = {}) {
+  if (!active) {
+    // Torn down by a route change mid-swipe: the page already moved on, so
+    // going back again would pop one screen too many.
+    if (nativeNoReveal) onDone?.()
+    nativeNoReveal = false
+    return
+  }
+  nativeNoReveal = false
+  if (active.revealsNav) releaseNavPillForBack()
+  handOffCommit(active.snapKey, onDone)
+}
+
+/**
+ * 'cancel': the page goes back to rest with no transition and the reveal is
+ * dropped (destroy re-primes it). Native keeps its picture up until the
+ * { restored: true } below, so the screen underneath never flashes.
+ */
+export function cancelNativeBack() {
+  nativeNoReveal = false
+  if (active) destroy({ resetTopLayer: true })
+  afterTwoFrames(() => postNativeSwipeBack({ restored: true }))
 }

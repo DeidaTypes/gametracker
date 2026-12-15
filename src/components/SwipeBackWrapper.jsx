@@ -1,11 +1,19 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useContext, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMotionPreference } from '../hooks/useMotionPreference'
+import { PageTransitionPhase } from './PageTransition'
 import {
   beginBack,
   setBackProgress,
   finishBack,
   teardownBack,
+  hasNativeSwipeBack,
+  postNativeSwipeBack,
+  beginNativeBack,
+  commitNativeBack,
+  cancelNativeBack,
+  isBackBusy,
+  subscribeBackBusy,
 } from './backTransition'
 import {
   consumeSettingsSearchBack,
@@ -43,6 +51,135 @@ const COMMIT_PROGRESS = 0.35 // fraction of the width that commits
 const VELOCITY = 0.5 // px/ms flick speed that commits regardless of travel
 const FPS_FLAG = 'cpSwipeFps'
 
+// NATIVE iOS FINGER PATH
+// When the iOS shell registered the cpSwipeBack handler, ViewController.swift
+// owns the finger (a UIScreenEdgePanGestureRecognizer moving a snapshot at the
+// screen's refresh rate; the web view caps finger-driven motion at 60/s). The
+// wrapper then attaches NO touch listeners. It only tells native when a swipe
+// is allowed, and answers window.__cpNativeBack(begin | commit | cancel) by
+// calling the same backTransition internals the JS swipe uses. The website,
+// Android and any build without the handler keep the JS swipe below unchanged.
+const NATIVE = hasNativeSwipeBack()
+const POPUP_SELECTOR = '[aria-modal="true"], [role="dialog"], [role="alertdialog"]'
+// settingsSearchBack has no change event and lives outside this feature.
+const SEARCH_POLL_MS = 100
+
+/** Wrappers mounted for the current route, newest last. */
+const live = new Set()
+const gate = { dialog: false, lock: false, keyboard: false, search: false, busy: false }
+let published = false
+let stopWatching = null
+let nativeSession = null
+
+function publishEnabled() {
+  const enabled =
+    live.size > 0 &&
+    !gate.dialog &&
+    !gate.lock &&
+    !gate.keyboard &&
+    !gate.search &&
+    !gate.busy
+  if (enabled === published) return
+  published = enabled
+  postNativeSwipeBack({ enabled })
+}
+
+function readBodyGates() {
+  const cl = document.body.classList
+  gate.keyboard = cl.contains('keyboard-open') || cl.contains('keyboard-animating')
+  // Sheets and modals lock page scroll through body overflow.
+  gate.lock = document.body.style.overflow === 'hidden'
+}
+
+function startWatching() {
+  let frame = 0
+  const readDialog = () => {
+    frame = 0
+    gate.dialog = !!document.querySelector(POPUP_SELECTOR)
+    publishEnabled()
+  }
+  const readBody = () => {
+    readBodyGates()
+    publishEnabled()
+  }
+
+  const tree = new MutationObserver(() => {
+    if (!frame) frame = requestAnimationFrame(readDialog)
+  })
+  tree.observe(document.body, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['aria-modal', 'role'],
+  })
+  const body = new MutationObserver(readBody)
+  body.observe(document.body, { attributes: true, attributeFilter: ['class', 'style'] })
+  const poll = window.setInterval(() => {
+    const search = settingsSearchBackActive()
+    if (search === gate.search) return
+    gate.search = search
+    publishEnabled()
+  }, SEARCH_POLL_MS)
+  const unsubscribeBusy = subscribeBackBusy((busy) => {
+    gate.busy = busy
+    publishEnabled()
+  })
+
+  readBodyGates()
+  gate.search = settingsSearchBackActive()
+  gate.busy = isBackBusy()
+  gate.dialog = !!document.querySelector(POPUP_SELECTOR)
+
+  return () => {
+    tree.disconnect()
+    body.disconnect()
+    window.clearInterval(poll)
+    unsubscribeBusy()
+    if (frame) cancelAnimationFrame(frame)
+    gate.dialog = false
+    gate.lock = false
+    gate.keyboard = false
+    gate.search = false
+    gate.busy = false
+  }
+}
+
+function addLive(token) {
+  live.add(token)
+  if (live.size === 1) stopWatching = startWatching()
+  publishEnabled()
+}
+
+function removeLive(token) {
+  live.delete(token)
+  if (live.size === 0 && stopWatching) {
+    stopWatching()
+    stopWatching = null
+  }
+  publishEnabled()
+}
+
+if (NATIVE) {
+  // Native defaults to "not allowed"; say so again in case the page reloaded
+  // while a previous page had reported true.
+  postNativeSwipeBack({ enabled: false })
+  window.__cpNativeBack = (phase) => {
+    if (phase === 'begin') {
+      const token = [...live].pop() || null
+      nativeSession = { navigate: token ? token.navigate : null }
+      beginNativeBack({ topLayer: token ? token.el : null })
+    } else if (phase === 'commit') {
+      const session = nativeSession
+      nativeSession = null
+      // One navigate(-1) per swipe: the session is spent here.
+      commitNativeBack({ onDone: () => session?.navigate?.(-1) })
+    } else if (phase === 'cancel') {
+      nativeSession = null
+      cancelNativeBack()
+    }
+  }
+}
+
 let fpsBanner = null
 let fpsBannerTimer = 0
 
@@ -76,10 +213,21 @@ export default function SwipeBackWrapper({ children }) {
   const elRef = useRef(null)
   const reducedRef = useRef(reduced)
   reducedRef.current = reduced
+  const exiting = (useContext(PageTransitionPhase)?.phase ?? 'current') === 'exiting'
+
+  // Native iOS: only report whether a swipe is allowed. Native tracks the finger.
+  useEffect(() => {
+    if (!NATIVE || exiting || reduced) return undefined
+    const el = elRef.current
+    if (!el) return undefined
+    const token = { el, navigate }
+    addLive(token)
+    return () => removeLive(token)
+  }, [exiting, reduced, navigate])
 
   useEffect(() => {
     const el = elRef.current
-    if (!el) return undefined
+    if (!el || NATIVE) return undefined
 
     const state = {
       active: false,
