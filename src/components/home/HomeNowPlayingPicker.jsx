@@ -119,6 +119,9 @@ function HomeNowPlayingPicker({ isOpen, onClose, showingId }) {
     inputRef.current?.focus()
   }, [clearSearch])
 
+  const showingGame = playing.find((g) => String(g.id) === showing) || null
+  const otherPlaying = showingGame ? playing.filter((g) => g !== showingGame) : playing
+
   let resultsPane = null
   if (trimmed) {
     if (results.length > 0) {
@@ -166,19 +169,13 @@ function HomeNowPlayingPicker({ isOpen, onClose, showingId }) {
       title="Show on Home"
       ariaLabel="Show on Home"
     >
-      {playing.length > 0 ? (
+      {/* The game on Home now, then search right under it, then the rest of
+          Currently Playing. With a long Playing list the field used to sit
+          below every row, off the bottom of the sheet. While a search is
+          typed its results take the place of the rest of the list. */}
+      {showingGame ? (
         <div className="gps-list">
-          {playing.map((game) => {
-            const id = String(game.id)
-            return (
-              <GameChoice
-                key={id}
-                game={game}
-                selected={id === showing}
-                onChoose={choose}
-              />
-            )
-          })}
+          <GameChoice game={showingGame} selected onChoose={choose} />
         </div>
       ) : null}
       <PickerField
@@ -187,7 +184,18 @@ function HomeNowPlayingPicker({ isOpen, onClose, showingId }) {
         onClear={handleClear}
         inputRef={inputRef}
       />
-      {resultsPane}
+      {trimmed ? resultsPane : otherPlaying.length > 0 ? (
+        <div className="gps-list">
+          {otherPlaying.map((game) => (
+            <GameChoice
+              key={String(game.id)}
+              game={game}
+              selected={false}
+              onChoose={choose}
+            />
+          ))}
+        </div>
+      ) : null}
     </MenuSheet>
   )
 }
