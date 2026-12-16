@@ -169,36 +169,42 @@ function HomeNowPlayingPicker({ isOpen, onClose, showingId }) {
       title="Show on Home"
       ariaLabel="Show on Home"
     >
-      {/* The game on Home now, then search right under it, then the rest of
-          Currently Playing. With a long Playing list the field used to sit
-          below every row, off the bottom of the sheet. While a search is
-          typed its results take the place of the rest of the list. */}
-      {showingGame ? (
-        <div className="gps-list">
-          <GameChoice game={showingGame} selected onChoose={choose} />
-        </div>
-      ) : null}
-      <PickerField
-        value={query}
-        onChange={handleQueryChange}
-        onClear={handleClear}
-        inputRef={inputRef}
-      />
-      {/* Only this part scrolls. The title, the current game and the search
-          field stay put above it, so the field can never leave the screen. */}
-      <div className="npp-scroll">
-        {trimmed ? resultsPane : otherPlaying.length > 0 ? (
+      {/* data-kb-keep: a tap anywhere in here leaves the keyboard up (see
+          tapKeepsKeyboard in keyboardInset.js). Without it the first tap on a
+          result only dismissed the keyboard, iOS dropped the click as the
+          keyboard went away, and it took a second tap to choose the game. */}
+      <div className="npp-keep" data-kb-keep="">
+        {/* The game on Home now, then search right under it, then the rest of
+            Currently Playing. With a long Playing list the field used to sit
+            below every row, off the bottom of the sheet. While a search is
+            typed its results take the place of the rest of the list. */}
+        {showingGame ? (
           <div className="gps-list">
-            {otherPlaying.map((game) => (
-              <GameChoice
-                key={String(game.id)}
-                game={game}
-                selected={false}
-                onChoose={choose}
-              />
-            ))}
+            <GameChoice game={showingGame} selected onChoose={choose} />
           </div>
         ) : null}
+        <PickerField
+          value={query}
+          onChange={handleQueryChange}
+          onClear={handleClear}
+          inputRef={inputRef}
+        />
+        {/* Only this part scrolls. The title, the current game and the search
+            field stay put above it, so the field can never leave the screen. */}
+        <div className="npp-scroll">
+          {trimmed ? resultsPane : otherPlaying.length > 0 ? (
+            <div className="gps-list">
+              {otherPlaying.map((game) => (
+                <GameChoice
+                  key={String(game.id)}
+                  game={game}
+                  selected={false}
+                  onChoose={choose}
+                />
+              ))}
+            </div>
+          ) : null}
+        </div>
       </div>
     </MenuSheet>
   )

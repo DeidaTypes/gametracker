@@ -54,6 +54,18 @@
   min-height: 0;
 }
 
+.npp-keep {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.npp-keep > * {
+  flex: none;
+}
+
+.npp-keep > .npp-scroll,
 .npp-scroll {
   flex: 1 1 auto;
   min-height: 0;

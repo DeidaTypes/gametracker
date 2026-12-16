@@ -61,10 +61,20 @@ function readMainStoryHours(gameId) {
 function lineFromProgress(game, mainStoryHours) {
   if (!game) return null
   const segments = []
-  const relative = humanTimeAgo(game.lastPlayedAt)
-  if (relative) segments.push(`Last played ${relative}`)
   const hours = Number(game.hoursPlayed)
-  if (hours > 0) segments.push(`${Math.round(hours)}h logged`)
+  if (hours > 0) {
+    const relative = humanTimeAgo(game.lastPlayedAt)
+    if (relative) segments.push(`Last played ${relative}`)
+    segments.push(`${Math.round(hours)}h logged`)
+  } else {
+    // No time logged yet. Moving a game to Currently Playing stamps
+    // lastPlayedAt with "now", so a game picked a moment ago read "Last played
+    // 0 seconds ago" here and then flipped to "Just started" when its (empty)
+    // session list arrived. Say what buildHeroSubline will say for no
+    // sessions, so the line does not change.
+    segments.push('Just started')
+    segments.push('0h logged')
+  }
   if (mainStoryHours != null) segments.push(`Main story ~${mainStoryHours}h`)
   return segments.length ? segments.join(' · ') : null
 }
