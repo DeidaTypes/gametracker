@@ -184,18 +184,22 @@ function HomeNowPlayingPicker({ isOpen, onClose, showingId }) {
         onClear={handleClear}
         inputRef={inputRef}
       />
-      {trimmed ? resultsPane : otherPlaying.length > 0 ? (
-        <div className="gps-list">
-          {otherPlaying.map((game) => (
-            <GameChoice
-              key={String(game.id)}
-              game={game}
-              selected={false}
-              onChoose={choose}
-            />
-          ))}
-        </div>
-      ) : null}
+      {/* Only this part scrolls. The title, the current game and the search
+          field stay put above it, so the field can never leave the screen. */}
+      <div className="npp-scroll">
+        {trimmed ? resultsPane : otherPlaying.length > 0 ? (
+          <div className="gps-list">
+            {otherPlaying.map((game) => (
+              <GameChoice
+                key={String(game.id)}
+                game={game}
+                selected={false}
+                onChoose={choose}
+              />
+            ))}
+          </div>
+        ) : null}
+      </div>
     </MenuSheet>
   )
 }

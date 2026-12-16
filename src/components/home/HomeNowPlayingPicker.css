@@ -17,3 +17,43 @@
   color: var(--theme-primary);
   pointer-events: none;
 }
+
+/* ── Sheet layout ─────────────────────────────────────────────────────────
+   MenuSheet scrolls as one piece and is capped at 88vh, then lifted by the
+   keyboard's full height. A tall sheet plus the keyboard is taller than the
+   screen, so focusing the search pushed the title and the field off the top;
+   and because the sheet is as tall as its content, it collapsed to a sliver
+   on "Searching…" and shot back up when results arrived.
+
+   Here the sheet is a column: header, current game and search field fixed,
+   and only .npp-scroll scrolls. With the keyboard up the sheet takes exactly
+   the space between the status bar and the keyboard and holds that height,
+   whatever is in the list. */
+.menu-sheet:has(.npp-scroll) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.menu-sheet:has(.npp-scroll) > * {
+  flex: none;
+}
+
+.menu-sheet:has(.npp-scroll) > .menu-sheet__body {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.npp-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding-top: var(--space-8);
+}
+
+body.keyboard-open .menu-sheet:has(.npp-scroll) {
+  height: calc(100dvh - var(--keyboard-inset) - env(safe-area-inset-top, 0px) - var(--space-12));
+  max-height: none;
+}
