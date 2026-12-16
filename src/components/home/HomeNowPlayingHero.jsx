@@ -1,10 +1,12 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { formatDistanceToNowStrict } from 'date-fns'
 import { LuClock, LuCheck } from 'react-icons/lu'
-import { CircleHelp, Gamepad2, ChevronRight, MoreHorizontal } from 'lucide-react'
+import { ArrowLeftRight, CircleHelp, Gamepad2, ChevronRight, History, MoreHorizontal } from 'lucide-react'
 import ActionSheet from '../ActionSheet'
-import { getDominantColor } from '../../services/colorExtract'
+import HomeNowPlayingPicker from './HomeNowPlayingPicker'
+import { getDominantColor, peekDominantColor } from '../../services/colorExtract'
+import { setHomeNowPlayingGameId } from '../../services/userSettingsService'
 import { getManualSessionsForGame } from '../../services/sessionService'
 import { getCachedTimeToBeatSync } from '../../services/timeToBeatService'
 import { COVER_FALLBACK } from '../../utils/coverFallback'
@@ -46,6 +48,30 @@ function buildHeroSubline(sessions, mainStoryHours) {
 
   return segments.length ? segments.join(' · ') : null
 }
+
+function readMainStoryHours(gameId) {
+  if (gameId == null) return null
+  const cached = getCachedTimeToBeatSync(gameId)
+  if (cached?.normallySeconds == null) return null
+  return Math.round(cached.normallySeconds / 3600)
+}
+
+// Progress already on the library row. Used while a swap's sessions are
+// still on the way, so the status line doesn't collapse into a skeleton.
+function lineFromProgress(game, mainStoryHours) {
+  if (!game) return null
+  const segments = []
+  const relative = humanTimeAgo(game.lastPlayedAt)
+  if (relative) segments.push(`Last played ${relative}`)
+  const hours = Number(game.hoursPlayed)
+  if (hours > 0) segments.push(`${Math.round(hours)}h logged`)
+  if (mainStoryHours != null) segments.push(`Main story ~${mainStoryHours}h`)
+  return segments.length ? segments.join(' · ') : null
+}
+
+// Sessions already fetched this app session, keyed by game id. A swap back
+// to a game paints its line immediately instead of a status skeleton.
+const sessionCache = new Map()
 
 // ── Backlog nudge — fallback #2, shown when there's no active Playing game ──
 
@@ -93,54 +119,50 @@ function BacklogNudge({ game, onOpen }) {
  *   backlogGame   { id, title, image } | null
  *   onLogSession  (game) => void — opens the one LogSheet modal
  *   onFinish      (game) => void — Home's handleFinishedIt
+ *   pinned        boolean — a home game has been chosen and is still
+ *                 Currently Playing. Shows "Show my latest game".
  */
-function HomeNowPlayingHero({ activeGame, backlogGame, onLogSession, onFinish }) {
+function HomeNowPlayingHero({ activeGame, backlogGame, onLogSession, onFinish, pinned = false }) {
   const navigate = useNavigate()
-  const [color, setColor] = useState(null)
-  const [sessions, setSessions] = useState(null)
-  const [mainStoryHours, setMainStoryHours] = useState(null)
+  const [fetchedColor, setFetchedColor] = useState(null)
+  const [colorFor, setColorFor] = useState(null)
   const [finishing, setFinishing] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [sessionTick, setSessionTick] = useState(0)
+  const arrival = useRef({ id: null, quiet: false })
   // No usable IGDB id (or title) means Ask could not name the game: no action.
   const canAsk = !!activeGame && qaGamePreset(activeGame) != null
 
   useEffect(() => {
     let cancelled = false
-    if (!activeGame?.image) {
-      setColor(null)
-      return undefined
-    }
-    getDominantColor(activeGame.image).then((c) => {
-      if (!cancelled) setColor(c)
+    const image = activeGame?.image
+    if (!image) return undefined
+    const peeked = peekDominantColor(image)
+    if (peeked !== undefined) return undefined
+    getDominantColor(image).then((c) => {
+      if (cancelled) return
+      setColorFor(image)
+      setFetchedColor(c)
     })
     return () => { cancelled = true }
   }, [activeGame?.image])
 
   useEffect(() => {
     let cancelled = false
-    if (!activeGame?.id) {
-      setSessions(null)
-      setMainStoryHours(null)
-      return undefined
-    }
-
-    const cachedTtb = getCachedTimeToBeatSync(activeGame.id)
-    if (cachedTtb === undefined) {
-      setMainStoryHours(null)
-    } else if (cachedTtb?.normallySeconds != null) {
-      setMainStoryHours(Math.round(cachedTtb.normallySeconds / 3600))
-    } else {
-      setMainStoryHours(null)
-    }
+    const gameId = activeGame?.id
+    if (gameId == null) return undefined
 
     const fetchSessions = () => {
-      getManualSessionsForGame(activeGame.id).then((rows) => {
+      getManualSessionsForGame(gameId).then((rows) => {
         if (cancelled) return
-        setSessions(rows)
+        const id = String(gameId)
+        const previous = sessionCache.get(id)
+        sessionCache.set(id, rows)
+        if (previous !== rows) setSessionTick((tick) => tick + 1)
       })
     }
 
-    setSessions(null)
     fetchSessions()
     window.addEventListener('libraryUpdated', fetchSessions)
     window.addEventListener('activityUpdated', fetchSessions)
@@ -155,18 +177,30 @@ function HomeNowPlayingHero({ activeGame, backlogGame, onLogSession, onFinish })
     if (!activeGame) return []
     const items = [
       {
-        icon: <LuCheck size={18} aria-hidden="true" />,
-        label: 'Finish',
-        detail: 'Marks it Played',
-        disabled: finishing,
-        onClick: () => {
-          if (finishing) return
-          setFinishing(true)
-          onFinish?.(activeGame)
-          setFinishing(false)
-        },
+        icon: <ArrowLeftRight size={18} aria-hidden="true" />,
+        label: 'Change game',
+        onClick: () => setPickerOpen(true),
       },
     ]
+    if (pinned) {
+      items.push({
+        icon: <History size={18} aria-hidden="true" />,
+        label: 'Show my latest game',
+        onClick: () => setHomeNowPlayingGameId(null),
+      })
+    }
+    items.push({
+      icon: <LuCheck size={18} aria-hidden="true" />,
+      label: 'Finish',
+      detail: 'Marks it Played',
+      disabled: finishing,
+      onClick: () => {
+        if (finishing) return
+        setFinishing(true)
+        onFinish?.(activeGame)
+        setFinishing(false)
+      },
+    })
     if (canAsk) {
       items.push({
         icon: <CircleHelp size={18} aria-hidden="true" />,
@@ -176,7 +210,7 @@ function HomeNowPlayingHero({ activeGame, backlogGame, onLogSession, onFinish })
       })
     }
     return items
-  }, [activeGame, canAsk, finishing, onFinish])
+  }, [activeGame, canAsk, finishing, onFinish, pinned])
 
   if (!activeGame) {
     if (!backlogGame) return null
@@ -188,10 +222,27 @@ function HomeNowPlayingHero({ activeGame, backlogGame, onLogSession, onFinish })
     )
   }
 
+  const gameId = String(activeGame.id)
+  if (arrival.current.id !== gameId) {
+    arrival.current = { id: gameId, quiet: arrival.current.id != null }
+  }
+  const peeked = activeGame.image ? peekDominantColor(activeGame.image) : undefined
+  const color = peeked !== undefined
+    ? peeked
+    : colorFor === activeGame.image
+      ? fetchedColor
+      : null
   const dominantStyle = color
     ? { '--dominant-rgb': `${color.r} ${color.g} ${color.b}` }
     : undefined
-  const line = buildHeroSubline(sessions, mainStoryHours)
+  const sessions = sessionCache.has(gameId) ? sessionCache.get(gameId) : null
+  const mainStoryHours = readMainStoryHours(activeGame.id)
+  const line = sessions != null
+    ? buildHeroSubline(sessions, mainStoryHours)
+    : arrival.current.quiet
+      ? lineFromProgress(activeGame, mainStoryHours)
+      : null
+  const showStatusSkeleton = !line && !arrival.current.quiet && sessionTick >= 0
 
   const goToGame = () => {
     navigate(`/game/${activeGame.id}`, { state: getGameNavStub(activeGame) })
@@ -233,9 +284,9 @@ function HomeNowPlayingHero({ activeGame, backlogGame, onLogSession, onFinish })
             <div className="nph__status">
               {line ? (
                 <span className="nph__status-text">{line}</span>
-              ) : (
+              ) : showStatusSkeleton ? (
                 <span className="skeleton nph__status-skeleton" aria-hidden="true" />
-              )}
+              ) : null}
             </div>
           </div>
         </button>
@@ -261,6 +312,11 @@ function HomeNowPlayingHero({ activeGame, backlogGame, onLogSession, onFinish })
         onClose={() => setMoreOpen(false)}
         title={activeGame.title}
         items={moreItems}
+      />
+      <HomeNowPlayingPicker
+        isOpen={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        showingId={activeGame.id}
       />
     </>
   )

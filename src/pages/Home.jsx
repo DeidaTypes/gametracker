@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react'
+import React, { useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { LuBell } from 'react-icons/lu'
 import { Search, ChevronRight } from 'lucide-react'
@@ -10,7 +10,8 @@ import HomeNowPlayingHero from '../components/home/HomeNowPlayingHero'
 import LogSheet from '../components/home/LogSheet'
 import HomePulseFeed from '../components/home/HomePulseFeed'
 import TrackerSearchModal from '../components/TrackerSearchModal'
-import { getContinuePlayingGames, getGamesFromList, getLastLibraryError } from '../services/libraryService'
+import { getContinuePlayingGames, getGameStatus, getGamesFromList, getLastLibraryError } from '../services/libraryService'
+import { getSettings, setHomeNowPlayingGameId, SETTINGS_CHANGED_EVENT } from '../services/userSettingsService'
 import { completeGameWithRating } from '../services/completionService'
 import { getCurrentCelebration } from '../services/celebrationService'
 import { maybeOpenRateItSheet } from '../services/ratePrompt'
@@ -88,6 +89,25 @@ function readLoggedGamesCount() {
     getGamesFromList('played').length +
     getGamesFromList('dropped').length
   )
+}
+
+function subscribeHomeGame(onChange) {
+  window.addEventListener(SETTINGS_CHANGED_EVENT, onChange)
+  return () => window.removeEventListener(SETTINGS_CHANGED_EVENT, onChange)
+}
+
+function readHomeGameId() {
+  return getSettings().homeNowPlayingGameId
+}
+
+function readPinnedPlayingGame(gameId) {
+  if (!gameId) return null
+  try {
+    const id = String(gameId)
+    return getContinuePlayingGames(10000).find((game) => String(game.id) === id) || null
+  } catch {
+    return null
+  }
 }
 
 function Home() {
@@ -265,11 +285,27 @@ function Home() {
   // show a skeleton — `background` only used to exist to skip that; kept
   // as a param for callers (pull-to-refresh, event listeners below) that
   // still pass it, but it no longer changes this function's behavior.
+  // A pin we have already seen in Currently Playing on this device.
+  // Clearing on a mere absence would wipe the account value during the
+  // gap before game_trackers syncs into an empty local library.
+  const seenPinnedPlaying = useRef(null)
+
   const loadHomeData = useCallback(() => {
     try {
       setContinuePlaying(getContinuePlayingGames())
       setLoggedGamesCount(readLoggedGamesCount())
       setBacklogGame(readBacklogGame())
+      const pinned = getSettings().homeNowPlayingGameId
+      if (pinned) {
+        const status = getGameStatus(pinned)
+        const id = String(pinned)
+        if (status === 'currently') {
+          seenPinnedPlaying.current = id
+        } else if (status || seenPinnedPlaying.current === id) {
+          seenPinnedPlaying.current = null
+          setHomeNowPlayingGameId(null)
+        }
+      }
     } catch (err) {
       console.error('Error loading home data:', err)
     }
@@ -350,7 +386,10 @@ function Home() {
   // Gated on real content so the section wrapper never renders empty.
   // Also gated behind !isNewUser so a brand-new user sees only the
   // "Log your first game" topper, not a redundant backlog nudge.
-  const showNowPlayingHero = !isNewUser && (!!continuePlaying[0] || !!backlogGame)
+  const homeGameId = useSyncExternalStore(subscribeHomeGame, readHomeGameId, readHomeGameId)
+  const pinnedGame = readPinnedPlayingGame(homeGameId)
+  const nowPlayingGame = pinnedGame || continuePlaying[0] || null
+  const showNowPlayingHero = !isNewUser && (!!nowPlayingGame || !!backlogGame)
 
   return (
     <AppShell>
@@ -416,10 +455,11 @@ function Home() {
               <div className="home-now">
                 {showNowPlayingHero && (
                   <HomeNowPlayingHero
-                    activeGame={continuePlaying[0] || null}
+                    activeGame={nowPlayingGame}
                     backlogGame={backlogGame}
                     onLogSession={openLogSheet}
                     onFinish={finishGame}
+                    pinned={!!pinnedGame}
                   />
                 )}
                 {showProgressStrip && <ProgressStrip />}

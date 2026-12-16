@@ -11,6 +11,10 @@ import { supabase } from './supabase'
  *
  * Color-blind mode and presence still best-effort sync. A failed sync
  * leaves the local value in place.
+ *
+ * homeNowPlayingGameId is the IGDB id pinned on the Home Now Playing
+ * card. Null means "show my latest game". It is account-scoped:
+ * users.home_now_playing_game_id, read back through get_my_settings().
  */
 
 const STORAGE_KEY = 'gametracker.settings.v1'
@@ -35,7 +39,15 @@ const DEFAULT_SETTINGS = Object.freeze({
   // (no DB sync needed since it controls what YOU see, not what you
   // broadcast). Defaults true so opted-in users get pings out of the box.
   presencePingsOptIn: true,
+  // Home Now Playing pin. Null shows continue-playing's latest game.
+  homeNowPlayingGameId: null,
 })
+
+function normalizeHomeGameId(value) {
+  if (value == null) return null
+  const id = String(value).trim()
+  return id || null
+}
 
 /* ============================================================
    Storage helpers
@@ -71,6 +83,7 @@ export function getSettings() {
   return {
     ...DEFAULT_SETTINGS,
     ...stored,
+    homeNowPlayingGameId: normalizeHomeGameId(stored.homeNowPlayingGameId),
   }
 }
 
@@ -94,7 +107,9 @@ export function clearAccountScopedSettings() {
     messagePrivacy: DEFAULT_SETTINGS.messagePrivacy,
     activityPrivacy: DEFAULT_SETTINGS.activityPrivacy,
     presenceOptIn: DEFAULT_SETTINGS.presenceOptIn,
+    homeNowPlayingGameId: DEFAULT_SETTINGS.homeNowPlayingGameId,
   })
+  emitChange(getSettings())
 }
 
 /* ============================================================
@@ -172,6 +187,7 @@ export async function initSettings() {
     const epochAtFetch = {
       messagePrivacy: privacyEpoch.messagePrivacy,
       activityPrivacy: privacyEpoch.activityPrivacy,
+      homeNowPlayingGameId: homeGameEpoch,
     }
 
     const { data, error } = await supabase.rpc('get_my_settings').maybeSingle()
@@ -208,6 +224,14 @@ export async function initSettings() {
       changed = true
     }
 
+    if (canApplyHomeGame(epochAtFetch.homeNowPlayingGameId)) {
+      const serverGameId = normalizeHomeGameId(data.home_now_playing_game_id)
+      if (latest.homeNowPlayingGameId !== serverGameId) {
+        next.homeNowPlayingGameId = serverGameId
+        changed = true
+      }
+    }
+
     if (!changed) return latest
 
     writeRaw(next)
@@ -242,6 +266,15 @@ const MSG_PRIVACY_UPLOADED_KEY = 'cp:msgPrivacyUploaded'
 // row. The epoch catches a write that finishes during the hydrate.
 const privacyInflight = new Set()
 const privacyEpoch = { messagePrivacy: 0, activityPrivacy: 0 }
+
+// Home-game pin writes in flight. initSettings skips a hydrate that
+// started against the previous value so it cannot clobber this one.
+let homeGameEpoch = 0
+let homeGameInflight = false
+
+function canApplyHomeGame(epochAtFetch) {
+  return !homeGameInflight && homeGameEpoch === epochAtFetch
+}
 
 function canApplyServerPrivacy(key, epochAtFetch) {
   return !privacyInflight.has(key) && privacyEpoch[key] === epochAtFetch[key]
@@ -410,6 +443,38 @@ export function setActivityPrivacy(value) {
  * data. Mirrored to `users.presence_opt_in` so the same account on a
  * different device honors the choice immediately on next initSettings().
  */
+/**
+ * Pin the Home Now Playing card to one Currently Playing game, or pass
+ * null to show the latest again. Optimistic locally, then written to
+ * users.home_now_playing_game_id. A failed write rolls back. A newer
+ * write wins over an older response.
+ */
+export function setHomeNowPlayingGameId(gameId) {
+  const value = normalizeHomeGameId(gameId)
+  const previous = getSettings().homeNowPlayingGameId
+  if (value === previous) return Promise.resolve({ ok: true })
+
+  const next = { ...getSettings(), homeNowPlayingGameId: value }
+  homeGameEpoch += 1
+  const epoch = homeGameEpoch
+  homeGameInflight = true
+  writeRaw(next)
+  emitChange(next)
+
+  return writeUsersPatch({ home_now_playing_game_id: value })
+    .then((result) => {
+      if (!result.ok && homeGameEpoch === epoch) {
+        const rolled = { ...getSettings(), homeNowPlayingGameId: previous }
+        writeRaw(rolled)
+        emitChange(rolled)
+      }
+      return result
+    })
+    .finally(() => {
+      if (homeGameEpoch === epoch) homeGameInflight = false
+    })
+}
+
 export function setPresenceOptIn(value) {
   const current = getSettings()
   const next = { ...current, presenceOptIn: !!value }

@@ -1,0 +1,19 @@
+/* Show on Home — playing rows reuse the game-picker row. The check
+   sits in the row's right padding, in the same accent as MenuSheet. */
+
+.npp-row {
+  position: relative;
+}
+
+.npp-row--on .gps-row {
+  padding-right: var(--space-32);
+}
+
+.npp-check {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+  color: var(--theme-primary);
+  pointer-events: none;
+}
