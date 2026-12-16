@@ -138,7 +138,8 @@ export function toPost(item) {
   return {
     id: item.id,
     igdbGameId: item.igdb_game_id == null ? null : Number(item.igdb_game_id),
-    gameTitle: item.game_title ?? '',
+    gameTitle:
+      typeof item.game_title === 'string' && item.game_title.trim() ? item.game_title.trim() : null,
     gameCoverImageId: coverImageId,
     coverUrl: coverUrl(coverImageId, 'cover_big'),
     title: item.title ?? '',
@@ -247,7 +248,7 @@ export function postToPulseItem(post) {
     // A deleted author arrives as null; the card shows "[deleted user]".
     author: post.author,
     game:
-      post.igdbGameId != null
+      post.igdbGameId != null && post.gameTitle
         ? { id: post.igdbGameId, title: post.gameTitle, image: post.coverUrl }
         : null,
     post,
@@ -489,22 +490,24 @@ export function subscribePostStates(listener) {
    ============================================================ */
 
 /**
- * @param {{ game: object, title: string, body?: string, isSpoiler?: boolean,
+ * @param {{ game?: object|null, title: string, body?: string, isSpoiler?: boolean,
  *   pollOptions?: string[]|null, pollDays?: 1|3|7|null }} input
+ * `game` omitted or null posts with no game. A game that cannot be snapshotted
+ * is invalid (the pair check wants both id and title, or neither).
  * `pollOptions` null or empty means no poll. Resolves { data: toPost(item) }.
  */
-export async function createPost({ game, title, body = '', isSpoiler = false, pollOptions = null, pollDays = null }) {
-  const snap = snapshotGame(game)
-  if (!snap || !String(title || '').trim()) return fail('invalid')
+export async function createPost({ game = null, title, body = '', isSpoiler = false, pollOptions = null, pollDays = null }) {
+  const snap = game ? snapshotGame(game) : null
+  if ((game && !snap) || !String(title || '').trim()) return fail('invalid')
   const options = Array.isArray(pollOptions)
     ? pollOptions.map((label) => String(label ?? '').trim()).filter(Boolean)
     : []
   const hasPoll = options.length > 0
 
   const result = await rpcWrite('post_create', {
-    p_igdb_game_id: snap.igdbGameId,
-    p_game_title: snap.gameTitle,
-    p_game_cover_image_id: snap.gameCoverImageId,
+    p_igdb_game_id: snap ? snap.igdbGameId : null,
+    p_game_title: snap ? snap.gameTitle : null,
+    p_game_cover_image_id: snap ? snap.gameCoverImageId : null,
     p_title: String(title).trim(),
     p_body: body ?? '',
     p_is_spoiler: !!isSpoiler,

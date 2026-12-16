@@ -37,6 +37,7 @@ import './GamePickerSheet.css'
  *   onSelect  (game) => void — called when user taps a game
  *   onCancel  ()     => void — called when user dismisses
  *   onExited  ()     => void — optional, after the fade-out completes
+ *   title     string — bar title and dialog name. Defaults to "What did you play?".
  */
 
 const LIBRARY_LISTS = ['currently-playing', 'played', 'want-to-play', 'dropped']
@@ -157,7 +158,13 @@ export function PickerSearching() {
 
 // ── The box ────────────────────────────────────────────────────────────────
 
-function GamePickerSheet({ isOpen = true, onSelect, onCancel, onExited }) {
+function GamePickerSheet({
+  isOpen = true,
+  onSelect,
+  onCancel,
+  onExited,
+  title = 'What did you play?',
+}) {
   const { reduced } = useMotionPreference()
   const [query, setQuery] = useState('')
   const [results, setResults] = useState([])
@@ -335,12 +342,12 @@ function GamePickerSheet({ isOpen = true, onSelect, onCancel, onExited }) {
       isOpen={isOpen}
       onClose={onCancel}
       onExited={handleExited}
-      ariaLabel="What did you play?"
+      ariaLabel={title}
       maxWidth={360}
       steady={hasContent ? 'fill' : true}
       className="gps-sheet"
     >
-      <PickerTopBar title="What did you play?" onCancel={onCancel} />
+      <PickerTopBar title={title} onCancel={onCancel} />
       <PickerField
         value={query}
         onChange={handleQueryChange}

@@ -106,7 +106,6 @@ function HomeFAB() {
   const [logGamePickerOpen, setLogGamePickerOpen] = useState(false)
   const [createListOpen, setCreateListOpen] = useState(false)
   const [gamePickerOpen, setGamePickerOpen] = useState(false)
-  const [postPickerOpen, setPostPickerOpen] = useState(false)
   const fabRef = useRef(null)
   const navigate = useNavigate()
   const { reduced } = useMotionPreference()
@@ -197,7 +196,7 @@ function HomeFAB() {
 
   const handlePost = () => {
     closeRadial(false)
-    setPostPickerOpen(true)
+    openPostComposer()
   }
 
   const handleList = () => {
@@ -239,13 +238,6 @@ function HomeFAB() {
   const handleGamePicked = (game) => {
     setGamePickerOpen(false)
     openReviewBox({ game })
-  }
-
-  // ── Game picker (for Write a post) ──────────────────────────────────────
-
-  const handlePostGamePicked = (game) => {
-    setPostPickerOpen(false)
-    openPostComposer({ game })
   }
 
   // ── Render ───────────────────────────────────────────────────────────────
@@ -353,15 +345,6 @@ function HomeFAB() {
         onSelect={handleGamePicked}
         onCancel={() => {
           setGamePickerOpen(false)
-          fabRef.current?.focus()
-        }}
-      />
-
-      <GamePickerSheet
-        isOpen={postPickerOpen}
-        onSelect={handlePostGamePicked}
-        onCancel={() => {
-          setPostPickerOpen(false)
           fabRef.current?.focus()
         }}
       />

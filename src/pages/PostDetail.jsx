@@ -640,11 +640,9 @@ export default function PostDetail() {
   }
 
   const handle = post?.author?.username
+  const gameTitle = post?.gameTitle || null
   const shareSubtitle = post
-    ? [
-        post.gameTitle ? `Post about ${post.gameTitle}` : 'Post',
-        handle ? `by @${handle}` : '',
-      ]
+    ? [gameTitle ? `Post about ${gameTitle}` : 'Post', handle ? `by @${handle}` : '']
         .filter(Boolean)
         .join(' \u00b7 ')
     : ''
@@ -654,7 +652,7 @@ export default function PostDetail() {
         id: post.id,
         title: post.title,
         cover_url: post.coverUrl || null,
-        subtitle: post.gameTitle || null,
+        subtitle: gameTitle,
         url_path: `/post/${post.id}`,
       }
     : null
@@ -709,7 +707,7 @@ export default function PostDetail() {
   return (
     <div className="pd-page" aria-busy={status === 'loading' || undefined}>
       <header className="pd-hero">
-        {ready && post.coverUrl ? (
+        {ready && gameTitle && post.coverUrl ? (
           <div
             className="pd-hero__bg"
             style={{ backgroundImage: `url("${post.coverUrl}")` }}
@@ -779,18 +777,20 @@ export default function PostDetail() {
 
         {ready ? (
           <div className="pd-arrive">
-            <button type="button" className="pd-gcard" onClick={openGame}>
-              {post.coverUrl ? (
-                <img className="pd-gcard__cover" src={post.coverUrl} alt="" />
-              ) : (
-                <span className="pd-gcard__cover pd-gcard__cover--blank" aria-hidden="true" />
-              )}
-              <span className="pd-gcard__text">
-                <span className="pd-gcard__label">About</span>
-                <span className="pd-gcard__title">{post.gameTitle}</span>
-              </span>
-              <ChevronRight className="pd-gcard__chev" size={18} aria-hidden="true" />
-            </button>
+            {gameTitle && post.igdbGameId != null ? (
+              <button type="button" className="pd-gcard" onClick={openGame}>
+                {post.coverUrl ? (
+                  <img className="pd-gcard__cover" src={post.coverUrl} alt="" />
+                ) : (
+                  <span className="pd-gcard__cover pd-gcard__cover--blank" aria-hidden="true" />
+                )}
+                <span className="pd-gcard__text">
+                  <span className="pd-gcard__label">About</span>
+                  <span className="pd-gcard__title">{gameTitle}</span>
+                </span>
+                <ChevronRight className="pd-gcard__chev" size={18} aria-hidden="true" />
+              </button>
+            ) : null}
 
             {text ? (
               <div className="pd-body">

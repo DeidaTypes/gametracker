@@ -831,6 +831,7 @@ function ReviewPost({ item, coverPriority, navigate }) {
 }
 
 function PostActions({ item, live, onHeart, onReplies }) {
+  const backlogGame = !item.isOwn && item.post?.gameTitle ? item.game : null
   return (
     <ActionRow
       layout="pulse"
@@ -840,8 +841,8 @@ function PostActions({ item, live, onHeart, onReplies }) {
       commentCount={live.replyCount}
       onLike={onHeart}
       onComment={onReplies}
-      backlogGame={!item.isOwn ? item.game : null}
-      backlogSaveTarget={!item.isOwn ? pulseSaveTarget(item) : null}
+      backlogGame={backlogGame}
+      backlogSaveTarget={backlogGame ? pulseSaveTarget(item) : null}
     />
   )
 }
@@ -887,19 +888,15 @@ function PostPost({ item, coverPriority, navigate }) {
     openPost()
   }
 
-  const gameStub = item.game || (post.gameTitle ? { title: post.gameTitle, image: item.game?.image } : null)
+  const gameStub = post.gameTitle
+    ? item.game || { id: post.igdbGameId, title: post.gameTitle, image: post.coverUrl || null }
+    : null
 
   return (
     <CoverCard
-      lightImage={item.game?.image}
+      lightImage={gameStub?.image || null}
       tap={quiet ? null : <CardTap label={`Open post: ${post.title}`} onClick={openPost} />}
-      art={
-        gameStub ? (
-          <CardCover game={gameStub} coverPriority={coverPriority} />
-        ) : (
-          <CardCoverFallback coverPriority={coverPriority} />
-        )
-      }
+      art={gameStub ? <CardCover game={gameStub} coverPriority={coverPriority} /> : null}
       meta={
         <MetaLine
           className="pulse-post__head"
@@ -912,7 +909,7 @@ function PostPost({ item, coverPriority, navigate }) {
         />
       }
       title={post.title}
-      detail={post.gameTitle ? <DetailLine>{post.gameTitle}</DetailLine> : null}
+      detail={gameStub ? <DetailLine>{gameStub.title}</DetailLine> : null}
       excerpt={hasText ? <PostExcerpt post={post} hidden={blurred} /> : null}
       belowDetail={poll ? <PostPoll postId={item.id} poll={poll} isOwn={item.isOwn} /> : null}
       actions={<PostActions item={item} live={live} onHeart={onHeart} onReplies={onReplies} />}

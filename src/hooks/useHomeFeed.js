@@ -170,7 +170,7 @@ function postToItem(post) {
     // A deleted author arrives as null; PostPost shows "[deleted user]".
     author: post.author,
     game:
-      post.igdbGameId != null
+      post.igdbGameId != null && post.gameTitle
         ? { id: post.igdbGameId, title: post.gameTitle, image: post.coverUrl }
         : null,
     post,

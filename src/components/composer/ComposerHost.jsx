@@ -17,7 +17,7 @@ const COMPOSERS = {
  *
  *   openReviewComposer({ game, editReview?, onSaved? })
  *   openJournalComposer({ game, onSaved? })
- *   openPostComposer({ game?, onSaved? })   no game: the game picker first
+ *   openPostComposer({ game?, onSaved? })   no game: compose, and the game stays optional
  *
  * Save and Cancel both end in the composer's onClose, which clears the
  * session here after the fade-out. The page underneath updates in place

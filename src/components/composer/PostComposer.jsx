@@ -1,6 +1,6 @@
 import React, { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { ChartNoAxesColumn, EyeOff, Lock, X } from 'lucide-react'
+import { ChartNoAxesColumn, ChevronRight, EyeOff, Gamepad2, Lock, X } from 'lucide-react'
 import CenteredModal from '../CenteredModal'
 import GamePickerSheet from '../GamePickerSheet'
 import IOSSwitch from '../IOSSwitch'
@@ -74,29 +74,33 @@ function isTextField(el) {
   return !!el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && el.type !== 'checkbox'))
 }
 
+/** A post being edited keeps its game only when one was attached. */
+function gameFromEdit(post) {
+  if (!post?.gameTitle || post.igdbGameId == null) return null
+  return { title: post.gameTitle, coverUrl: post.coverUrl || null, id: post.igdbGameId }
+}
+
 /**
  * The post box. Opened by ComposerHost (openPostComposer) over whatever page
  * is current; never navigates.
  *
  * Props:
- *   game     the game the post is about. Without one, the game picker opens
- *            first; "Change" reopens it.
+ *   game     the game the post is about, optional. Without one, compose opens
+ *            on "Add a game"; "Change" reopens the picker.
  *   editPost a post (postService toPost shape, full body) to edit: the box
- *            opens on its title, text and spoiler switch. The game and the
- *            poll are shown but locked (the database only lets those three
- *            fields change). The post page mounts it directly with this.
+ *            opens on its title, text and spoiler switch. A game attached at
+ *            posting stays locked and cannot be removed; a post made with no
+ *            game shows no game row. A poll stays locked too. The post page
+ *            mounts it directly with this.
  *   onSaved  (post) => void, called once the post exists (or the edit is saved)
  *   onClose  () => void, called after the last box has faded out. It is the
  *            only exit.
  */
+
 function PostComposer({ game: gameProp = null, editPost: editing = null, onSaved, onClose }) {
   const { profile } = useAuth()
-  const [game, setGame] = useState(() =>
-    editing
-      ? { title: editing.gameTitle, coverUrl: editing.coverUrl }
-      : gameProp
-  )
-  const [stage, setStage] = useState(gameProp || editing ? 'compose' : 'pick')
+  const [game, setGame] = useState(() => (editing ? gameFromEdit(editing) : gameProp))
+  const [stage, setStage] = useState('compose')
   const [closing, setClosing] = useState(false)
 
   const [title, setTitle] = useState(editing?.title ?? '')
@@ -138,7 +142,7 @@ function PostComposer({ game: gameProp = null, editPost: editing = null, onSaved
       body.trim() !== (editing.body ?? '').trim() ||
       isSpoiler !== !!editing.isSpoiler)
   const canPost =
-    !!game && titleOk && contentOk && (!editing || changed) && !submitting && !notice?.holds
+    titleOk && contentOk && (!editing || changed) && !submitting && !notice?.holds
 
   const dirty = editing
     ? changed
@@ -170,13 +174,17 @@ function PostComposer({ game: gameProp = null, editPost: editing = null, onSaved
   }, [])
 
   const handlePickCancel = useCallback(() => {
-    if (game) setStage('compose')
-    else close()
-  }, [game, close])
+    setStage('compose')
+  }, [])
 
   const openChange = () => {
-    if (postingRef.current) return
+    if (postingRef.current || editing) return
     setStage('pick')
+  }
+
+  const clearGame = () => {
+    if (postingRef.current || editing) return
+    setGame(null)
   }
 
   // ── Text area grows with its text; the popup's body scrolls ──────────
@@ -281,7 +289,7 @@ function PostComposer({ game: gameProp = null, editPost: editing = null, onSaved
     hapticSuccess()
     showToast('Posted', 'success', null, null, null, {
       image: gameCover(game),
-      sub: game.title || null,
+      sub: game?.title || null,
       tone: 'list',
       xp: [{ source: 'post', ref: String(result.data.id) }],
     })
@@ -301,13 +309,14 @@ function PostComposer({ game: gameProp = null, editPost: editing = null, onSaved
     <>
       <GamePickerSheet
         isOpen={stage === 'pick' && !closing}
+        title="Add a game"
         onSelect={handlePicked}
         onCancel={handlePickCancel}
         onExited={handleExited}
       />
 
       <CenteredModal
-        isOpen={stage === 'compose' && !closing && !!game}
+        isOpen={stage === 'compose' && !closing}
         onClose={handleCancel}
         onExited={handleExited}
         ariaLabel={editing ? 'Edit post' : 'New post'}
@@ -339,22 +348,47 @@ function PostComposer({ game: gameProp = null, editPost: editing = null, onSaved
             </div>
           ) : null}
 
-          <div className="pc-game-header">
-            {cover ? (
-              <img src={cover} alt="" className="pc-game-cover" />
-            ) : (
-              <span className="pc-game-cover pc-game-cover--placeholder" aria-hidden="true" />
-            )}
-            <div className="pc-game-info">
-              <p className="pc-game-title">{game?.title}</p>
-              {gameMeta ? <p className="pc-game-meta text-caption">{gameMeta}</p> : null}
+          {game ? (
+            <div className="pc-game-header">
+              {cover ? (
+                <img src={cover} alt="" className="pc-game-cover" />
+              ) : (
+                <span className="pc-game-cover pc-game-cover--placeholder" aria-hidden="true" />
+              )}
+              <div className="pc-game-info">
+                <p className="pc-game-title">{game.title}</p>
+                {gameMeta ? <p className="pc-game-meta text-caption">{gameMeta}</p> : null}
+              </div>
+              {editing ? null : (
+                <>
+                  <button type="button" className="pc-change" onClick={openChange}>
+                    Change
+                  </button>
+                  <button
+                    type="button"
+                    className="pc-game-remove"
+                    aria-label="Remove game"
+                    onClick={clearGame}
+                  >
+                    <span className="pc-option-remove-dot" aria-hidden="true">
+                      <X size={14} strokeWidth={2.4} />
+                    </span>
+                  </button>
+                </>
+              )}
             </div>
-            {editing ? null : (
-              <button type="button" className="pc-change" onClick={openChange}>
-                Change
-              </button>
-            )}
-          </div>
+          ) : editing ? null : (
+            <button type="button" className="pc-game-header pc-add-game" onClick={openChange}>
+              <span className="pc-game-cover pc-game-cover--placeholder" aria-hidden="true">
+                <Gamepad2 size={20} strokeWidth={1.75} />
+              </span>
+              <span className="pc-game-info">
+                <span className="pc-game-title">Add a game</span>
+                <span className="pc-game-meta text-caption">Optional</span>
+              </span>
+              <ChevronRight className="pc-add-game__chev" size={18} aria-hidden="true" />
+            </button>
+          )}
 
           <input
             className="pc-title-input"
