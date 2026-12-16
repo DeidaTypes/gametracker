@@ -302,13 +302,16 @@ function CenteredModal({
               <motion.div
                 ref={cardRef}
                 className={`cm-card ${sizeClass} ${className}`.trim()}
-                style={cardStyle}
                 onClick={(e) => e.stopPropagation()}
                 role="dialog"
                 aria-modal="true"
                 aria-label={ariaLabel}
                 data-kb-keep={steady ? '' : undefined}
                 {...(grab ? dragProps : null)}
+                // After the spread on purpose: dragProps carries its own
+                // style (the drag's y), which must add to the card's style,
+                // not replace it.
+                style={grab && dragProps.style ? { ...cardStyle, ...dragProps.style } : cardStyle}
               >
                 {grab ? (
                   <div
