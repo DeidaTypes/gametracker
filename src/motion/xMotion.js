@@ -57,6 +57,8 @@ export const MOTION = {
   bootStaggerAction: 200,
   bootStaggerFooter: 240,
   bootRedirectWait: 400, // signed out on a gated route: how long LogIn gets to take the hand-off
+  fabMenuIn: 320,
+  fabMenuOut: 200,
 }
 
 /** Signed-in hand-off: the whole splash scales to this as it dissolves. */

@@ -1,23 +1,22 @@
 /* =============================================
-   Home Floating Action Button — Radial Quick Menu
+   Home Floating Action Button — Labeled + menu
    ============================================= */
 
-/* ── Root: fixed anchor at FAB position ──────────────────────────────────── */
 .home-fab-root {
+  --home-fab-menu-radius: 20px;
+  --home-fab-menu-in: 320ms;
+  --home-fab-menu-out: 200ms;
+  --home-fab-menu-fade-in: 192ms;
+
   position: fixed;
   right: 24px;
   bottom: calc(var(--bottom-nav-height, 58px) + 8px + env(safe-area-inset-bottom, 0px));
   width: 56px;
   height: 56px;
-  /* Stacking context for radial items; above page and tab bar, below modals */
   z-index: 1005;
-  /* Only show on mobile where the bottom nav appears */
   transition: opacity var(--motion-tab-in) var(--ease-fade);
 }
 
-/* Portaled, so a kept-alive Home that is off screen (another tab or a
-   pushed screen) has to hide its FAB here. data-tab-shown is written by
-   AnimatedRoutes in App.jsx. */
 body:not([data-tab-shown='home']) .home-fab-root {
   opacity: 0;
   visibility: hidden;
@@ -42,100 +41,144 @@ body[data-reduce-motion='true']:not([data-tab-shown='home']) .home-fab-root {
   }
 }
 
-/* ── Full-screen backdrop (tap to close) ─────────────────────────────────── */
+/* ── Dim (covers page + tab bar; card and + sit above) ───────────────────── */
 .home-fab-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.45);
-  /* Backdrop is behind the radial items but in front of the page */
   z-index: -1;
-  cursor: default;
-}
-
-/* ── Radial items container ───────────────────────────────────────────────── */
-.home-fab-radial {
-  /* Items are positioned relative to the FAB root center */
-  position: absolute;
-  /* Center of the 56×56 root */
-  top: 50%;
-  left: 50%;
-  width: 0;
-  height: 0;
-  /* Overflow must be visible so items can spill outside the root bounds */
-  overflow: visible;
+  background: var(--sheet-backdrop);
+  opacity: 0;
   pointer-events: none;
+  cursor: default;
+  transition: opacity var(--home-fab-menu-out) var(--ease-leave);
 }
 
-/* ── Individual radial item ───────────────────────────────────────────────── */
-/*
- * Each item is a 44×44 box (same size as the icon button).
- * It is offset by -22px on both axes so its CENTER sits exactly on the
- * transform origin (the FAB center). Framer Motion then translates by (tx, ty)
- * which moves the icon CENTER to the desired arc position.
- *
- * Icon-only — no label pill, so no cross-item stacking/overlap concerns.
- */
-.home-fab-item {
-  position: absolute;
-  top: -22px;
-  left: -22px;
-  width: 44px;
-  height: 44px;
-  overflow: visible;
+.home-fab-root--open .home-fab-backdrop {
+  opacity: 0.5;
   pointer-events: auto;
-  will-change: transform, opacity;
+  transition: opacity var(--home-fab-menu-in) var(--ease-fade);
 }
 
-/* ── Icon button ─────────────────────────────────────────────────────────── */
-/* Fills the 44×44 item box absolutely so the button IS the item's hit area.
-   Each item carries its own --item-accent, matching the same multi-hue
-   system used across Home/Calendar/DayLogSheet (cobalt = system,
-   --accent-review green = reviews/ratings, --accent-journal purple =
-   lists/journal), so the radial menu previews the color its action logs as. */
-.home-fab-item__btn {
-  --item-accent: var(--accent);
+/* ── Menu card ───────────────────────────────────────────────────────────── */
+.home-fab-menu {
   position: absolute;
-  inset: 0;
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-full);
-  background: var(--color-surface-elevated, #1e2a3a);
-  border: 1.5px solid color-mix(in srgb, var(--item-accent) 40%, var(--color-border, rgba(255, 255, 255, 0.12)));
-  color: var(--item-accent);
+  right: 0;
+  bottom: calc(56px + var(--space-12));
+  z-index: 0;
+  width: 272px;
+  padding: var(--space-4) 0;
+  background: var(--bg-surface);
+  border: 0.5px solid var(--theme-line);
+  border-radius: var(--home-fab-menu-radius);
+  box-shadow: var(--shadow-lg);
+  transform-origin: calc(100% - 28px) calc(100% + var(--space-12) + 28px);
+  transform: scale(0.4);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    transform var(--home-fab-menu-out) var(--ease-leave),
+    opacity var(--home-fab-menu-out) var(--ease-leave),
+    visibility 0s linear var(--home-fab-menu-out);
+}
+
+.home-fab-root--open .home-fab-menu {
+  transform: none;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    transform var(--home-fab-menu-in) var(--ease-move),
+    opacity var(--home-fab-menu-fade-in) var(--ease-fade),
+    visibility 0s;
+}
+
+.home-fab-menu__row {
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: var(--space-12);
+  width: 100%;
+  min-height: 60px;
+  padding: var(--space-8) var(--space-16);
+  margin: 0;
+  border: none;
+  background: none;
+  text-align: left;
+  font: inherit;
+  color: inherit;
   cursor: pointer;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.4);
   -webkit-tap-highlight-color: transparent;
-  transition: background 120ms ease, transform 120ms ease;
 }
 
-.home-fab-item__btn:active {
-  transform: scale(0.9);
-  background: var(--item-accent);
-  color: var(--color-on-accent);
+.home-fab-menu__row + .home-fab-menu__row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: calc(var(--space-16) + 36px + var(--space-12));
+  right: 0;
+  height: 0.5px;
+  background: var(--theme-line);
 }
 
-.home-fab-item__btn:focus-visible {
+.home-fab-menu__row:active {
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+  transform: none;
+}
+
+.home-fab-menu__row:focus-visible {
   outline: 2px solid var(--color-border-focus);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
-/* Per-item accent colours — session log reads as system cobalt, review
-   reads as review-green, post, list & message read as journal-purple (a
-   post is social writing, list is social/curatorial, message is social/DM —
-   same "social" hue). */
-.home-fab-item__btn--log     { --item-accent: var(--accent); }
-.home-fab-item__btn--review  { --item-accent: var(--accent-review); }
-.home-fab-item__btn--post    { --item-accent: var(--accent-journal); }
-.home-fab-item__btn--list    { --item-accent: var(--accent-journal); }
-.home-fab-item__btn--message { --item-accent: var(--accent-journal); }
+.home-fab-menu__icon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-full);
+  color: var(--home-fab-row-ink);
+  background: color-mix(in srgb, var(--home-fab-row-accent) 16%, transparent);
+}
+
+.home-fab-menu__row--log {
+  --home-fab-row-accent: var(--theme-primary);
+  --home-fab-row-ink: var(--theme-primary-ink);
+}
+
+.home-fab-menu__row--review {
+  --home-fab-row-accent: var(--theme-review);
+  --home-fab-row-ink: var(--theme-review-ink);
+}
+
+.home-fab-menu__row--social {
+  --home-fab-row-accent: var(--theme-journal);
+  --home-fab-row-ink: var(--theme-journal-ink);
+}
+
+.home-fab-menu__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.home-fab-menu__label {
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  line-height: 20px;
+  color: var(--text-primary);
+}
+
+.home-fab-menu__sub {
+  margin-top: 2px;
+  font-size: var(--font-size-caption);
+  line-height: 17px;
+  color: var(--text-secondary);
+}
 
 /* ── Main FAB button ─────────────────────────────────────────────────────── */
-/* Primary-action gradient (--grad-cta, cobalt→green) — dark icon color
-   (--color-bg-primary) rather than white keeps contrast solid against
-   both gradient stops (same recipe as the "＋ List" CTA). */
 .home-fab {
   position: absolute;
   inset: 0;
@@ -153,7 +196,6 @@ body[data-reduce-motion='true']:not([data-tab-shown='home']) .home-fab-root {
     0 2px 6px rgba(0, 0, 0, 0.4);
   -webkit-tap-highlight-color: transparent;
   transition: box-shadow 150ms ease;
-  /* z-index above the radial items (which are positioned absolutely in the root) */
   z-index: 1;
 }
 
@@ -175,21 +217,43 @@ body[data-reduce-motion='true']:not([data-tab-shown='home']) .home-fab-root {
   outline-offset: 3px;
 }
 
-/* Icon wrapper — Framer Motion rotates this to morph + → × */
 .home-fab__icon-wrap {
   display: flex;
   align-items: center;
   justify-content: center;
-  will-change: transform;
+  transition: transform var(--home-fab-menu-in) var(--ease-move);
+}
+
+.home-fab-root--open .home-fab__icon-wrap {
+  transform: rotate(45deg);
+}
+
+.home-fab-root--instant .home-fab-menu,
+.home-fab-root--instant .home-fab-backdrop,
+.home-fab-root--instant .home-fab__icon-wrap {
+  transition-duration: 0ms !important;
+  transition-delay: 0s !important;
 }
 
 /* ── Reduced motion ──────────────────────────────────────────────────────── */
+.home-fab-root[data-reduced-motion='true'] .home-fab-menu,
+.home-fab-root[data-reduced-motion='true'].home-fab-root--open .home-fab-menu {
+  transform: none;
+}
+
+.home-fab-root[data-reduced-motion='true'] .home-fab__icon-wrap,
+.home-fab-root[data-reduced-motion='true'].home-fab-root--open .home-fab__icon-wrap {
+  transform: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .home-fab-item__btn {
-    transition: none;
+  .home-fab-menu,
+  .home-fab-root--open .home-fab-menu {
+    transform: none;
   }
 
-  .home-fab-item__btn:active {
+  .home-fab__icon-wrap,
+  .home-fab-root--open .home-fab__icon-wrap {
     transform: none;
   }
 

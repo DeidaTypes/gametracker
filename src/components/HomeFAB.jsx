@@ -1,7 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { useNavigate } from 'react-router-dom'
-import { motion, AnimatePresence } from 'motion/react'
+import { useNavigate, useLocation } from 'react-router-dom'
 import {
   LuPlus,
   LuPencilLine,
@@ -22,130 +21,105 @@ import { openReviewComposer as openReviewBox, openPostComposer } from './compose
 import { hapticImpact, hapticSuccess } from '../utils/haptics'
 import './HomeFAB.css'
 
-// ── Radial item positions (from FAB center) ────────────────────────────────
-// Quarter-circle arc: 0° (straight up) → 90° (straight left), radius 136px.
-// tx = -r·sin(θ),  ty = -r·cos(θ)  where θ=0 is straight up, increasing CCW.
-// Five items 22.5° apart, so chord ≈ 53px > 44px button — no overlap.
-// The icon CENTER lands at (tx, ty). Icon-only — no visible label pill; each
-// button still carries a descriptive aria-label for screen readers.
-const RADIAL_ITEMS = [
+const MENU_ITEMS = [
   {
     id: 'log',
     Icon: LuClock,
-    tx: 0,
-    ty: -136,
-    ariaLabel: 'Log a session',
+    name: 'Log a session',
+    sub: 'Track time on a game',
+    rowClass: 'home-fab-menu__row--log',
   },
   {
     id: 'review',
     Icon: LuPencilLine,
-    tx: -52,
-    ty: -126,
-    ariaLabel: 'Write a review',
+    name: 'Write a review',
+    sub: 'Rate and review a game',
+    rowClass: 'home-fab-menu__row--review',
   },
   {
     id: 'post',
     Icon: LuFileText,
-    tx: -96,
-    ty: -96,
-    ariaLabel: 'Write a post',
+    name: 'Post',
+    sub: 'Start a discussion or a poll',
+    rowClass: 'home-fab-menu__row--social',
   },
   {
     id: 'list',
     Icon: LuListPlus,
-    tx: -126,
-    ty: -52,
-    ariaLabel: 'Create a list',
+    name: 'Create a list',
+    sub: 'Collect games around an idea',
+    rowClass: 'home-fab-menu__row--social',
   },
   {
     id: 'message',
     Icon: LuMessageCircle,
-    tx: -136,
-    ty: 0,
-    ariaLabel: 'Open messages',
+    name: 'Message',
+    sub: 'Send a message to someone',
+    rowClass: 'home-fab-menu__row--social',
   },
 ]
 
-// ── Motion variants ────────────────────────────────────────────────────────
-
-// Stagger: 25ms × 4 intervals = 100ms offset for last item.
-// Spring stiffness:500, damping:36 settles visually in ~165ms.
-// Total perceived open time: 100 + 165 ≈ 265ms.
-const containerVariants = {
-  open: { transition: { staggerChildren: 0.025, delayChildren: 0 } },
-  closed: { transition: { staggerChildren: 0.02, staggerDirection: -1 } },
-}
-
-function makeItemVariants(reduced) {
-  return {
-    open: (custom) => ({
-      x: custom.tx,
-      y: custom.ty,
-      scale: 1,
-      opacity: 1,
-      transition: reduced
-        ? { duration: 0 }
-        : { type: 'spring', stiffness: 500, damping: 36, mass: 0.8 },
-    }),
-    closed: {
-      x: 0,
-      y: 0,
-      scale: 0.3,
-      opacity: 0,
-      transition: reduced ? { duration: 0 } : { duration: 0.1, ease: 'easeIn' },
-    },
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-
 function HomeFAB() {
   const [isOpen, setIsOpen] = useState(false)
+  const [instantClose, setInstantClose] = useState(false)
   const [logSheetOpen, setLogSheetOpen] = useState(false)
   const [logSheetGame, setLogSheetGame] = useState(null)
   const [logGamePickerOpen, setLogGamePickerOpen] = useState(false)
   const [createListOpen, setCreateListOpen] = useState(false)
   const [gamePickerOpen, setGamePickerOpen] = useState(false)
   const fabRef = useRef(null)
+  const firstMenuItemRef = useRef(null)
+  const pathRef = useRef(null)
   const navigate = useNavigate()
+  const location = useLocation()
   const { reduced } = useMotionPreference()
-  const itemVariants = makeItemVariants(reduced)
 
-  // Close radial when Escape pressed
+  if (pathRef.current === null) {
+    pathRef.current = location.pathname
+  }
+
+  useEffect(() => {
+    if (pathRef.current !== location.pathname) {
+      pathRef.current = location.pathname
+      setInstantClose(true)
+      setIsOpen(false)
+    }
+  }, [location.pathname])
+
+  useEffect(() => {
+    if (!instantClose) return undefined
+    const id = requestAnimationFrame(() => setInstantClose(false))
+    return () => cancelAnimationFrame(id)
+  }, [instantClose])
+
   useEffect(() => {
     if (!isOpen) return
-    const handler = (e) => { if (e.key === 'Escape') closeRadial() }
+    const handler = (e) => { if (e.key === 'Escape') closeMenu() }
     document.addEventListener('keydown', handler)
     return () => document.removeEventListener('keydown', handler)
   }, [isOpen]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const openRadial = () => {
+  useEffect(() => {
+    if (isOpen) {
+      firstMenuItemRef.current?.focus()
+    }
+  }, [isOpen])
+
+  const openMenu = () => {
     hapticImpact('Light')
+    setInstantClose(false)
     setIsOpen(true)
   }
 
-  const closeRadial = (returnFocus = true) => {
+  const closeMenu = (returnFocus = true) => {
     setIsOpen(false)
     if (returnFocus) {
-      // Small delay so the closing animation can start before focus shifts
       setTimeout(() => fabRef.current?.focus(), 60)
     }
   }
 
-  // ── Item handlers ────────────────────────────────────────────────────────
-
-  // Global FAB → "Log a session" must NEVER assume a game. The user hasn't
-  // indicated one yet, so this always opens the search step (GamePickerSheet)
-  // regardless of any active session or "currently playing" state — those are
-  // ambient/persisted signals, not an explicit choice, and pre-attaching from
-  // them is what caused the FAB to skip search on devices with that state
-  // (e.g. a lingering active session or a locally-cached "currently playing"
-  // game) while the browser — with no such local state — showed search as
-  // expected. Contrast with Home's Now Playing hero and Game Detail's own
-  // "Log a session", which pre-attach because the user tapped a control tied
-  // to a specific, visible game.
   const handleLog = () => {
-    closeRadial(false)
+    closeMenu(false)
     setLogSheetGame(null)
     setLogGamePickerOpen(true)
   }
@@ -156,8 +130,6 @@ function HomeFAB() {
     setLogSheetOpen(true)
   }
 
-  // ── LogSheet write — same fire-and-forget / toast-with-retry shape
-  // as Home's submitLoggedSession. ─────────────────────────────────────────
   function submitLoggedSession({ game, hours, notes, mood }) {
     logSession({
       gameId: game.id,
@@ -190,22 +162,22 @@ function HomeFAB() {
   }
 
   const handleReview = () => {
-    closeRadial(false)
+    closeMenu(false)
     setGamePickerOpen(true)
   }
 
   const handlePost = () => {
-    closeRadial(false)
+    closeMenu(false)
     openPostComposer()
   }
 
   const handleList = () => {
-    closeRadial(false)
+    closeMenu(false)
     setCreateListOpen(true)
   }
 
   const handleMessage = () => {
-    closeRadial(false)
+    closeMenu(false)
     navigate('/messages')
   }
 
@@ -216,8 +188,6 @@ function HomeFAB() {
     list: handleList,
     message: handleMessage,
   }
-
-  // ── List creation ────────────────────────────────────────────────────────
 
   const handleCreateList = async (listName, description, initialGames, isPublic = true) => {
     const listId = await createList({ name: listName, description, isPublic })
@@ -233,83 +203,68 @@ function HomeFAB() {
     navigate(`/list/${listId}`)
   }
 
-  // ── Game picker (for Write Review) ──────────────────────────────────────
-
   const handleGamePicked = (game) => {
     setGamePickerOpen(false)
     openReviewBox({ game })
   }
 
-  // ── Render ───────────────────────────────────────────────────────────────
+  const rootClass = [
+    'home-fab-root',
+    isOpen && 'home-fab-root--open',
+    instantClose && 'home-fab-root--instant',
+  ].filter(Boolean).join(' ')
 
   return createPortal(
     <>
-      {/* ── Radial root — fixed at FAB position ── */}
-      <div className="home-fab-root">
+      <div
+        className={rootClass}
+        data-reduced-motion={reduced ? 'true' : undefined}
+      >
+        <div
+          className="home-fab-backdrop"
+          onClick={() => closeMenu()}
+          aria-hidden="true"
+        />
 
-        {/* Backdrop: full-screen tap-to-close */}
-        <AnimatePresence>
-          {isOpen && (
-            <motion.div
-              className="home-fab-backdrop"
-              onClick={() => closeRadial()}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={reduced ? { duration: 0 } : { duration: 0.18 }}
-              aria-hidden="true"
-            />
-          )}
-        </AnimatePresence>
-
-        {/* Radial items */}
-        <motion.div
-          className="home-fab-radial"
-          animate={isOpen ? 'open' : 'closed'}
-          variants={containerVariants}
+        <div
+          className="home-fab-menu"
+          role="menu"
+          aria-label="Create"
           aria-hidden={!isOpen}
         >
-          {RADIAL_ITEMS.map(({ id, Icon, tx, ty, ariaLabel }) => (
-            <motion.div
+          {MENU_ITEMS.map(({ id, Icon, name, sub, rowClass }, index) => (
+            <button
               key={id}
-              className="home-fab-item"
-              variants={itemVariants}
-              custom={{ tx, ty }}
+              ref={index === 0 ? firstMenuItemRef : undefined}
+              type="button"
+              role="menuitem"
+              className={`home-fab-menu__row ${rowClass}`}
+              onClick={ITEM_HANDLERS[id]}
+              tabIndex={isOpen ? 0 : -1}
             >
-              {/* Icon button */}
-              <button
-                type="button"
-                className={`home-fab-item__btn home-fab-item__btn--${id}`}
-                onClick={ITEM_HANDLERS[id]}
-                aria-label={ariaLabel}
-                tabIndex={isOpen ? 0 : -1}
-              >
-                <Icon size={20} aria-hidden="true" />
-              </button>
-            </motion.div>
+              <span className="home-fab-menu__icon" aria-hidden="true">
+                <Icon size={18} />
+              </span>
+              <span className="home-fab-menu__text">
+                <span className="home-fab-menu__label">{name}</span>
+                <span className="home-fab-menu__sub">{sub}</span>
+              </span>
+            </button>
           ))}
-        </motion.div>
+        </div>
 
-        {/* Main FAB button */}
         <Pressable
           ref={fabRef}
           className="home-fab"
-          aria-label={isOpen ? 'Close quick actions' : 'Quick actions'}
+          aria-label={isOpen ? 'Close' : 'Create'}
           aria-expanded={isOpen}
-          onClick={isOpen ? () => closeRadial() : openRadial}
+          onClick={isOpen ? () => closeMenu() : openMenu}
         >
-          <motion.span
-            className="home-fab__icon-wrap"
-            animate={{ rotate: isOpen ? 45 : 0 }}
-            transition={reduced ? { duration: 0 } : { type: 'spring', stiffness: 350, damping: 28 }}
-            aria-hidden="true"
-          >
+          <span className="home-fab__icon-wrap" aria-hidden="true">
             <LuPlus size={24} strokeWidth={2.5} />
-          </motion.span>
+          </span>
         </Pressable>
       </div>
-
-      {/* ── Sheets & Modals (outside radial root so z-index is independent) ── */}
 
       <LogSheet
         isOpen={logSheetOpen}
