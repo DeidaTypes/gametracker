@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { Globe, Lock, ChevronLeft, Plus, Check, X, SearchX } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useMotionPreference } from '../hooks/useMotionPreference'
@@ -115,13 +115,16 @@ function CreateListModal({ isOpen, onClose, onCreate }) {
   }
 
   useEffect(() => {
-    if (!isOpen) {
-      resetForm()
-    } else {
-      // Autofocus the name field — short delay lets the popup animate in first.
-      const t = setTimeout(() => nameInputRef.current?.focus(), 80)
-      return () => clearTimeout(t)
-    }
+    if (!isOpen) resetForm()
+  }, [isOpen])
+
+  // Same tap that opens the card. React commits this layout effect before
+  // the click returns, so iOS treats the focus as part of that tap and the
+  // keyboard rises with the card. No timer, and no wait for the enter
+  // animation (keyboardOnOpen on the shell opts out of that hold).
+  useLayoutEffect(() => {
+    if (!isOpen) return
+    nameInputRef.current?.focus()
   }, [isOpen])
 
   // Autofocus the search field whenever step 2 becomes active.
@@ -250,6 +253,7 @@ function CreateListModal({ isOpen, onClose, onCreate }) {
       ariaLabel={step === 1 ? 'Create a list' : `Add games to ${trimmedName || 'list'}`}
       maxWidth={400}
       className="clm-card"
+      keyboardOnOpen
     >
       {step === 1 ? (
         /* ══════════════════════ STEP 1 — Identity ══════════════════════ */

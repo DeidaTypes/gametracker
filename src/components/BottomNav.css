@@ -145,6 +145,14 @@ body[data-reduce-motion='true'].nav-pill-return .bottom-nav {
     display: flex;
   }
 
+  /* index.css hides the pill on body.keyboard-open. A modal or sheet
+     already covers it (body.keyboard-covered, set for the whole time the
+     keyboard is up), so leave it where it is. Hiding it makes it pop back
+     in one frame after the dim is gone. No modal: the index rule stands. */
+  body.keyboard-open.keyboard-covered .bottom-nav {
+    display: flex !important;
+  }
+
   .mobile-nav-toggle {
     display: none !important;
   }

@@ -235,6 +235,13 @@ body[data-reduce-motion='true']:not([data-tab-shown='home']) .home-fab-root {
   transition-delay: 0s !important;
 }
 
+/* index.css hides the + on body.keyboard-open. Under a modal or sheet it
+   stays put, covered by the dim and the keyboard, so it does not pop back
+   when they close. */
+body.keyboard-open.keyboard-covered .home-fab {
+  display: flex !important;
+}
+
 /* ── Reduced motion ──────────────────────────────────────────────────────── */
 .home-fab-root[data-reduced-motion='true'] .home-fab-menu,
 .home-fab-root[data-reduced-motion='true'].home-fab-root--open .home-fab-menu {

@@ -6,6 +6,7 @@ import { useMotionPreference } from '../hooks/useMotionPreference'
 import { useSheetDrag } from '../motion/useSheetDrag'
 import { MOTION, VARIANT, popCard, popDim, popDimTiming } from '../motion/xMotion'
 import {
+  getLastKeyboardHeight,
   hideKeyboard,
   isKeyboardOpen,
   subscribeKeyboardInset,
@@ -89,14 +90,15 @@ function releaseSharedDim(reduced) {
 // A field that focuses while its card is still fading in (an autoFocus, or a
 // composer's open timer) is focused when the fade completes instead, so the
 // keyboard never rises during the enter. Only `.focus()` calls are held; a
-// tap focuses natively.
+// tap focuses natively. `data-kb-now` (keyboardOnOpen) opts out: that card
+// opens with the keyboard, so the focus has to land in the same tap.
 const ENTERING = 'cm-pop--entering'
 const pendingFocus = new WeakMap()
 if (typeof HTMLElement !== 'undefined' && !HTMLElement.prototype.focus.cmHeld) {
   const nativeFocus = HTMLElement.prototype.focus
   const heldFocus = function focus(options) {
     const pop = this.closest?.(`.${ENTERING}`)
-    if (pop) {
+    if (pop && !pop.hasAttribute('data-kb-now')) {
       pendingFocus.set(pop, [this, options])
       return
     }
@@ -147,6 +149,11 @@ if (typeof HTMLElement !== 'undefined' && !HTMLElement.prototype.focus.cmHeld) {
  *                      that height. The size never follows the keyboard, the
  *                      keyboard only slides the card. Taps inside the card keep
  *                      the keyboard up.
+ *   keyboardOnOpen    this card always opens with the keyboard. It mounts
+ *                      already lifted by the last keyboard height (336 until
+ *                      one has been measured) with no slide, and a focus
+ *                      inside it is not held for the enter animation. Other
+ *                      modals leave this off.
  */
 function CenteredModal({
   isOpen,
@@ -159,6 +166,7 @@ function CenteredModal({
   dismissOnBackdrop = true,
   grab = true,
   steady = false,
+  keyboardOnOpen = false,
 }) {
   const { reduced } = useMotionPreference()
   const { dragProps, startDrag } = useSheetDrag(reduced, onClose)
@@ -167,6 +175,17 @@ function CenteredModal({
   const wasOpen = useRef(false)
   const [reserve, setReserve] = useState(keyboardReserve)
   const [nested, setNested] = useState(false)
+  // Sampled when a keyboardOnOpen card opens, during render, so the lift
+  // element is created already translated — a layout-effect update would
+  // commit it at rest first and the armed transition would slide it up.
+  // Null once the real inset is published and .kb-modal-lift takes over.
+  const [liftArmed, setLiftArmed] = useState(false)
+  const [openLift, setOpenLift] = useState(null)
+  const armLift = keyboardOnOpen && isOpen
+  if (armLift !== liftArmed) {
+    setLiftArmed(armLift)
+    setOpenLift(armLift ? (getLastKeyboardHeight() || DEFAULT_KEYBOARD_INSET) : null)
+  }
   const reducedRef = useRef(reduced)
   reducedRef.current = reduced
 
@@ -198,6 +217,17 @@ function CenteredModal({
     document.addEventListener('keydown', handleKey)
     return () => document.removeEventListener('keydown', handleKey)
   }, [isOpen, onClose])
+
+  // ── keyboardOnOpen: hand off to the real inset once it exists ──────────
+  // The subscription fires immediately with the current inset (0 on a fresh
+  // open). A later positive value drops the prediction; .kb-modal-lift's
+  // transition, already armed, eases only the difference.
+  useLayoutEffect(() => {
+    if (!armLift || openLift == null) return undefined
+    return subscribeKeyboardInset((inset) => {
+      if (inset > 0) setOpenLift(null)
+    })
+  }, [armLift, openLift])
 
   // ── Steady: size once per open, correct at most once ──────────────────
   // The reserve is read when the card opens. If the first keyboard of this
@@ -290,7 +320,10 @@ function CenteredModal({
           onClick={handleBackdrop}
         >
           {nested && <motion.div className="cm-dim" aria-hidden="true" {...popDim(reduced)} />}
-          <div className="cm-lift kb-modal-lift">
+          <div
+            className={`cm-lift kb-modal-lift${openLift != null ? ' kb-modal-lift--predict' : ''}`}
+            style={openLift != null ? { '--kb-predicted-inset': `${openLift}px` } : undefined}
+          >
             {/* The fade lives on its own layer: Motion's whole-transform
                 string would override the card's drag `y`. */}
             <motion.div
@@ -298,6 +331,7 @@ function CenteredModal({
               className={`cm-pop ${ENTERING}`}
               {...popCard(reduced)}
               {...popHandlers}
+              data-kb-now={keyboardOnOpen ? '' : undefined}
             >
               <motion.div
                 ref={cardRef}

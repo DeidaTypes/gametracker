@@ -118,8 +118,17 @@ function HomeFAB() {
     }
   }
 
+  // A row that opens a sheet, card, or composer covers the menu. Drop it in
+  // this same commit — the instant class zeroes the close transition so it
+  // cannot fade out under the thing it opened. ×, the dim, and Escape stay
+  // on closeMenu and keep the animated close.
+  const closeMenuForCover = () => {
+    setInstantClose(true)
+    setIsOpen(false)
+  }
+
   const handleLog = () => {
-    closeMenu(false)
+    closeMenuForCover()
     setLogSheetGame(null)
     setLogGamePickerOpen(true)
   }
@@ -162,17 +171,17 @@ function HomeFAB() {
   }
 
   const handleReview = () => {
-    closeMenu(false)
+    closeMenuForCover()
     setGamePickerOpen(true)
   }
 
   const handlePost = () => {
-    closeMenu(false)
+    closeMenuForCover()
     openPostComposer()
   }
 
   const handleList = () => {
-    closeMenu(false)
+    closeMenuForCover()
     setCreateListOpen(true)
   }
 

@@ -400,6 +400,17 @@ body.keyboard-open {
   will-change: transform;
 }
 
+/* CenteredModal `keyboardOnOpen` only. The card mounts already lifted by the
+   last known height (inline --kb-predicted-inset; 336px until one exists),
+   so the open itself does not slide. The transition above stays armed —
+   dropping this class when the real inset arrives eases only the difference,
+   over the keyboard's own duration. transition: none here would swallow
+   that correction, because a transition is read from the style before the
+   change. */
+.kb-modal-lift.kb-modal-lift--predict {
+  transform: translate3d(0, calc(-1 * var(--kb-predicted-inset, 336px) / 2), 0);
+}
+
 .kb-modal-fit {
   max-height: min(80vh, calc(100dvh - var(--keyboard-inset) - 40px));
 }

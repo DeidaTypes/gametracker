@@ -66,7 +66,17 @@ let keyboardVisible = false
 // does not shrink for the keyboard under resize:"none".
 let nativeKbHeight = 0
 let currentInset = 0
+// Last non-zero height. Survives hide so a card that always opens with the
+// keyboard can be born at that lift. 0 means none has been measured yet.
+let lastKeyboardHeight = 0
 let started = false
+
+// A modal or sheet whose dim covers the page. While one of these is up, the
+// keyboard must not hide the tab bar or the + (index.css does that on
+// body.keyboard-open). body.keyboard-covered stays until the keyboard
+// actually closes, so the chrome does not pop back a frame after the dim
+// is gone.
+const COVER_SELECTOR = '.cm-overlay, .ep-overlay, [aria-modal="true"]'
 
 const subscribers = new Set()
 // One-shot callbacks waiting for the keyboard to finish animating.
@@ -97,10 +107,15 @@ function flushSettled() {
 
 function applyInset(inset) {
   const next = Math.max(0, Math.round(inset))
+  if (next > 0) lastKeyboardHeight = next
   if (next === currentInset) return
   currentInset = next
   document.documentElement.style.setProperty('--keyboard-inset', `${next}px`)
   emit(next)
+}
+
+function pageIsCovered() {
+  return !!document.querySelector(COVER_SELECTOR)
 }
 
 function measureFromViewport() {
@@ -133,6 +148,14 @@ function recompute() {
 }
 
 function setKeyboardOpen(open) {
+  // Add the stay-class before keyboard-open, and remove both in this same
+  // turn, so there is no painted frame where the keyboard is up, the dim is
+  // gone, and the tab bar is display:none.
+  if (open) {
+    if (pageIsCovered()) document.body.classList.add('keyboard-covered')
+  } else {
+    document.body.classList.remove('keyboard-covered')
+  }
   if (keyboardVisible === open) return
   keyboardVisible = open
   document.body.classList.toggle('keyboard-open', open)
@@ -189,6 +212,11 @@ export function subscribeKeyboardInset(fn) {
 
 export function getKeyboardInset() {
   return currentInset
+}
+
+/** Last measured keyboard height in px, or 0 if none has been seen yet. */
+export function getLastKeyboardHeight() {
+  return lastKeyboardHeight
 }
 
 export function isKeyboardOpen() {
