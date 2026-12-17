@@ -24,6 +24,7 @@ function lazyRoute(loader) {
 export const ActivityCalendar = lazyRoute(() => import('../pages/ActivityCalendar'))
 export const CategoryResults = lazyRoute(() => import('../pages/CategoryResults'))
 export const ChallengeDetail = lazyRoute(() => import('../pages/ChallengeDetail'))
+export const CircleChallenge = lazyRoute(() => import('../pages/CircleChallenge'))
 export const CurrentlyPlaying = lazyRoute(() => import('../pages/CurrentlyPlaying'))
 export const DeveloperDetail = lazyRoute(() => import('../pages/DeveloperDetail'))
 export const DiscoverCollectionsAll = lazyRoute(() => import('../pages/DiscoverCollectionsAll'))

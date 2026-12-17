@@ -9,7 +9,9 @@ import {
   LuMessageCircle,
   LuFileText,
 } from 'react-icons/lu'
+import { Flag } from 'lucide-react'
 import CreateListModal from './CreateListModal'
+import ChallengeStartFlow from './challenges/ChallengeStartFlow'
 import GamePickerSheet from './GamePickerSheet'
 import LogSheet from './home/LogSheet'
 import Pressable from './Pressable'
@@ -51,6 +53,13 @@ const MENU_ITEMS = [
     rowClass: 'home-fab-menu__row--social',
   },
   {
+    id: 'challenge',
+    Icon: Flag,
+    name: 'Start a challenge',
+    sub: 'Race your circle',
+    rowClass: 'home-fab-menu__row--social',
+  },
+  {
     id: 'message',
     Icon: LuMessageCircle,
     name: 'Message',
@@ -66,6 +75,7 @@ function HomeFAB() {
   const [logSheetGame, setLogSheetGame] = useState(null)
   const [logGamePickerOpen, setLogGamePickerOpen] = useState(false)
   const [createListOpen, setCreateListOpen] = useState(false)
+  const [challengeOpen, setChallengeOpen] = useState(false)
   const [gamePickerOpen, setGamePickerOpen] = useState(false)
   const fabRef = useRef(null)
   const firstMenuItemRef = useRef(null)
@@ -185,6 +195,11 @@ function HomeFAB() {
     setCreateListOpen(true)
   }
 
+  const handleChallenge = () => {
+    closeMenuForCover()
+    setChallengeOpen(true)
+  }
+
   const handleMessage = () => {
     closeMenu(false)
     navigate('/messages')
@@ -195,6 +210,7 @@ function HomeFAB() {
     review: handleReview,
     post: handlePost,
     list: handleList,
+    challenge: handleChallenge,
     message: handleMessage,
   }
 
@@ -302,6 +318,15 @@ function HomeFAB() {
           setTimeout(() => fabRef.current?.focus(), 60)
         }}
         onCreate={handleCreateList}
+      />
+
+      <ChallengeStartFlow
+        isOpen={challengeOpen}
+        onClose={() => {
+          setChallengeOpen(false)
+          setTimeout(() => fabRef.current?.focus(), 60)
+        }}
+        onStarted={(id) => navigate(`/challenge/${id}`)}
       />
 
       <GamePickerSheet

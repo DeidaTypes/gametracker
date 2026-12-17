@@ -6,6 +6,7 @@ import AppShell from '../components/AppShell'
 import HomeFAB from '../components/HomeFAB'
 import PullToRefresh from '../components/PullToRefresh'
 import ProgressStrip from '../components/home/ProgressStrip'
+import HomeChallenges from '../components/home/HomeChallenges'
 import HomeNowPlayingHero from '../components/home/HomeNowPlayingHero'
 import LogSheet from '../components/home/LogSheet'
 import HomePulseFeed from '../components/home/HomePulseFeed'
@@ -466,6 +467,8 @@ function Home() {
               </div>
             </section>
           )}
+
+          <HomeChallenges />
 
           {/* ── d. The pulse — the feed, promoted to lead content ────────
               getHomeFeed() + HomeReviewCard, infinite scroll. Defaults to

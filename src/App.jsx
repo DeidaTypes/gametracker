@@ -47,6 +47,7 @@ import {
   ActivityCalendar,
   CategoryResults,
   ChallengeDetail,
+  CircleChallenge,
   CurrentlyPlaying,
   DeveloperDetail,
   DiscoverCollectionsAll,
@@ -2148,6 +2149,17 @@ function AppContent() {
                 <RequireAuth>
                   <ErrorBoundary>
                     <PageTransition swipeBack><LazyScreen><PostDetail /></LazyScreen></PageTransition>
+                  </ErrorBoundary>
+                </RequireAuth>
+              }
+            />
+            {/* A circle challenge: /challenge/:id */}
+            <Route
+              path="/challenge/:id"
+              element={
+                <RequireAuth>
+                  <ErrorBoundary>
+                    <PageTransition swipeBack><LazyScreen><CircleChallenge /></LazyScreen></PageTransition>
                   </ErrorBoundary>
                 </RequireAuth>
               }

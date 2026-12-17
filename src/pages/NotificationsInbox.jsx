@@ -11,6 +11,7 @@ import { coverUrlFromImageId } from '../services/igdb'
 import { getGamesFromList } from '../services/libraryService'
 import { getGameNavStub } from '../utils/gameNavStub'
 import { ownedPostIds } from '../services/postService'
+import { kindLabel, kindWithArticle } from '../services/circleChallengeService'
 import './NotificationsInbox.css'
 
 /* ============================================================
@@ -69,6 +70,24 @@ const COPY = {
     title: (p) => p.post_title,
   },
   post_like: { actor: true, text: () => 'liked your post', title: (p) => p.post_title },
+  challenge_invite: {
+    actor: true,
+    text: (p) => `invited you to ${kindWithArticle(p.kind)}`,
+  },
+  challenge_joined: {
+    actor: true,
+    text: (p) => `joined your ${kindLabel(p.kind)}`,
+  },
+  challenge_finished: {
+    actor: true,
+    text: () => '',
+    sentence: (n) => {
+      const kind = kindLabel(n.payload?.kind)
+      if (n.payload?.kind === 'game_club') return `${kind} wrapped up`
+      const who = actorName(n.actor)
+      return who ? `${kind} wrapped up · ${who} won` : `${kind} wrapped up`
+    },
+  },
 }
 
 /** An unknown future type: a quiet row that opens nothing, never a crash. */
@@ -188,6 +207,10 @@ function routeFor(n) {
       const postId = p.post_id || n.entity_id
       return postId ? { to: `/post/${postId}` } : null
     }
+    case 'challenge_invite':
+    case 'challenge_joined':
+    case 'challenge_finished':
+      return n.entity_id ? { to: `/challenge/${n.entity_id}` } : null
     default:
       return null
   }
@@ -208,10 +231,11 @@ function NotificationItem({ group, onTap, ctx, inert = false }) {
   const thumb = thumbnailFor(lead.payload)
   const Icon = copy.icon || Bell
   const time = relativeTime(lead.created_at)
+  const custom = typeof copy.sentence === 'function' ? copy.sentence(lead, ctx) : null
 
-  const sentence = copy.actor
+  const sentence = custom || (copy.actor
     ? `${name || 'Someone'}${others} ${action}${title ? ` ${title}` : ''}`
-    : action
+    : action)
 
   return (
     <button
@@ -233,7 +257,9 @@ function NotificationItem({ group, onTap, ctx, inert = false }) {
 
       <div className="notif-item__body">
         <p className="notif-item__text">
-          {copy.actor ? (
+          {custom ? (
+            <span className="notif-item__action">{custom}</span>
+          ) : copy.actor ? (
             <>
               <span className="notif-item__actor">{name || 'Someone'}</span>
               {others && <span className="notif-item__actor">{others}</span>}{' '}
