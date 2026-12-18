@@ -29,7 +29,7 @@ import {
   unitMax,
 } from '../../services/circleChallengeService'
 import { showToast } from '../Toast'
-import { hapticSuccess } from '../../utils/haptics'
+import { hapticLight, hapticSuccess } from '../../utils/haptics'
 import { hideKeyboard } from '../../services/keyboardInset'
 import './ChallengeStartFlow.css'
 
@@ -275,6 +275,7 @@ export function ChallengePeopleField({ people, onChange, inputRef }) {
 
   const add = (person) => {
     if (!person?.id || taken.has(person.id)) return
+    void hapticLight()
     onChange([...people, person])
     setQuery('')
   }
@@ -412,7 +413,10 @@ function SetupPeople({ people, follows, onChange, onSearch }) {
 
   const toggle = (person) => {
     if (addedIds.has(person.id)) onChange(people.filter((p) => p.id !== person.id))
-    else onChange([...people, person])
+    else {
+      void hapticLight()
+      onChange([...people, person])
+    }
   }
 
   return (
