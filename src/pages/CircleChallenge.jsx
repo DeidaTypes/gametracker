@@ -307,7 +307,7 @@ function CircleChallenge() {
   let fine = ''
   if (item && !finished) {
     if (item.kind === 'clear_out') {
-      fine = "A finish counts when the game was in that player's Backlog on the start date."
+      fine = "A finish counts when the game was in that player's Backlog at any point during the challenge."
     } else if (item.kind === 'game_club') {
       fine = `Ratings stay sealed until ${formatDate(item.endsAt, { weekday: false })}.`
     } else if (item.kind === 'achievement_hunt') {

@@ -527,7 +527,7 @@ function SetupBody({ draft, setDraft, follows, onPickGame, onEditRule, onSearchP
   let fine = ''
   if (draft.kind === 'clear_out') {
     const games = backlogCount === 1 ? '1 game' : `${backlogCount} games`
-    fine = `No game to pick. You have ${games} in your Backlog. A finish counts when the game was in that player's Backlog on the start date.`
+    fine = `No game to pick. You have ${games} in your Backlog. A finish counts when the game was in that player's Backlog at any point during the challenge.`
   } else if (draft.kind === 'game_club') {
     fine = "One game for everyone. Joining adds it to a player's Backlog if they don't have it. Ratings stay sealed until the end date."
   } else if (draft.kind === 'achievement_hunt') {
