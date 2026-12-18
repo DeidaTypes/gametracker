@@ -8,6 +8,7 @@ import PullToRefresh from '../components/PullToRefresh'
 import StarRatingDisplay from '../components/StarRatingDisplay'
 import { useConfirmSheet } from '../components/ConfirmSheet'
 import { showToast } from '../components/Toast'
+import ChallengeResult from '../components/challenges/ChallengeResult'
 import ChallengeStartFlow, { ChallengeInviteBox } from '../components/challenges/ChallengeStartFlow'
 import { APP_RESUMED_EVENT } from '../hooks/useAppResume'
 import { coverUrl } from '../services/igdbImage'
@@ -290,15 +291,6 @@ function CircleChallenge() {
   const players = item
     ? `${item.memberCount} ${item.memberCount === 1 ? 'player' : 'players'}`
     : ''
-  const winnerIsMe = !!item?.winner && item.standings.some((row) => row.isMe && row.user?.id === item.winner.id)
-  const winnerRow = item?.winner
-    ? item.standings.find((row) => row.user?.id === item.winner.id)
-    : null
-  let winnerSub = ''
-  if (item?.target && winnerRow) {
-    const on = winnerRow.lastAt ? formatDate(winnerRow.lastAt, { weekday: false }) : ''
-    winnerSub = on ? `First to ${item.target}, on ${on}` : `First to ${item.target}`
-  }
   const users = new Map()
   for (const row of item?.standings || []) {
     if (row.user?.id) users.set(row.user.id, row)
@@ -343,7 +335,11 @@ function CircleChallenge() {
           />
         )}
 
-        {item && (
+        {item && finished && (
+          <ChallengeResult item={item} onRunItBack={() => setReplayOpen(true)} />
+        )}
+
+        {item && !finished && (
           <div className="cc-body">
             <div className="cc-hero">
               <h1 className="text-heading cc-title">{kindLabel(item.kind)}</h1>
@@ -356,17 +352,6 @@ function CircleChallenge() {
               )}
               <p className="text-caption cc-meta">{when} · {players}</p>
             </div>
-
-            {finished && item.kind !== 'game_club' && item.winner && (
-              <div className="cc-win">
-                <span className="cc-disc"><Trophy size={18} /></span>
-                <span className="cc-win__text">
-                  <span className="cc-win__name">{winnerIsMe ? 'You won' : `${whoName(item.winner)} won`}</span>
-                  {winnerSub && <span className="text-caption">{winnerSub}</span>}
-                </span>
-                <Avatar user={item.winner} size="sm" />
-              </div>
-            )}
 
             {(showJoin || showDecline) && (
               <div className="cc-actions">
@@ -493,14 +478,6 @@ function CircleChallenge() {
             )}
 
             {fine && <p className="text-caption cc-fine">{fine}</p>}
-
-            {finished && (
-              <div className="cc-actions">
-                <button type="button" className="cc-btn" onClick={() => setReplayOpen(true)}>
-                  Run it back
-                </button>
-              </div>
-            )}
           </div>
         )}
 
