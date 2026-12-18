@@ -74,9 +74,13 @@ function HomeChallenges() {
     const onRefresh = () => { load() }
     window.addEventListener(CIRCLE_CHALLENGES_UPDATED_EVENT, onRefresh)
     window.addEventListener(APP_RESUMED_EVENT, onRefresh)
+    // Fired once a finish (or any library change) is saved, so the count
+    // here moves right after the game does, not on the next app resume.
+    window.addEventListener('activityUpdated', onRefresh)
     return () => {
       window.removeEventListener(CIRCLE_CHALLENGES_UPDATED_EVENT, onRefresh)
       window.removeEventListener(APP_RESUMED_EVENT, onRefresh)
+      window.removeEventListener('activityUpdated', onRefresh)
     }
   }, [load])
 

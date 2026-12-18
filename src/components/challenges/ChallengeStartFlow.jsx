@@ -241,20 +241,10 @@ export function ChallengePeopleField({ people, onChange, inputRef }) {
   const { user } = useAuth()
   const selfId = user?.id || null
   const [query, setQuery] = useState('')
-  const [follows, setFollows] = useState([])
+  const follows = useFollows(true)
   const [found, setFound] = useState([])
   const [settled, setSettled] = useState('')
   const [searching, setSearching] = useState(false)
-
-  useEffect(() => {
-    if (!selfId) return undefined
-    let alive = true
-    getFollowing(selfId, 8).then((rows) => {
-      if (!alive) return
-      setFollows((rows || []).map((row) => row.followee).filter((p) => p?.id))
-    })
-    return () => { alive = false }
-  }, [selfId])
 
   useEffect(() => {
     const q = query.trim()
@@ -321,7 +311,6 @@ export function ChallengePeopleField({ people, onChange, inputRef }) {
           placeholder="Add anyone by name"
           autoComplete="off"
           aria-label="Search people"
-          data-kb-keep=""
           onChange={(e) => setQuery(e.target.value)}
         />
       </label>
@@ -955,7 +944,6 @@ function ChallengeRuleBox({ isOpen, rule, onDone, onClose }) {
           aria-label="The rule"
           autoComplete="off"
           enterKeyHint="done"
-          data-kb-keep=""
           onChange={(e) => setText(e.target.value.slice(0, 80))}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
@@ -978,6 +966,8 @@ export function ChallengeInviteBox({ isOpen, onClose, challengeId, onInvited }) 
   const [people, setPeople] = useState([])
   const [pending, setPending] = useState(false)
   const inputRef = useRef(null)
+  // Read while the page is up, so the box opens with its list already there.
+  useFollows(true)
 
   if (isOpen !== openSnap) {
     setOpenSnap(isOpen)
@@ -1012,7 +1002,7 @@ export function ChallengeInviteBox({ isOpen, onClose, challengeId, onInvited }) 
       onClose={onClose}
       ariaLabel="Invite more"
       maxWidth={400}
-      steady
+      steady="fill"
       keyboardOnOpen
       className="ccf-card"
     >
