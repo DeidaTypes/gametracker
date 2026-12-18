@@ -235,6 +235,12 @@ body[data-reduce-motion='true']:not([data-tab-shown='home']) .home-fab-root {
   transition-delay: 0s !important;
 }
 
+/* A row whose box fades its own dim in: this dim fades out under it, so the
+   page never shows through at full brightness between the two. */
+.home-fab-root--instant.home-fab-root--handoff .home-fab-backdrop {
+  transition-duration: var(--home-fab-menu-in) !important;
+}
+
 /* index.css hides the + on body.keyboard-open. Under a modal or sheet it
    stays put, covered by the dim and the keyboard, so it does not pop back
    when they close. */

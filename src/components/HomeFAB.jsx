@@ -76,6 +76,7 @@ function HomeFAB() {
   const [logGamePickerOpen, setLogGamePickerOpen] = useState(false)
   const [createListOpen, setCreateListOpen] = useState(false)
   const [challengeOpen, setChallengeOpen] = useState(false)
+  const [dimHandoff, setDimHandoff] = useState(false)
   const [gamePickerOpen, setGamePickerOpen] = useState(false)
   const fabRef = useRef(null)
   const firstMenuItemRef = useRef(null)
@@ -118,6 +119,7 @@ function HomeFAB() {
   const openMenu = () => {
     hapticImpact('Light')
     setInstantClose(false)
+    setDimHandoff(false)
     setIsOpen(true)
   }
 
@@ -195,7 +197,11 @@ function HomeFAB() {
     setCreateListOpen(true)
   }
 
+  // The box brings its own dim, fading in. Dropping the menu's dim in the same
+  // frame would show the page at full brightness for a moment (a flash), so
+  // here the card goes at once and the menu's dim fades out under the new one.
   const handleChallenge = () => {
+    setDimHandoff(true)
     closeMenuForCover()
     setChallengeOpen(true)
   }
@@ -237,6 +243,7 @@ function HomeFAB() {
     'home-fab-root',
     isOpen && 'home-fab-root--open',
     instantClose && 'home-fab-root--instant',
+    dimHandoff && 'home-fab-root--handoff',
   ].filter(Boolean).join(' ')
 
   return createPortal(

@@ -33,6 +33,9 @@ export const MOTION = {
   segRise: 6,
   segMove: 280,
   popIn: 260,
+  // A box that follows another surface (a menu row, a box swapping for a box):
+  // a little longer, so the hand-off reads as one move instead of a pop.
+  popInCalm: 330,
   popOut: 220,
   sheetIn: 340,
   sheetOut: 280,
@@ -127,13 +130,13 @@ function fadeOnly() {
 // Popup cards animate a whole `transform` string, not `scale`: Motion hands
 // opacity + transform strings to WAAPI (compositor), while independent
 // transforms run on the main thread and drop frames as contents mount.
-export function popCard(reduced) {
+export function popCard(reduced, inMs = MOTION.popIn) {
   if (reduced) return fadeOnly()
   return presence(
     { opacity: 0, transform: 'scale(0.96)' },
     { opacity: 1, transform: 'scale(1)' },
     { opacity: 0, transform: 'scale(0.98)' },
-    tween(MOTION.popIn, EASE.move),
+    tween(inMs, EASE.move),
     tween(MOTION.popOut, EASE.leave),
   )
 }
@@ -144,11 +147,11 @@ export function popDim(reduced) {
 }
 
 /** WAAPI timing for a popup dim driven outside React (CenteredModal's shared dim). */
-export function popDimTiming(reduced, leaving) {
+export function popDimTiming(reduced, leaving, inMs = MOTION.popIn) {
   if (reduced) return { duration: MOTION.reducedFade, easing: EASE_CSS.fade }
   return leaving
     ? { duration: MOTION.popOut, easing: EASE_CSS.leave }
-    : { duration: MOTION.popIn, easing: EASE_CSS.move }
+    : { duration: inMs, easing: EASE_CSS.move }
 }
 
 // A sheet slides on an OUTER wrapper with a whole `transform` string, like

@@ -57,24 +57,24 @@ function sharedDimElement() {
   return sharedDim
 }
 
-function fadeSharedDim(to, reduced) {
+function fadeSharedDim(to, reduced, inMs) {
   const el = sharedDimElement()
   const from = Number(getComputedStyle(el).opacity)
   el.getAnimations().forEach((a) => a.cancel())
   el.style.opacity = String(to)
   if (from === to) return
-  el.animate([{ opacity: from }, { opacity: to }], popDimTiming(reduced, to === 0))
+  el.animate([{ opacity: from }, { opacity: to }], popDimTiming(reduced, to === 0, inMs))
 }
 
 /** Returns true when another box is already open underneath (nested). */
-function holdSharedDim(reduced) {
+function holdSharedDim(reduced, inMs) {
   const nested = dimHolders > 0
   dimHolders += 1
   if (dimReleaseFrame) {
     cancelAnimationFrame(dimReleaseFrame)
     dimReleaseFrame = 0
   }
-  fadeSharedDim(1, reduced)
+  fadeSharedDim(1, reduced, inMs)
   return nested
 }
 
@@ -149,6 +149,9 @@ if (typeof HTMLElement !== 'undefined' && !HTMLElement.prototype.focus.cmHeld) {
  *                      that height. The size never follows the keyboard, the
  *                      keyboard only slides the card. Taps inside the card keep
  *                      the keyboard up.
+ *   calm              true: the card and the dim fade in over MOTION.popInCalm
+ *                      instead of MOTION.popIn. For a box that follows a menu
+ *                      row or swaps for another box. Off everywhere else.
  *   keyboardOnOpen    this card always opens with the keyboard. It mounts
  *                      already lifted by the last keyboard height (336 until
  *                      one has been measured) with no slide, and a focus
@@ -167,6 +170,7 @@ function CenteredModal({
   grab = true,
   steady = false,
   keyboardOnOpen = false,
+  calm = false,
 }) {
   const { reduced } = useMotionPreference()
   const { dragProps, startDrag } = useSheetDrag(reduced, onClose)
@@ -194,7 +198,7 @@ function CenteredModal({
   // and a box opening in the same commit release and hold back to back.
   useLayoutEffect(() => {
     if (!isOpen) return undefined
-    setNested(holdSharedDim(reducedRef.current))
+    setNested(holdSharedDim(reducedRef.current, calm ? MOTION.popInCalm : undefined))
     return () => releaseSharedDim(reducedRef.current)
   }, [isOpen])
 
@@ -329,7 +333,7 @@ function CenteredModal({
             <motion.div
               ref={popRef}
               className={`cm-pop ${ENTERING}`}
-              {...popCard(reduced)}
+              {...popCard(reduced, calm ? MOTION.popInCalm : undefined)}
               {...popHandlers}
               data-kb-now={keyboardOnOpen ? '' : undefined}
             >

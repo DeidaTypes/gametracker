@@ -144,11 +144,19 @@ function Stepper({ label, value, max, onChange }) {
   valueRef.current = value
   const timer = useRef(null)
   const held = useRef(false)
+  const lastTick = useRef(0)
 
   const bump = (delta) => {
     const n = parseInt(valueRef.current, 10)
     const base = Number.isFinite(n) ? n : 1
     const next = String(Math.min(max, Math.max(1, base + delta)))
+    if (next === String(valueRef.current)) return
+    // One tick per step; a held button runs faster than ticks should.
+    const now = Date.now()
+    if (now - lastTick.current > 70) {
+      lastTick.current = now
+      void hapticLight()
+    }
     valueRef.current = next
     onChange(next)
   }
@@ -212,7 +220,11 @@ function UnitSwitch({ unit, onChange }) {
           aria-pressed={unit === id}
           data-kb-keep=""
           onMouseDown={holdFocus}
-          onClick={() => onChange(id)}
+          onClick={() => {
+            if (id === unit) return
+            void hapticLight()
+            onChange(id)
+          }}
         >
           {id.charAt(0).toUpperCase() + id.slice(1)}
         </button>
@@ -569,7 +581,11 @@ function SetupBody({ draft, setDraft, follows, onPickGame, onEditRule, onSearchP
                   aria-pressed={draft.scope === id}
                   data-kb-keep=""
                   onMouseDown={holdFocus}
-                  onClick={() => patch({ scope: id })}
+                  onClick={() => {
+                    if (id === draft.scope) return
+                    void hapticLight()
+                    patch({ scope: id })
+                  }}
                 >
                   {label}
                 </button>
@@ -733,6 +749,7 @@ function ChallengeStartFlow({ isOpen, onClose, onStarted, preset = null }) {
         ariaLabel="New challenge"
         maxWidth={400}
         grab={false}
+        calm
         className="ccf-card"
       >
             <div className="ccf-bar">
@@ -776,6 +793,7 @@ function ChallengeStartFlow({ isOpen, onClose, onStarted, preset = null }) {
         ariaLabel={kindLabel(draft.kind)}
         maxWidth={400}
         grab={false}
+        calm
         className="ccf-card"
       >
             <div className="ccf-bar">
