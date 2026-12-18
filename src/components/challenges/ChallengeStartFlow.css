@@ -100,11 +100,12 @@
   border-top: 0.5px solid var(--theme-line);
 }
 
-.ccf-kind:active,
-.ccf-row--btn:active,
-.ccf-suggest__row:active,
-.ccf-chip:active {
-  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+/* The app shrinks every pressed button (theme.css). Rows in a list must not
+   move, and a row under a scrolling finger must not light up: iOS marks it
+   :active the moment it is touched. So rows show no press state at all; the
+   tap answers by doing the thing. */
+.ccf-card button:active {
+  transform: none;
 }
 
 .ccf-disc {
@@ -233,6 +234,15 @@
   font-weight: var(--font-weight-semibold);
   font-variant-numeric: tabular-nums;
   text-align: center;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.ccf-step__b {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .ccf-seg {
@@ -379,12 +389,97 @@
 .ccf-step__b:focus-visible,
 .ccf-seg__b:focus-visible,
 .ccf-chip:focus-visible,
-.ccf-suggest__row:focus-visible,
-.ccf-rule:focus-visible,
-.ccf-token__in:focus-visible,
-.ccf-step__n:focus-visible {
+.ccf-suggest__row:focus-visible {
   outline: 2px solid var(--color-border-focus);
   outline-offset: 2px;
+}
+
+/* Text fields never show the browser's focus box. The field that holds the
+   caret takes the theme accent on its own border instead. */
+.ccf-rule,
+.ccf-token__in {
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  caret-color: var(--theme-primary);
+}
+
+.ccf-token:focus-within {
+  border-color: var(--theme-primary);
+}
+
+.ccf-group--flush {
+  margin: 0;
+}
+
+.ccf-added {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  padding: var(--space-12);
+}
+
+.ccf-added + .ccf-row {
+  border-top: 0.5px solid var(--theme-line);
+}
+
+.ccf-chip {
+  min-height: var(--space-32);
+  padding: var(--space-4) var(--space-8) var(--space-4) var(--space-4);
+}
+
+.ccf-chip .avatar,
+.ccf-row .avatar,
+.ccf-suggest__row .avatar {
+  flex: none;
+}
+
+.ccf-row--person {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ccf-add {
+  flex: none;
+  color: var(--theme-primary);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+}
+
+.ccf-cover--round {
+  width: var(--space-32);
+  height: var(--space-32);
+  border-radius: var(--radius-full);
+  color: var(--text-secondary);
+}
+
+.ccf-row__label--wrap {
+  overflow-wrap: anywhere;
+}
+
+.ccf-body--search .ccf-people {
+  padding-top: var(--space-12);
+}
+
+.ccf-rulebox {
+  padding: var(--space-16);
+}
+
+.ccf-rulebox .ccf-rule {
+  min-height: var(--space-48);
+  padding: 0 var(--space-12);
+  border: 0.5px solid var(--theme-line);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  box-sizing: border-box;
+}
+
+.ccf-rulebox .ccf-rule:focus {
+  border-color: var(--theme-primary);
+}
+
+.ccf-rulebox__hint {
+  margin: var(--space-8) 0 0;
+  color: var(--text-secondary);
 }
 
 @keyframes ccf-fade-in {
@@ -396,4 +491,8 @@
   .ccf-fade {
     animation: none;
   }
+}
+
+.ccf-body > .ccf-group:first-child {
+  margin-top: var(--space-12);
 }

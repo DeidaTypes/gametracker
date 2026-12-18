@@ -3,6 +3,8 @@ import {
   ChevronRight,
   Flag,
   Gamepad2,
+  PenLine,
+  Search,
   SlidersHorizontal,
   Trophy,
   Users,
@@ -132,45 +134,68 @@ function personLabel(person) {
   return person?.username || person?.display_name || person?.displayName || 'Player'
 }
 
+/**
+ * − number +. The number is plain text, never a field, so this box never
+ * raises the keyboard. Hold a button to run the number up or down.
+ */
 function Stepper({ label, value, max, onChange }) {
+  const valueRef = useRef(value)
+  valueRef.current = value
+  const timer = useRef(null)
+  const held = useRef(false)
+
   const bump = (delta) => {
-    const n = parseInt(value, 10)
+    const n = parseInt(valueRef.current, 10)
     const base = Number.isFinite(n) ? n : 1
-    onChange(String(Math.min(max, Math.max(1, base + delta))))
+    const next = String(Math.min(max, Math.max(1, base + delta)))
+    valueRef.current = next
+    onChange(next)
   }
+  const stop = () => {
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = null
+  }
+  const hold = (delta) => () => {
+    stop()
+    held.current = false
+    let wait = 420
+    const tick = () => {
+      held.current = true
+      bump(delta)
+      wait = Math.max(50, wait * 0.8)
+      timer.current = setTimeout(tick, wait)
+    }
+    timer.current = setTimeout(tick, wait)
+  }
+  const tap = (delta) => () => {
+    if (held.current) {
+      held.current = false
+      return
+    }
+    bump(delta)
+  }
+  useEffect(() => stop, [])
+
+  const side = (delta, name, glyph) => (
+    <button
+      type="button"
+      className="ccf-step__b"
+      aria-label={`${name} ${label}`}
+      onPointerDown={hold(delta)}
+      onPointerUp={stop}
+      onPointerLeave={stop}
+      onPointerCancel={stop}
+      onContextMenu={(e) => e.preventDefault()}
+      onClick={tap(delta)}
+    >
+      {glyph}
+    </button>
+  )
   return (
-    <span className="ccf-step">
-      <button
-        type="button"
-        className="ccf-step__b"
-        aria-label={`Less ${label}`}
-        data-kb-keep=""
-        onMouseDown={holdFocus}
-        onClick={() => bump(-1)}
-      >
-        −
-      </button>
-      <input
-        className="ccf-step__n"
-        type="text"
-        inputMode="numeric"
-        autoComplete="off"
-        value={value}
-        aria-label={label}
-        data-kb-keep=""
-        onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 3))}
-        onBlur={() => onChange(clampText(value, 1, max))}
-      />
-      <button
-        type="button"
-        className="ccf-step__b"
-        aria-label={`More ${label}`}
-        data-kb-keep=""
-        onMouseDown={holdFocus}
-        onClick={() => bump(1)}
-      >
-        +
-      </button>
+    <span className="ccf-step" role="group" aria-label={label}>
+      {side(-1, 'Less', '−')}
+      <span className="ccf-step__n" aria-live="polite">{value}</span>
+      {side(1, 'More', '+')}
     </span>
   )
 }
@@ -317,9 +342,96 @@ export function ChallengePeopleField({ people, onChange, inputRef }) {
   )
 }
 
+/**
+ * Invite, inside the setup box: who is added, three people you follow to add
+ * with one tap, and a row that opens the search box. No text field here.
+ */
+function SetupPeople({ people, onChange, onSearch }) {
+  const { user } = useAuth()
+  const selfId = user?.id || null
+  const [follows, setFollows] = useState([])
+
+  useEffect(() => {
+    if (!selfId) return undefined
+    let alive = true
+    getFollowing(selfId, 8).then((rows) => {
+      if (!alive) return
+      setFollows((rows || []).map((row) => row.followee).filter((p) => p?.id))
+    })
+    return () => { alive = false }
+  }, [selfId])
+
+  const taken = new Set([selfId, ...people.map((p) => p.id)].filter(Boolean))
+  const suggested = follows.filter((p) => !taken.has(p.id)).slice(0, 3)
+
+  return (
+    <div className="ccf-people">
+      <p className="text-label ccf-people__label">Invite</p>
+      <div className="ccf-group ccf-group--flush">
+        {people.length > 0 && (
+          <div className="ccf-added">
+            {people.map((person) => (
+              <button
+                key={person.id}
+                type="button"
+                className="ccf-chip"
+                aria-label={`Remove ${personLabel(person)}`}
+                onClick={() => onChange(people.filter((p) => p.id !== person.id))}
+              >
+                <Avatar user={person} size="xs" />
+                <span className="ccf-chip__name">{personLabel(person)}</span>
+                <X size={14} aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        )}
+        {suggested.map((person) => (
+          <button
+            key={person.id}
+            type="button"
+            className="ccf-row ccf-row--person"
+            onClick={() => onChange([...people, person])}
+          >
+            <Avatar user={person} size="sm" />
+            <span className="ccf-row__text">
+              <span className="ccf-row__label">{personLabel(person)}</span>
+            </span>
+            <span className="ccf-add" aria-hidden="true">Add</span>
+          </button>
+        ))}
+        <button type="button" className="ccf-row ccf-row--btn" onClick={onSearch}>
+          <span className="ccf-cover ccf-cover--empty ccf-cover--round" aria-hidden="true">
+            <Search size={16} />
+          </span>
+          <span className="ccf-row__text">
+            <span className="ccf-row__label">Search for anyone</span>
+          </span>
+          <ChevronRight size={18} aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function RuleRow({ rule, onEdit }) {
+  const text = rule.trim()
+  return (
+    <button type="button" className="ccf-row ccf-row--btn" onClick={onEdit}>
+      <span className="ccf-cover ccf-cover--empty ccf-cover--round" aria-hidden="true">
+        <PenLine size={16} />
+      </span>
+      <span className="ccf-row__text">
+        <span className="ccf-row__label ccf-row__label--wrap">{text || 'Write your rule'}</span>
+        {!text && <span className="text-caption">Required to start</span>}
+      </span>
+      {text ? <span className="ccf-change">Edit</span> : <ChevronRight size={18} aria-hidden="true" />}
+    </button>
+  )
+}
+
 function GameRow({ game, optional, onPick }) {
   return (
-    <button type="button" className="ccf-row ccf-row--btn" data-kb-keep="" onClick={onPick}>
+    <button type="button" className="ccf-row ccf-row--btn" onClick={onPick}>
       {game?.image ? (
         <img className="ccf-cover" src={game.image} alt="" />
       ) : (
@@ -362,7 +474,7 @@ function RunsFor({ draft, onRun, onUnit }) {
   )
 }
 
-function SetupBody({ draft, setDraft, peopleRef, ruleRef, onPickGame }) {
+function SetupBody({ draft, setDraft, onPickGame, onEditRule, onSearchPeople }) {
   const patch = (partial) => setDraft((d) => ({ ...d, ...partial }))
   const backlogCount = draft.kind === 'clear_out' ? getGamesFromList('want-to-play').length : 0
   let fine = ''
@@ -424,20 +536,7 @@ function SetupBody({ draft, setDraft, peopleRef, ruleRef, onPickGame }) {
         )}
 
         {draft.kind === 'house_rules' && (
-          <div className="ccf-row">
-            <input
-              ref={ruleRef}
-              className="ccf-rule"
-              type="text"
-              value={draft.rule}
-              maxLength={80}
-              placeholder="Your rule"
-              aria-label="The rule"
-              autoComplete="off"
-              data-kb-keep=""
-              onChange={(e) => patch({ rule: e.target.value.slice(0, 80) })}
-            />
-          </div>
+          <RuleRow rule={draft.rule} onEdit={onEditRule} />
         )}
         {draft.kind === 'house_rules' && (
           <div className="ccf-row">
@@ -464,10 +563,10 @@ function SetupBody({ draft, setDraft, peopleRef, ruleRef, onPickGame }) {
         />
       </div>
 
-      <ChallengePeopleField
+      <SetupPeople
         people={draft.people}
         onChange={(people) => patch({ people })}
-        inputRef={peopleRef}
+        onSearch={onSearchPeople}
       />
       <p className="text-caption ccf-fine">{fine}</p>
     </>
@@ -481,10 +580,9 @@ function SetupBody({ draft, setDraft, peopleRef, ruleRef, onPickGame }) {
 function ChallengeStartFlow({ isOpen, onClose, onStarted, preset = null }) {
   const [openSnap, setOpenSnap] = useState(isOpen)
   const [draft, setDraft] = useState(() => freshDraft(preset))
+  // Which helper box is up instead of the setup box: 'game' | 'people' | 'rule'.
   const [picking, setPicking] = useState(false)
   const [pending, setPending] = useState(false)
-  const peopleRef = useRef(null)
-  const ruleRef = useRef(null)
   const startedId = useRef(null)
   const pendingRef = useRef(false)
   const draftRef = useRef(draft)
@@ -502,16 +600,6 @@ function ChallengeStartFlow({ isOpen, onClose, onStarted, preset = null }) {
   }
 
   const boxOpen = isOpen && !picking
-  const setupLive = boxOpen && draft.phase === 'setup'
-
-  useLayoutEffect(() => {
-    if (!setupLive) return
-    const d = draftRef.current
-    const ruleOk = d.kind !== 'house_rules' || d.rule.trim().length >= 3
-    const el = ruleOk ? peopleRef.current : ruleRef.current
-    el?.focus()
-  }, [setupLive])
-
   const chooseKind = (kind) => {
     const defaults = KIND_DEFAULTS[kind]
     setDraft((d) => ({
@@ -582,8 +670,6 @@ function ChallengeStartFlow({ isOpen, onClose, onStarted, preset = null }) {
         onExited={handleExited}
         ariaLabel={draft.phase === 'kinds' ? 'New challenge' : kindLabel(draft.kind)}
         maxWidth={400}
-        steady
-        keyboardOnOpen={draft.phase === 'setup'}
         className="ccf-card"
       >
         {draft.phase === 'kinds' ? (
@@ -650,9 +736,9 @@ function ChallengeStartFlow({ isOpen, onClose, onStarted, preset = null }) {
               <SetupBody
                 draft={draft}
                 setDraft={setDraft}
-                peopleRef={peopleRef}
-                ruleRef={ruleRef}
-                onPickGame={() => setPicking(true)}
+                onPickGame={() => setPicking('game')}
+                onEditRule={() => setPicking('rule')}
+                onSearchPeople={() => setPicking('people')}
               />
             </div>
           </>
@@ -660,7 +746,7 @@ function ChallengeStartFlow({ isOpen, onClose, onStarted, preset = null }) {
       </CenteredModal>
 
       <GamePickerSheet
-        isOpen={isOpen && picking}
+        isOpen={isOpen && picking === 'game'}
         title="Choose a game"
         onSelect={(game) => {
           setDraft((d) => ({ ...d, game }))
@@ -668,7 +754,129 @@ function ChallengeStartFlow({ isOpen, onClose, onStarted, preset = null }) {
         }}
         onCancel={() => setPicking(false)}
       />
+      <ChallengePeopleBox
+        isOpen={isOpen && picking === 'people'}
+        people={draft.people}
+        onChange={(people) => setDraft((d) => ({ ...d, people }))}
+        onClose={() => setPicking(false)}
+      />
+      <ChallengeRuleBox
+        isOpen={isOpen && picking === 'rule'}
+        rule={draft.rule}
+        onDone={(rule) => {
+          setDraft((d) => ({ ...d, rule }))
+          setPicking(false)
+        }}
+        onClose={() => setPicking(false)}
+      />
     </>
+  )
+}
+
+/** Search for anyone and add them. Opens with the keyboard, like New list. */
+function ChallengePeopleBox({ isOpen, people, onChange, onClose }) {
+  const inputRef = useRef(null)
+  useLayoutEffect(() => {
+    if (!isOpen) return
+    inputRef.current?.focus()
+  }, [isOpen])
+
+  return (
+    <CenteredModal
+      isOpen={isOpen}
+      onClose={onClose}
+      ariaLabel="Add people"
+      maxWidth={400}
+      steady="fill"
+      keyboardOnOpen
+      className="ccf-card"
+    >
+      <div className="ccf-bar">
+        <span className="ccf-bar__slot" />
+        <h2 className="ccf-bar__title">Add people</h2>
+        <button type="button" className="ccf-bar__btn ccf-bar__btn--go" data-kb-keep="" onClick={onClose}>
+          Done
+        </button>
+      </div>
+      <div className="cm-scroll ccf-body ccf-body--search">
+        <ChallengePeopleField people={people} onChange={onChange} inputRef={inputRef} />
+      </div>
+    </CenteredModal>
+  )
+}
+
+/** The House Rules rule, typed in its own box. Opens with the keyboard. */
+function ChallengeRuleBox({ isOpen, rule, onDone, onClose }) {
+  const [openSnap, setOpenSnap] = useState(isOpen)
+  const [text, setText] = useState(rule)
+  const inputRef = useRef(null)
+
+  if (isOpen !== openSnap) {
+    setOpenSnap(isOpen)
+    if (isOpen) setText(rule)
+  }
+
+  useLayoutEffect(() => {
+    if (!isOpen) return
+    inputRef.current?.focus()
+  }, [isOpen])
+
+  const clean = text.trim()
+  const ok = clean.length >= 3 && clean.length <= 80
+  const done = () => {
+    if (ok) onDone(clean)
+  }
+
+  return (
+    <CenteredModal
+      isOpen={isOpen}
+      onClose={onClose}
+      ariaLabel="Your rule"
+      maxWidth={400}
+      steady
+      keyboardOnOpen
+      className="ccf-card"
+    >
+      <div className="ccf-bar">
+        <button type="button" className="ccf-bar__btn" data-kb-keep="" onClick={onClose}>
+          Cancel
+        </button>
+        <h2 className="ccf-bar__title">Your rule</h2>
+        <button
+          type="button"
+          className="ccf-bar__btn ccf-bar__btn--go"
+          data-kb-keep=""
+          disabled={!ok}
+          onClick={done}
+        >
+          Done
+        </button>
+      </div>
+      <div className="ccf-body ccf-rulebox">
+        <input
+          ref={inputRef}
+          className="ccf-rule"
+          type="text"
+          value={text}
+          maxLength={80}
+          placeholder="Beat a boss without healing"
+          aria-label="The rule"
+          autoComplete="off"
+          enterKeyHint="done"
+          data-kb-keep=""
+          onChange={(e) => setText(e.target.value.slice(0, 80))}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              done()
+            }
+          }}
+        />
+        <p className="text-caption ccf-rulebox__hint">
+          Each player taps +1 when they do it. {text.length}/80
+        </p>
+      </div>
+    </CenteredModal>
   )
 }
 
