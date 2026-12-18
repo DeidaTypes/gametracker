@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
+  Check,
   ChevronRight,
   Flag,
   Gamepad2,
@@ -342,63 +343,104 @@ export function ChallengePeopleField({ people, onChange, inputRef }) {
   )
 }
 
-/**
- * Invite, inside the setup box: who is added, three people you follow to add
- * with one tap, and a row that opens the search box. No text field here.
- */
-function SetupPeople({ people, onChange, onSearch }) {
+// The people you follow, read once and kept, so the setup box paints whole
+// on its first frame instead of growing when the list lands.
+let followsCache = null
+let followsFor = null
+
+function useFollows(active) {
   const { user } = useAuth()
   const selfId = user?.id || null
-  const [follows, setFollows] = useState([])
+  const [rows, setRows] = useState(() => (followsFor === selfId && followsCache) || [])
 
   useEffect(() => {
-    if (!selfId) return undefined
+    if (!active || !selfId) return undefined
+    if (followsFor === selfId && followsCache) setRows(followsCache)
     let alive = true
-    getFollowing(selfId, 8).then((rows) => {
-      if (!alive) return
-      setFollows((rows || []).map((row) => row.followee).filter((p) => p?.id))
+    getFollowing(selfId, 8).then((res) => {
+      const next = (res || []).map((row) => row.followee).filter((p) => p?.id)
+      followsCache = next
+      followsFor = selfId
+      if (alive) setRows(next)
     })
     return () => { alive = false }
-  }, [selfId])
+  }, [active, selfId])
 
-  const taken = new Set([selfId, ...people.map((p) => p.id)].filter(Boolean))
-  const suggested = follows.filter((p) => !taken.has(p.id)).slice(0, 3)
+  return rows
+}
+
+// A finger that slides across the box and lifts is not a tap. iOS can still
+// send the click, so anything that moved more than a few points is dropped.
+function useTapGuard() {
+  const from = useRef(null)
+  const moved = useRef(false)
+  return {
+    down: (e) => {
+      from.current = { x: e.clientX, y: e.clientY }
+      moved.current = false
+    },
+    move: (e) => {
+      const start = from.current
+      if (!start || moved.current) return
+      if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) moved.current = true
+    },
+    cancel: () => { moved.current = true },
+    click: (e) => {
+      const slid = moved.current
+      moved.current = false
+      from.current = null
+      if (slid) {
+        e.preventDefault()
+        e.stopPropagation()
+      }
+    },
+  }
+}
+
+/**
+ * Invite, inside the setup box. One fixed list: three people you follow plus
+ * anyone added from search. Tapping a row turns it on or off in place, so the
+ * box never changes size under the finger. The last row opens the search box.
+ */
+function SetupPeople({ people, follows, onChange, onSearch }) {
+  const { user } = useAuth()
+  const selfId = user?.id || null
+  const addedIds = new Set(people.map((p) => p.id))
+  const base = follows.filter((p) => p.id !== selfId).slice(0, 3)
+  const baseIds = new Set(base.map((p) => p.id))
+  const rows = [...base, ...people.filter((p) => !baseIds.has(p.id))]
+
+  const toggle = (person) => {
+    if (addedIds.has(person.id)) onChange(people.filter((p) => p.id !== person.id))
+    else onChange([...people, person])
+  }
 
   return (
     <div className="ccf-people">
-      <p className="text-label ccf-people__label">Invite</p>
+      <p className="text-label ccf-people__label">
+        Invite{people.length > 0 ? ` · ${people.length} added` : ''}
+      </p>
       <div className="ccf-group ccf-group--flush">
-        {people.length > 0 && (
-          <div className="ccf-added">
-            {people.map((person) => (
-              <button
-                key={person.id}
-                type="button"
-                className="ccf-chip"
-                aria-label={`Remove ${personLabel(person)}`}
-                onClick={() => onChange(people.filter((p) => p.id !== person.id))}
-              >
-                <Avatar user={person} size="xs" />
-                <span className="ccf-chip__name">{personLabel(person)}</span>
-                <X size={14} aria-hidden="true" />
-              </button>
-            ))}
-          </div>
-        )}
-        {suggested.map((person) => (
-          <button
-            key={person.id}
-            type="button"
-            className="ccf-row ccf-row--person"
-            onClick={() => onChange([...people, person])}
-          >
-            <Avatar user={person} size="sm" />
-            <span className="ccf-row__text">
-              <span className="ccf-row__label">{personLabel(person)}</span>
-            </span>
-            <span className="ccf-add" aria-hidden="true">Add</span>
-          </button>
-        ))}
+        {rows.map((person) => {
+          const on = addedIds.has(person.id)
+          return (
+            <button
+              key={person.id}
+              type="button"
+              className="ccf-row ccf-row--person"
+              aria-pressed={on}
+              onClick={() => toggle(person)}
+            >
+              <Avatar user={person} size="sm" />
+              <span className="ccf-row__text">
+                <span className="ccf-row__label">{personLabel(person)}</span>
+              </span>
+              <span className={`ccf-add${on ? ' ccf-add--on' : ''}`} aria-hidden="true">
+                {on ? <Check size={16} /> : 'Add'}
+              </span>
+            </button>
+          )
+        })}
         <button type="button" className="ccf-row ccf-row--btn" onClick={onSearch}>
           <span className="ccf-cover ccf-cover--empty ccf-cover--round" aria-hidden="true">
             <Search size={16} />
@@ -474,7 +516,7 @@ function RunsFor({ draft, onRun, onUnit }) {
   )
 }
 
-function SetupBody({ draft, setDraft, onPickGame, onEditRule, onSearchPeople }) {
+function SetupBody({ draft, setDraft, follows, onPickGame, onEditRule, onSearchPeople }) {
   const patch = (partial) => setDraft((d) => ({ ...d, ...partial }))
   const backlogCount = draft.kind === 'clear_out' ? getGamesFromList('want-to-play').length : 0
   let fine = ''
@@ -531,8 +573,20 @@ function SetupBody({ draft, setDraft, onPickGame, onEditRule, onSearchPeople }) 
             </div>
           </div>
         )}
-        {draft.kind === 'achievement_hunt' && draft.scope === 'one' && (
-          <GameRow game={draft.game} onPick={onPickGame} />
+        {draft.kind === 'achievement_hunt' && (
+          draft.scope === 'one'
+            ? <GameRow game={draft.game} onPick={onPickGame} />
+            : (
+              <div className="ccf-row ccf-row--quiet">
+                <span className="ccf-cover ccf-cover--empty" aria-hidden="true">
+                  <Gamepad2 size={18} />
+                </span>
+                <span className="ccf-row__text">
+                  <span className="ccf-row__label">Every game</span>
+                  <span className="text-caption">Any unlock counts</span>
+                </span>
+              </div>
+            )
         )}
 
         {draft.kind === 'house_rules' && (
@@ -565,6 +619,7 @@ function SetupBody({ draft, setDraft, onPickGame, onEditRule, onSearchPeople }) 
 
       <SetupPeople
         people={draft.people}
+        follows={follows}
         onChange={(people) => patch({ people })}
         onSearch={onSearchPeople}
       />
@@ -600,6 +655,8 @@ function ChallengeStartFlow({ isOpen, onClose, onStarted, preset = null }) {
   }
 
   const boxOpen = isOpen && !picking
+  const follows = useFollows(isOpen)
+  const tapGuard = useTapGuard()
   const chooseKind = (kind) => {
     const defaults = KIND_DEFAULTS[kind]
     setDraft((d) => ({
@@ -664,16 +721,16 @@ function ChallengeStartFlow({ isOpen, onClose, onStarted, preset = null }) {
 
   return (
     <>
+      {/* Two boxes, not one box that changes size: picking a kind fades this
+          box out and the setup box in over the same dim, so nothing snaps. */}
       <CenteredModal
-        isOpen={boxOpen}
+        isOpen={boxOpen && draft.phase === 'kinds'}
         onClose={onClose}
-        onExited={handleExited}
-        ariaLabel={draft.phase === 'kinds' ? 'New challenge' : kindLabel(draft.kind)}
+        ariaLabel="New challenge"
         maxWidth={400}
+        grab={false}
         className="ccf-card"
       >
-        {draft.phase === 'kinds' ? (
-          <>
             <div className="ccf-bar">
               <span className="ccf-bar__slot" />
               <h2 className="ccf-bar__title">New challenge</h2>
@@ -687,7 +744,7 @@ function ChallengeStartFlow({ isOpen, onClose, onStarted, preset = null }) {
                 <X size={20} />
               </button>
             </div>
-            <div className="cm-scroll ccf-body ccf-fade" key="kinds">
+            <div className="cm-scroll ccf-body">
               <p className="text-caption ccf-lede">Scored from play you already track.</p>
               {KINDS.map(({ id, Icon, name, line }) => (
                 <button
@@ -706,9 +763,17 @@ function ChallengeStartFlow({ isOpen, onClose, onStarted, preset = null }) {
                 </button>
               ))}
             </div>
-          </>
-        ) : (
-          <>
+      </CenteredModal>
+
+      <CenteredModal
+        isOpen={boxOpen && draft.phase === 'setup'}
+        onClose={onClose}
+        onExited={handleExited}
+        ariaLabel={kindLabel(draft.kind)}
+        maxWidth={400}
+        grab={false}
+        className="ccf-card"
+      >
             <div className="ccf-bar">
               <button
                 type="button"
@@ -732,17 +797,22 @@ function ChallengeStartFlow({ isOpen, onClose, onStarted, preset = null }) {
                 Start
               </button>
             </div>
-            <div className="cm-scroll ccf-body ccf-fade" key="setup">
+            <div
+              className="cm-scroll ccf-body"
+              onPointerDownCapture={tapGuard.down}
+              onPointerMoveCapture={tapGuard.move}
+              onPointerCancelCapture={tapGuard.cancel}
+              onClickCapture={tapGuard.click}
+            >
               <SetupBody
                 draft={draft}
                 setDraft={setDraft}
+                follows={follows}
                 onPickGame={() => setPicking('game')}
                 onEditRule={() => setPicking('rule')}
                 onSearchPeople={() => setPicking('people')}
               />
             </div>
-          </>
-        )}
       </CenteredModal>
 
       <GamePickerSheet

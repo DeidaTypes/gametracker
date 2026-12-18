@@ -496,3 +496,22 @@
 .ccf-body > .ccf-group:first-child {
   margin-top: var(--space-12);
 }
+
+.ccf-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: var(--space-32);
+}
+
+.ccf-add--on {
+  color: var(--theme-primary);
+}
+
+.ccf-row--quiet .ccf-row__label {
+  color: var(--text-secondary);
+}
+
+.ccf-seg__b {
+  white-space: nowrap;
+}
