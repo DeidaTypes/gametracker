@@ -104,8 +104,10 @@
    move, and a row under a scrolling finger must not light up: iOS marks it
    :active the moment it is touched. So rows show no press state at all; the
    tap answers by doing the thing. */
-.ccf-card button:active {
-  transform: none;
+.ccf-card.ccf-card button:not(:disabled):active,
+.ccf-card.ccf-card button:active {
+  transform: none !important;
+  transition: none !important;
 }
 
 .ccf-disc {
