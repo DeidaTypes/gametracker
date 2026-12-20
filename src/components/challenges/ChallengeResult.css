@@ -47,7 +47,7 @@
   height: calc(var(--space-64) + var(--space-40));
 }
 
-.cr-ring svg {
+.cr-ring > svg {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -70,12 +70,45 @@
   stroke-linecap: round;
 }
 
-.cr-ring .avatar.cr-ring__face {
+/* The photo is an <img>: it must be given a size. `width: auto` on an image
+   means its own pixel size, which is how a profile photo once covered the
+   whole page. The wrapper is the box; the photo fills it. */
+.cr-ring__face {
   position: absolute;
-  inset: var(--space-16);
-  width: auto;
-  height: auto;
+  top: 50%;
+  left: 50%;
+  width: calc(var(--space-64) + var(--space-20));
+  height: calc(var(--space-64) + var(--space-20));
+  margin: calc((var(--space-64) + var(--space-20)) / -2) 0 0 calc((var(--space-64) + var(--space-20)) / -2);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+
+.cr-ring__face .avatar {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  max-width: none;
   font-size: var(--font-size-display-l);
+}
+
+.cr-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin: 0 0 var(--space-16);
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-caption);
+}
+
+/* Two players: 2nd and 1st side by side, centered, same block widths. */
+.cr-podium--2 {
+  grid-template-columns: 1fr 1.12fr;
+  max-width: calc(var(--space-64) * 4);
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .cr-flag {
@@ -659,4 +692,16 @@ body[data-reduce-motion='true'] .cr-in .cr-chart__line,
 body[data-reduce-motion='true'] .cr-in .cr-stars,
 body[data-reduce-motion='true'] .cr-in .cr-hist__bar {
   animation: none !important;
+}
+
+/* One player: their finishes stand on their own, a little larger. */
+.cr-solo .cr-strip {
+  margin: 0;
+  flex-wrap: wrap;
+  overflow: visible;
+}
+
+.cr-solo .cr-cover {
+  width: var(--space-48);
+  height: var(--space-64);
 }

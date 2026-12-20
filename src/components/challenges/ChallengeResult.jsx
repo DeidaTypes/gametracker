@@ -1,10 +1,10 @@
 import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Flag, LockOpen, RotateCcw } from 'lucide-react'
+import { Flag, LockOpen, RotateCcw, SlidersHorizontal, Trophy, Users } from 'lucide-react'
 import Avatar from '../Avatar'
 import StarRatingDisplay from '../StarRatingDisplay'
 import { coverSizeForDisplay, coverUrl } from '../../services/igdbImage'
-import { durationBetween, formatDate } from '../../services/circleChallengeService'
+import { durationBetween, formatDate, kindLabel } from '../../services/circleChallengeService'
 import './ChallengeResult.css'
 
 const DAY = 86400000
@@ -20,6 +20,33 @@ const PLAYER_TITLE = {
   clear_out: 'What everyone finished',
   achievement_hunt: 'Where they came from',
   house_rules: 'Every +1',
+}
+
+const KIND_ICON = {
+  clear_out: Flag,
+  game_club: Users,
+  achievement_hunt: Trophy,
+  house_rules: SlidersHorizontal,
+}
+
+/** The small line that says which kind of challenge this was. */
+function KindLine({ kind }) {
+  const Icon = KIND_ICON[kind] || Flag
+  return (
+    <p className="cr-kind">
+      <Icon size={14} aria-hidden="true" />
+      {kindLabel(kind)}
+    </p>
+  )
+}
+
+// A race needs two people. With one player there is no podium, no chart
+// and no "group" numbers: the page says what they did and shows it.
+function soloLine(kind, score) {
+  if (!(score > 0)) return 'Nothing on the board this time'
+  if (kind === 'clear_out') return `cleared ${score} ${score === 1 ? 'game' : 'games'}`
+  if (kind === 'achievement_hunt') return `unlocked ${score}`
+  return `did it ${score} ${score === 1 ? 'time' : 'times'}`
 }
 
 const PLACE = [
@@ -166,7 +193,8 @@ function buildChart(item, standings) {
   const range = rangeMs(item)
   if (!range) return null
   const top = standings.slice(0, 4)
-  if (top.length === 0) return null
+  // One line is not a race. Two players must have scored.
+  if (top.filter((row) => (row.score || 0) > 0).length < 2) return null
 
   const max = Math.max(1, ...top.map((row) => row.score || 0))
   const days = Math.max(1, Math.round((range.end - range.start) / DAY))
@@ -251,11 +279,14 @@ function raceTiles(item, standings) {
   const total = sumScores(standings)
   const gap = gapBetween(standings)
   const tiles = []
+  const group = standings.length > 1
   if (item.kind === 'clear_out') {
-    tiles.push({
-      value: String(total),
-      label: total === 1 ? 'game cleared by the group' : 'games cleared by the group',
-    })
+    if (group) {
+      tiles.push({
+        value: String(total),
+        label: total === 1 ? 'game cleared by the group' : 'games cleared by the group',
+      })
+    }
     if (gap != null) {
       tiles.push({
         value: String(gap),
@@ -263,14 +294,14 @@ function raceTiles(item, standings) {
       })
     }
     const left = daysLeft(item)
-    if (left != null) {
+    if (left != null && left > 0) {
       tiles.push({
         value: String(left),
         label: left === 1 ? 'day left on the clock' : 'days left on the clock',
       })
     }
   } else if (item.kind === 'achievement_hunt') {
-    tiles.push({ value: String(total), label: 'unlocked by the group' })
+    if (group) tiles.push({ value: String(total), label: 'unlocked by the group' })
     if (gap != null) tiles.push({ value: String(gap), label: 'ahead of 2nd' })
     const games = distinctGames(item.counted)
     if (games != null) {
@@ -280,10 +311,12 @@ function raceTiles(item, standings) {
       })
     }
   } else {
-    tiles.push({
-      value: String(total),
-      label: total === 1 ? 'time it was done' : 'times it was done',
-    })
+    if (group) {
+      tiles.push({
+        value: String(total),
+        label: total === 1 ? 'time it was done' : 'times it was done',
+      })
+    }
     if (gap != null) tiles.push({ value: String(gap), label: 'between 1st and 2nd' })
     const day = firstCountedDay(item.counted, item.startsAt)
     if (day != null) tiles.push({ value: `Day ${day}`, label: 'first one landed' })
@@ -494,9 +527,21 @@ function RaceResult({ item, standings, onOpenUser, onOpenGame }) {
   const name = item.winner
     ? (won ? 'You' : (item.winner.username || item.winner.displayName || 'Player'))
     : null
-  const rest = item.winner ? (RACE_LINE[item.kind] || 'finished first') : 'Nobody got on the board'
-  const sub = raceSub(item, winnerScore(item, standings))
   const places = byPlace(standings)
+  const solo = places.length < 2
+  const soloRow = solo ? places[0] : null
+  const soloName = soloRow ? personName(soloRow.user, soloRow.isMe) : null
+  const face = item.winner || (soloRow && soloRow.score > 0 ? soloRow.user : null)
+  const end = item.finishedAt || item.endsAt
+  let headName = name
+  let rest = item.winner ? (RACE_LINE[item.kind] || 'finished first') : 'Nobody got on the board'
+  let sub = raceSub(item, winnerScore(item, standings))
+  if (solo) {
+    const score = soloRow?.score || 0
+    headName = score > 0 ? soloName : null
+    rest = soloLine(item.kind, score)
+    sub = ['Solo run', durationText(item.startsAt, end), dateSpan(item.startsAt, end)].filter(Boolean).join(' · ')
+  }
   const chart = buildChart(item, places)
   const tiles = raceTiles(item, places)
   const grouped = groupCounted(item.counted)
@@ -505,28 +550,29 @@ function RaceResult({ item, standings, onOpenUser, onOpenGame }) {
   return (
     <>
       <header className="cr-hero">
-        {item.winner && (
+        <KindLine kind={item.kind} />
+        {face && (
           <div className="cr-ring">
             <svg viewBox="0 0 104 104" aria-hidden="true">
               <circle className="cr-ring__track" cx="52" cy="52" r="49" />
               <circle className="cr-ring__arc" cx="52" cy="52" r="49" strokeDasharray="308" strokeDashoffset="0" />
             </svg>
-            <Avatar user={item.winner} size="xl" ring={false} className="cr-ring__face" />
+            <span className="cr-ring__face"><Avatar user={face} size="xl" ring={false} /></span>
             <span className="cr-flag" aria-hidden="true"><Flag size={14} /></span>
           </div>
         )}
         <h1 className="text-display-l cr-title">
-          {name ? <><b>{name}</b> {rest}</> : rest}
+          {headName ? <><b>{headName}</b> {rest}</> : rest}
         </h1>
         {item.kind === 'house_rules' && item.rule && (
           <p className="cr-quote">{`“${item.rule}”`}</p>
         )}
         {sub && <p className="text-caption cr-sub">{sub}</p>}
-        {places.length > 0 && (
-          <div className="cr-podium">
+        {!solo && (
+          <div className={`cr-podium cr-podium--${Math.min(3, places.length)}`}>
             {PLACE.map((slot) => {
               const row = places[slot.place - 1]
-              if (!row) return <div key={slot.place} />
+              if (!row) return null
               const mine = !!row.isMe
               return (
                 <ProfileButton
@@ -557,7 +603,26 @@ function RaceResult({ item, standings, onOpenUser, onOpenGame }) {
 
       <Stats tiles={tiles} />
 
-      {places.length > 0 && (
+      {solo && soloRow && soloRow.score > 0 && hasFeed && (
+        <section className="cr-section">
+          <h2 className="text-title cr-h">
+            {item.kind === 'clear_out'
+              ? (soloRow.isMe ? 'What you finished' : `What ${soloName} finished`)
+              : title}
+          </h2>
+          <div className="cr-card cr-solo">
+            <PlayerExtra
+              item={item}
+              row={soloRow}
+              entries={grouped.get(soloRow.user?.id) || []}
+              hasFeed={hasFeed}
+              onOpenGame={onOpenGame}
+            />
+          </div>
+        </section>
+      )}
+
+      {!solo && (
         <section className="cr-section">
           <h2 className="text-title cr-h">{title}</h2>
           <div className="cr-group">
@@ -621,6 +686,7 @@ function ClubResult({ item, standings, onOpenUser }) {
   return (
     <>
       <header className="cr-hero cr-club">
+        <KindLine kind={item.kind} />
         {cover && <img className="cr-club__cover" src={cover} alt="" />}
         <h1 className="text-display-l cr-title">
           The club finished{title ? <> <b>{title}</b></> : null}
