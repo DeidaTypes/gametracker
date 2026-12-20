@@ -116,7 +116,7 @@ function durationText(startsAt, endsAt) {
 function dateSpan(startsAt, endsAt) {
   const a = formatDate(startsAt, { weekday: false })
   const b = formatDate(endsAt, { weekday: false })
-  if (a && b) return `${a} to ${b}`
+  if (a && b) return a === b ? a : `${a} to ${b}`
   return a || b || ''
 }
 
@@ -287,7 +287,7 @@ function raceTiles(item, standings) {
         label: total === 1 ? 'game cleared by the group' : 'games cleared by the group',
       })
     }
-    if (gap != null) {
+    if (gap != null && gap > 0) {
       tiles.push({
         value: String(gap),
         label: gap === 1 ? 'game between 1st and 2nd' : 'games between 1st and 2nd',
@@ -302,7 +302,7 @@ function raceTiles(item, standings) {
     }
   } else if (item.kind === 'achievement_hunt') {
     if (group) tiles.push({ value: String(total), label: 'unlocked by the group' })
-    if (gap != null) tiles.push({ value: String(gap), label: 'ahead of 2nd' })
+    if (gap != null && gap > 0) tiles.push({ value: String(gap), label: 'ahead of 2nd' })
     const games = distinctGames(item.counted)
     if (games != null) {
       tiles.push({
@@ -317,7 +317,7 @@ function raceTiles(item, standings) {
         label: total === 1 ? 'time it was done' : 'times it was done',
       })
     }
-    if (gap != null) tiles.push({ value: String(gap), label: 'between 1st and 2nd' })
+    if (gap != null && gap > 0) tiles.push({ value: String(gap), label: 'between 1st and 2nd' })
     const day = firstCountedDay(item.counted, item.startsAt)
     if (day != null) tiles.push({ value: `Day ${day}`, label: 'first one landed' })
   }
@@ -540,10 +540,13 @@ function RaceResult({ item, standings, onOpenUser, onOpenGame }) {
     const score = soloRow?.score || 0
     headName = score > 0 ? soloName : null
     rest = soloLine(item.kind, score)
-    sub = ['Solo run', durationText(item.startsAt, end), dateSpan(item.startsAt, end)].filter(Boolean).join(' · ')
+    const sameDay = formatDate(item.startsAt, { weekday: false }) === formatDate(end, { weekday: false })
+    sub = ['Solo run', sameDay ? '' : durationText(item.startsAt, end), dateSpan(item.startsAt, end)]
+      .filter(Boolean).join(' · ')
   }
   const chart = buildChart(item, places)
-  const tiles = raceTiles(item, places)
+  // A solo run has no numbers worth a tile: the headline already says it.
+  const tiles = solo ? [] : raceTiles(item, places)
   const grouped = groupCounted(item.counted)
   const hasFeed = Array.isArray(item.counted) && item.counted.length > 0
   const title = PLAYER_TITLE[item.kind] || 'How everyone did'

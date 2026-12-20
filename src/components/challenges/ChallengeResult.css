@@ -227,7 +227,8 @@
 .cr-card,
 .cr-group {
   border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  background: var(--bg-surface);
+  border: 0.5px solid var(--theme-line);
 }
 
 .cr-card {
@@ -339,7 +340,8 @@
   min-width: 0;
   padding: var(--space-12) var(--space-8);
   border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  background: var(--bg-surface);
+  border: 0.5px solid var(--theme-line);
 }
 
 .cr-stat b {

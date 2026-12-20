@@ -103,7 +103,7 @@ export function clubCredits(item) {
   const rows = item?.standings || []
   const n = rows.filter((row) => scoreOf(row) === 1).length
   const m = Number(item?.memberCount) > 0 ? Number(item.memberCount) : rows.length
-  return { n, m, text: `${n} of ${m} has seen the credits` }
+  return { n, m, text: `${n} of ${m} ${n === 1 ? 'has' : 'have'} seen the credits` }
 }
 
 export function sublineFor(item) {
@@ -175,7 +175,8 @@ export function viewerLeads(item) {
 export function hoursText(n) {
   if (n == null || n === '') return null
   const v = Number(n)
-  if (!Number.isFinite(v) || v < 0) return null
+  // No hours logged is not worth a line: "Played · 0h" reads like a bug.
+  if (!Number.isFinite(v) || v <= 0) return null
   const rounded = Math.round(v * 10) / 10
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1)
 }

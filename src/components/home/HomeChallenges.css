@@ -47,9 +47,9 @@
   width: 262px;
   margin: 0;
   padding: var(--space-16);
-  border: 0;
-  border-radius: var(--radius-xl);
-  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  border: 0.5px solid var(--theme-line);
   color: inherit;
   font: inherit;
   text-align: left;
@@ -61,8 +61,8 @@
 .hc-card--lead {
   background: linear-gradient(
     160deg,
-    color-mix(in srgb, var(--theme-primary) 22%, transparent),
-    color-mix(in srgb, var(--text-primary) 5%, transparent) 62%
+    color-mix(in srgb, var(--theme-primary) 22%, var(--bg-surface)),
+    var(--bg-surface) 62%
   );
 }
 
@@ -321,7 +321,7 @@
 }
 
 .hc-card--done .hc-face--lg {
-  box-shadow: 0 0 0 2px var(--theme-base), 0 0 0 4px var(--theme-primary);
+  box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 4px var(--theme-primary);
 }
 
 .hc-card--new {

@@ -24,7 +24,7 @@ const KIND_ICON = {
 }
 
 const STATUS_LABEL = {
-  want_to_play: 'Backlog (Want to Play)',
+  want_to_play: 'Backlog',
   playing: 'Currently Playing',
   played: 'Played',
   dropped: 'Dropped',
@@ -251,8 +251,14 @@ function ChallengeLive({
             <KindLine kind={item.kind} />
             {item.game?.title ? <h1 className="cl-big cl-big--club">{item.game.title}</h1> : null}
             <p className="cl-sub">
-              <b>{`${credits.n} of ${credits.m}`}</b>
-              {' has seen the credits'}
+              {solo ? (
+                credits.n > 0 ? 'You have seen the credits' : 'Nobody else has joined yet'
+              ) : (
+                <>
+                  <b>{`${credits.n} of ${credits.m}`}</b>
+                  {credits.n === 1 ? ' has seen the credits' : ' have seen the credits'}
+                </>
+              )}
             </p>
           </div>
         </header>
@@ -421,7 +427,7 @@ function ChallengeLive({
                       <Lock size={12} aria-hidden="true" />
                       Rated
                     </span>
-                  ) : finished ? (
+                  ) : finished && !row.isMe ? (
                     <span className="cl-chip">Not rated</span>
                   ) : null}
                 </button>

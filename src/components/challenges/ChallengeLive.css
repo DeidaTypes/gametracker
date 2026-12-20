@@ -209,8 +209,9 @@
 .cl-track,
 .cl-feed {
   overflow: hidden;
-  border-radius: var(--radius-xl);
-  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  border: 0.5px solid var(--theme-line);
 }
 
 .cl-track {
@@ -323,7 +324,7 @@
   width: 2px;
   height: var(--space-8);
   margin-top: calc(var(--space-4) * -1);
-  background: var(--theme-base);
+  background: var(--bg-surface);
   opacity: 0.9;
 }
 
@@ -340,7 +341,7 @@
   display: block;
   overflow: hidden;
   border-radius: var(--radius-full);
-  box-shadow: 0 0 0 3px var(--theme-base);
+  box-shadow: 0 0 0 3px var(--bg-surface);
 }
 
 .cl-face--lane {
@@ -374,7 +375,7 @@
 }
 
 .cl-lane--me .cl-face--lane {
-  box-shadow: 0 0 0 2px var(--theme-base), 0 0 0 4px var(--theme-primary);
+  box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 4px var(--theme-primary);
 }
 
 .cl-flag {
@@ -643,4 +644,38 @@ body[data-reduce-motion='true'] .cl-road i,
 body[data-reduce-motion='true'] .cl-runner {
   animation: none !important;
   transition: none !important;
+}
+
+/* These are <span>s. An inline span ignores width and height, so the lane
+   had no track and a cover showed at the image's own size. */
+.cl-road,
+.cl-cover,
+.cl-clubhero__cover,
+.cl-runner,
+.cl-face,
+.cl-steps {
+  display: block;
+}
+
+.cl-steps {
+  display: flex;
+}
+
+.cl-cover,
+.cl-clubhero__cover,
+.cl-tile {
+  position: relative;
+}
+
+.cl-cover img,
+.cl-clubhero__cover img,
+.cl-tile--img img {
+  position: absolute;
+  inset: 0;
+  max-width: none;
+}
+
+.cl-nudge {
+  border: 0.5px solid color-mix(in srgb, var(--theme-primary) 22%, transparent);
+  border-radius: var(--radius-lg);
 }
