@@ -35,11 +35,16 @@
   overflow: hidden;
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
-  transition: background 0.15s ease;
 }
 
-.ps-streak:active {
-  background: var(--bg-surface-2);
+/* No press box: the tinted rectangle (and the app-wide press shrink) read
+   as a web tap highlight on this strip. The sheet opening is the feedback. */
+.ps .ps-streak.ps-streak:active,
+.ps .ps-streak.ps-streak:not(:disabled):active {
+  background: transparent;
+  transform: none !important;
+  filter: none !important;
+  transition: none !important;
 }
 
 .ps-streak:focus-visible {
@@ -155,7 +160,6 @@
   font: inherit;
   color: inherit;
   -webkit-tap-highlight-color: transparent;
-  transition: background 0.15s ease;
 }
 
 .ps--dual .ps-challenge::before {
@@ -168,8 +172,14 @@
   background: var(--border-subtle);
 }
 
-.ps-challenge:active {
-  background: var(--bg-surface-2);
+/* No press box: the tinted rectangle (and the app-wide press shrink) read
+   as a web tap highlight on this strip. The sheet opening is the feedback. */
+.ps .ps-challenge.ps-challenge:active,
+.ps .ps-challenge.ps-challenge:not(:disabled):active {
+  background: transparent;
+  transform: none !important;
+  filter: none !important;
+  transition: none !important;
 }
 
 .ps-challenge:focus-visible {
