@@ -62,6 +62,8 @@ function coverSrc(cover) {
 
 function placeTone(item) {
   if (item?.kind === 'game_club') return 'club'
+  // A solo run is a record, not a win: it never takes the winner's color.
+  if (!(Number(item?.players) > 1)) return 'rest'
   const place = Number(item?.place)
   if (place === 1) return 'p1'
   if (place === 2 || place === 3) return 'p2'
@@ -103,8 +105,8 @@ function PlaceTile({ item }) {
   const place = Number(item?.place)
   return (
     <span className={`chp-place chp-place--${tone}`}>
-      {place > 0 ? place : ''}
-      {players > 0 ? <small>{`of ${players}`}</small> : null}
+      {players > 1 ? (place > 0 ? place : '') : '–'}
+      {players > 1 ? <small>{`of ${players}`}</small> : <small>solo</small>}
     </span>
   )
 }
@@ -129,7 +131,8 @@ function finishedLine(item, isSelf) {
     const rated = mine
       ? (isSelf ? `You rated it ${mine}` : `Rated it ${mine}`)
       : null
-    return joinBits([rated, club ? `club average ${club}` : null, date])
+    const avg = item.clubAvg == null || !Number.isFinite(Number(item.clubAvg)) ? null : Number(item.clubAvg).toFixed(1)
+    return joinBits([rated, avg ? `club average ${avg}` : null, date])
   }
   const score = Number(item.score)
   const scoreBit = Number.isFinite(score) ? `${score} ${unitFor(item.kind, score)}` : null

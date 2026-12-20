@@ -24,10 +24,11 @@ import {
   byRank,
   clockFor,
   clubCredits,
+  clubProgress,
   headlineFor,
-  hoursText,
   viewerLeads,
 } from '../challenges/challengeStanding'
+import { useTimeToBeat } from '../challenges/useTimeToBeat'
 import './HomeChallenges.css'
 
 function whoName(user) {
@@ -56,13 +57,14 @@ function finishedCopy(item) {
   return `${whoName(item.winner)} won a ${kind}`
 }
 
-function clubLine(item) {
+function clubLine(item, beatSeconds) {
   const { n, m } = clubCredits(item)
   const me = (item.standings || []).find((row) => row.isMe)
-  const hours = hoursText(me?.hoursPlayed)
   const head = `${n} of ${m} finished`
-  if (hours == null) return head
-  return `${head} · you are ${hours}h in`
+  if (!me) return head
+  const prog = clubProgress(me, beatSeconds)
+  if (prog.finished) return `${head} · you finished it`
+  return prog.text ? `${head} · you: ${prog.text}` : head
 }
 
 function RaceCard({ item, onOpen }) {
@@ -113,6 +115,7 @@ function RaceCard({ item, onOpen }) {
 }
 
 function ClubCard({ item, onOpen }) {
+  const beatSeconds = useTimeToBeat(item.game?.igdbGameId)
   const clock = clockFor(item)
   const soon = clock.left < 4
   const cover = item.game?.coverImageId
@@ -140,7 +143,7 @@ function ClubCard({ item, onOpen }) {
           </span>
         </span>
         {item.game?.title ? <span className="hc-headl hc-headl--club">{item.game.title}</span> : null}
-        <span className="hc-sub">{clubLine(item)}</span>
+        <span className="hc-sub">{clubLine(item, beatSeconds)}</span>
         {faces.length > 0 && (
           <span className="hc-faces">
             {faces.map((row) => (

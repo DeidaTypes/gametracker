@@ -1,3 +1,4 @@
+import { computeProgress } from '../../services/progressHelper'
 import { ordinal } from '../../services/circleChallengeService'
 
 const DAY = 86400000
@@ -186,4 +187,33 @@ export function clubStep(row) {
   if (row?.status === 'playing') return 2
   if (row?.status === 'want_to_play') return 1
   return 0
+}
+
+/**
+ * Where a Game Club player really is with the game. Same measure as the
+ * Library and the game page: hours logged against how long the game takes
+ * to beat, or the progress the player set by hand. A bar is only shown when
+ * there is something real to measure, and it never reads as full until the
+ * game is finished.
+ *
+ * @returns {{ finished: boolean, percent: number|null, text: string|null }}
+ */
+export function clubProgress(row, normallySeconds) {
+  const hrs = Number(row?.hoursPlayed) || 0
+  const hoursBit = hoursText(hrs)
+  if (scoreOf(row) === 1 || row?.status === 'played') {
+    return { finished: true, percent: 100, text: hoursBit ? `${hoursBit}h` : null }
+  }
+  const p = computeProgress({
+    hoursPlayed: hrs,
+    progressOverride: row?.progressOverride ?? null,
+    normallySeconds: normallySeconds ?? null,
+  })
+  if (p.showBar && Number.isFinite(p.percent)) {
+    const text = p.mainHours != null
+      ? `${Math.round(hrs)} / ~${p.mainHours} hrs`
+      : (hoursBit ? `${hoursBit}h` : null)
+    return { finished: false, percent: Math.min(95, Math.max(2, p.percent)), text }
+  }
+  return { finished: false, percent: null, text: hoursBit ? `${hoursBit}h` : null }
 }

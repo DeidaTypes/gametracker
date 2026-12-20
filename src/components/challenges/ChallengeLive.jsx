@@ -7,13 +7,13 @@ import {
   byRank,
   clockFor,
   clubCredits,
-  clubStep,
+  clubProgress,
   headlineFor,
-  hoursText,
   lanePct,
   personName,
   sublineFor,
 } from './challengeStanding'
+import { useTimeToBeat } from './useTimeToBeat'
 import './ChallengeLive.css'
 
 const KIND_ICON = {
@@ -218,6 +218,7 @@ function ChallengeLive({
   const solo = rows.length < 2
   const showNudge = item.isCreator && solo
   const credits = clubCredits(item)
+  const beatSeconds = useTimeToBeat(club ? item.game?.igdbGameId : null)
   const head = headlineFor(item)
   const cover = item.game?.coverImageId
     ? coverUrl(item.game.coverImageId, coverSizeForDisplay(84))
@@ -400,11 +401,10 @@ function ChallengeLive({
           </h2>
           <div className="cl-track">
             {rows.map((row, index) => {
-              const step = clubStep(row)
-              const hours = hoursText(row.hoursPlayed)
-              const status = STATUS_LABEL[row.status] || "Hasn't started"
-              const meta = hours == null ? status : `${status} · ${hours}h`
-              const finished = row.score === 1
+              const prog = clubProgress(row, beatSeconds)
+              const status = prog.finished ? 'Finished' : (STATUS_LABEL[row.status] || "Hasn't started")
+              const meta = prog.text ? `${status} · ${prog.text}` : status
+              const finished = prog.finished
               return (
                 <button
                   key={row.user?.id || index}
@@ -416,10 +416,13 @@ function ChallengeLive({
                   <span className="cl-state__t">
                     {personName(row.user, row.isMe)}
                     <span className="cl-sub">{meta}</span>
-                    <span className="cl-steps" aria-hidden="true">
-                      <i className={step >= 1 ? 'on' : ''} />
-                      <i className={step >= 2 ? 'on' : ''} />
-                      <i className={step >= 3 ? 'on' : ''} />
+                    {/* Real progress only. The slot keeps its height when there is
+                        nothing to measure, so rows never shift. */}
+                    <span
+                      className={`cl-prog${prog.percent == null ? ' cl-prog--none' : ''}`}
+                      aria-hidden="true"
+                    >
+                      <i style={{ '--cl-p': String((prog.percent || 0) / 100) }} />
                     </span>
                   </span>
                   {row.hasRating ? (

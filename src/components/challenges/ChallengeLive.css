@@ -679,3 +679,34 @@ body[data-reduce-motion='true'] .cl-runner {
   border: 0.5px solid color-mix(in srgb, var(--theme-primary) 22%, transparent);
   border-radius: var(--radius-lg);
 }
+
+/* Game Club progress: one real bar (hours against time to beat). */
+.cl-prog {
+  display: block;
+  position: relative;
+  height: var(--space-4);
+  margin-top: var(--space-8);
+  overflow: hidden;
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+}
+
+.cl-prog--none {
+  visibility: hidden;
+}
+
+.cl-prog > i {
+  display: block;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--theme-dim);
+  transform: scaleX(var(--cl-p, 0));
+  transform-origin: left center;
+  transition: transform 700ms var(--ease-move);
+}
+
+.cl-state--me .cl-prog > i,
+.cl-state--fin .cl-prog > i {
+  background: var(--theme-primary);
+}

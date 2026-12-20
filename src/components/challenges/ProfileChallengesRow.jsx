@@ -18,6 +18,8 @@ function nOf(n, one, many) {
 
 function placeTone(item) {
   if (item?.kind === 'game_club') return 'club'
+  // A solo run is a record, not a win: it never takes the winner's color.
+  if (!(Number(item?.players) > 1)) return 'rest'
   const place = Number(item?.place)
   if (place === 1) return 'p1'
   if (place === 2 || place === 3) return 'p2'

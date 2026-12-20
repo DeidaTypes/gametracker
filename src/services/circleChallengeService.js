@@ -166,6 +166,7 @@ function toStanding(row) {
     lastAt: row.last_at || null,
     status: row.status || null,
     hoursPlayed: row.hours_played == null ? null : Number(row.hours_played),
+    progressOverride: row.progress_override == null ? null : Number(row.progress_override),
     hasRating: row.has_rating === true,
     rating: row.rating == null ? null : Number(row.rating),
   }
