@@ -234,8 +234,10 @@ function UnitSwitch({ unit, onChange }) {
 }
 
 /**
- * One field: chips of people already added, then the text input.
- * Empty input lists up to 3 people you follow. Typing searches everyone.
+ * Picking people, as faces. Your circle is laid out as a grid you tap to
+ * bring someone in; a tap turns a face on or off in place, so nothing in
+ * the box moves under the finger. Typing searches everyone. People added
+ * from a search stay at the front of the grid once the search is cleared.
  */
 export function ChallengePeopleField({ people, onChange, inputRef }) {
   const { user } = useAuth()
@@ -245,6 +247,7 @@ export function ChallengePeopleField({ people, onChange, inputRef }) {
   const [found, setFound] = useState([])
   const [settled, setSettled] = useState('')
   const [searching, setSearching] = useState(false)
+  const tapGuard = useTapGuard()
 
   useEffect(() => {
     const q = query.trim()
@@ -269,77 +272,105 @@ export function ChallengePeopleField({ people, onChange, inputRef }) {
     }
   }, [query])
 
-  const taken = new Set([selfId, ...people.map((p) => p.id)].filter(Boolean))
+  const addedIds = new Set(people.map((p) => p.id))
   const typed = query.trim()
-  const pool = typed ? found : follows
-  const shown = pool.filter((p) => p?.id && !taken.has(p.id)).slice(0, typed ? 20 : 3)
-  const showMiss = typed && !searching && settled === typed && shown.length === 0
+  const circle = follows.filter((p) => p?.id && p.id !== selfId).slice(0, 8)
+  const circleIds = new Set(circle.map((p) => p.id))
+  const cells = typed
+    ? found.filter((p) => p?.id && p.id !== selfId).slice(0, 20)
+    : [...people.filter((p) => !circleIds.has(p.id)), ...circle]
+  const showMiss = typed && !searching && settled === typed && cells.length === 0
+  const showEmpty = !typed && cells.length === 0
 
-  const add = (person) => {
-    if (!person?.id || taken.has(person.id)) return
+  const toggle = (person) => {
+    if (!person?.id) return
+    if (addedIds.has(person.id)) {
+      onChange(people.filter((p) => p.id !== person.id))
+      return
+    }
     void hapticLight()
     onChange([...people, person])
-    setQuery('')
+    // Back to the circle, where the new face now sits first.
+    if (typed) setQuery('')
   }
 
   return (
-    <div className="ccf-people">
-      <p className="text-label ccf-people__label">Invite</p>
-      <label className="ccf-token">
-        <span className="ccf-token__chips">
-          {people.map((person) => (
-            <button
-              key={person.id}
-              type="button"
-              className="ccf-chip"
-              data-kb-keep=""
-              aria-label={`Remove ${personLabel(person)}`}
-              onMouseDown={holdFocus}
-              onClick={() => onChange(people.filter((p) => p.id !== person.id))}
-            >
-              <Avatar user={person} size="xs" />
-              <span className="ccf-chip__name">{personLabel(person)}</span>
-              <span aria-hidden="true">×</span>
-            </button>
-          ))}
-        </span>
+    <div className="ccf-people ccf-pick">
+      <label className="ccf-find">
+        <Search size={18} aria-hidden="true" />
         <input
           ref={inputRef}
-          className="ccf-token__in"
+          className="ccf-find__in"
           type="text"
           value={query}
-          placeholder="Add anyone by name"
+          placeholder="Search by name"
           autoComplete="off"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="search"
           aria-label="Search people"
           onChange={(e) => setQuery(e.target.value)}
         />
+        {query ? (
+          <button
+            type="button"
+            className="ccf-find__clear"
+            data-kb-keep=""
+            aria-label="Clear search"
+            onMouseDown={holdFocus}
+            onClick={() => setQuery('')}
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
+        ) : null}
       </label>
-      {shown.length > 0 && (
-        <div className="ccf-suggest">
-          {!typed && <p className="text-label ccf-suggest__h">Suggested</p>}
-          {shown.map((person) => (
+      <p className="ccf-pick__h">
+        <span className="text-label">{typed ? 'Results' : 'Your circle'}</span>
+        <span className={`ccf-pick__n${people.length > 0 ? ' ccf-pick__n--on' : ''}`}>
+          {people.length > 0 ? `${people.length} coming` : (cells.length > 0 ? 'Tap a face to bring them in' : '')}
+        </span>
+      </p>
+      <div
+        className="ccf-pick__grid"
+        onPointerDown={tapGuard.down}
+        onPointerMove={tapGuard.move}
+        onPointerCancel={tapGuard.cancel}
+        onClickCapture={tapGuard.click}
+      >
+        {cells.map((person) => {
+          const on = addedIds.has(person.id)
+          return (
             <button
               key={person.id}
               type="button"
-              className="ccf-suggest__row"
+              className={`ccf-face${on ? ' ccf-face--on' : ''}`}
               data-kb-keep=""
+              aria-pressed={on}
+              aria-label={`${on ? 'Remove' : 'Add'} ${personLabel(person)}`}
               onMouseDown={holdFocus}
-              onClick={() => add(person)}
+              onClick={() => toggle(person)}
             >
-              <Avatar user={person} size="sm" />
-              <span className="ccf-suggest__text">
-                <span className="ccf-suggest__name">{personLabel(person)}</span>
-                {person.display_name && person.username && person.display_name !== person.username && (
-                  <span className="text-caption">{person.display_name}</span>
-                )}
+              <span className="ccf-face__ring">
+                <span className="ccf-face__img">
+                  <Avatar user={person} size="md" ring={false} />
+                </span>
+                <span className="ccf-face__tick" aria-hidden="true">
+                  <Check size={12} strokeWidth={3} />
+                </span>
               </span>
-              <span className="ccf-suggest__add" aria-hidden="true">+</span>
+              <span className="ccf-face__name">{personLabel(person)}</span>
             </button>
-          ))}
-        </div>
-      )}
+          )
+        })}
+      </div>
       {showMiss && (
-        <p className="text-caption ccf-suggest__miss">No one found for “{typed}”</p>
+        <p className="text-caption ccf-pick__note">No one found for “{typed}”</p>
+      )}
+      {showEmpty && (
+        <p className="text-caption ccf-pick__note">
+          Search for anyone by name to bring them in.
+        </p>
       )}
     </div>
   )

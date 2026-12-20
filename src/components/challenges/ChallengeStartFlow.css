@@ -517,3 +517,216 @@
 .ccf-seg__b {
   white-space: nowrap;
 }
+
+/* ---- Picking people: a search field and a grid of faces ---- */
+
+.ccf-find {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: var(--space-48);
+  padding: 0 var(--space-12);
+  border: 0.5px solid var(--theme-line);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-tertiary);
+}
+
+.ccf-find:focus-within {
+  border-color: color-mix(in srgb, var(--theme-primary) 55%, transparent);
+}
+
+.ccf-find > svg {
+  display: block;
+  flex: none;
+}
+
+.ccf-find__in {
+  flex: 1;
+  min-width: 0;
+  height: var(--space-48);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--font-size-body);
+}
+
+.ccf-find__in::placeholder {
+  color: var(--text-tertiary);
+}
+
+.ccf-find__clear {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-24);
+  height: var(--space-24);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.ccf-find__clear > svg {
+  display: block;
+}
+
+.ccf-pick__h {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-12);
+  margin: var(--space-20) 0 var(--space-12);
+}
+
+.ccf-pick__n {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.ccf-pick__n--on {
+  color: var(--theme-primary-ink);
+  font-weight: var(--font-weight-semibold);
+}
+
+.ccf-pick__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-16) var(--space-8);
+  padding-bottom: var(--space-16);
+}
+
+.ccf-face {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ccf-face__ring {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 60px;
+  height: 60px;
+  padding: 3px;
+  box-sizing: border-box;
+  border-radius: var(--radius-full);
+  box-shadow: inset 0 0 0 1px var(--theme-line);
+  transition: box-shadow 160ms var(--ease-fade);
+}
+
+.ccf-face--on .ccf-face__ring {
+  box-shadow: inset 0 0 0 2px var(--theme-primary);
+}
+
+.ccf-face__img {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--theme-surface-2);
+}
+
+.ccf-face__img .avatar,
+.ccf-face__img .avatar--img,
+.ccf-face__img .avatar--fallback {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  margin: 0;
+  border-radius: inherit;
+  font-size: var(--font-size-title);
+}
+
+.ccf-face__img .avatar--img {
+  display: block;
+  object-fit: cover;
+}
+
+.ccf-face__tick {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-20);
+  height: var(--space-20);
+  border-radius: var(--radius-full);
+  background: var(--theme-primary);
+  box-shadow: 0 0 0 2px var(--bg-surface);
+  color: var(--theme-on-primary);
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 160ms var(--ease-fade), transform 220ms var(--ease-move);
+}
+
+.ccf-face--on .ccf-face__tick {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.ccf-face__tick > svg {
+  display: block;
+}
+
+.ccf-face__name {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ccf-face--on .ccf-face__name {
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.ccf-pick__note {
+  margin: 0;
+  padding: var(--space-8) 0 var(--space-16);
+  color: var(--text-secondary);
+}
+
+.ccf-face:focus-visible,
+.ccf-find__clear:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ccf-face__ring,
+  .ccf-face__tick {
+    transition: none;
+  }
+}
+
+body[data-reduce-motion='true'] .ccf-face__ring,
+body[data-reduce-motion='true'] .ccf-face__tick {
+  transition: none;
+}
