@@ -122,6 +122,7 @@ import ProfileRatingsChart, { MIN_RATINGS_FOR_CHART, meanRating } from '../compo
 import ProfileTasteDNA from '../components/ProfileTasteDNA'
 import ContentSwap from '../components/motion/ContentSwap'
 import BadgesRow from '../components/BadgesRow'
+import ProfileChallengesRow from '../components/challenges/ProfileChallengesRow'
 import ProfileAchievementsCard from '../components/ProfileAchievementsCard'
 import { useFlagEnabled } from '../hooks/useFlagEnabled'
 import { getPlatformSummary } from '../services/platformService'
@@ -2886,6 +2887,7 @@ function ProfileChallengeSection({
           </div>
         ) : null
       )}
+      <ProfileChallengesRow userId={userId} isOwnProfile={isOwnProfile} hairline={showChallengeRow} />
       {showBadges && (
         <BadgesRow
           embedded={showChallengeRow}

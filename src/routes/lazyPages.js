@@ -62,6 +62,7 @@ export const ThemedDropDetail = lazyRoute(() => import('../pages/ThemedDropDetai
 export const UserAchievementsPage = lazyRoute(() => import('../pages/AchievementsPage'))
 export const UserActivity = lazyRoute(() => import('../pages/UserActivity'))
 export const UserBadgesPage = lazyRoute(() => import('../pages/UserBadgesPage'))
+export const ChallengesPage = lazyRoute(() => import('../pages/ChallengesPage'))
 export const UserFollowers = lazyRoute(() => import('../pages/UserFollowers'))
 export const UserFollowing = lazyRoute(() => import('../pages/UserFollowing'))
 export const UserLibrary = lazyRoute(() => import('../pages/UserLibrary'))

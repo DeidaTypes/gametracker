@@ -314,6 +314,133 @@ export async function challengesMine() {
   }
 }
 
+function finiteOrNull(value) {
+  if (value == null || value === '') return null
+  const n = Number(value)
+  return Number.isFinite(n) ? n : null
+}
+
+function toKindStats(row) {
+  if (!row || typeof row !== 'object') return null
+  return {
+    count: Number(row.count) || 0,
+    wins: Number(row.wins) || 0,
+    total: Number(row.total) || 0,
+    best: finiteOrNull(row.best),
+    myAvg: finiteOrNull(row.my_avg),
+    clubAvg: finiteOrNull(row.club_avg),
+  }
+}
+
+function toYearGame(game) {
+  if (!game || game.igdb_game_id == null) return null
+  return {
+    igdbGameId: Number(game.igdb_game_id),
+    title: game.title || '',
+    coverImageId: game.cover_image_id || null,
+  }
+}
+
+/** Finished-year row. Null fields stay omitted on the wire; guard every read. */
+function toYearFinished(row) {
+  if (!row || typeof row !== 'object' || !row.id) return null
+  return {
+    id: row.id,
+    kind: row.kind || null,
+    rule: row.rule || null,
+    target: finiteOrNull(row.target),
+    game: toYearGame(row.game),
+    startsAt: row.starts_at || null,
+    finishedAt: row.finished_at || null,
+    players: Number(row.players) || 0,
+    place: finiteOrNull(row.place),
+    score: Number(row.score) || 0,
+    won: row.won === true,
+    winner: toUser(row.winner),
+    topScore: finiteOrNull(row.top_score),
+    secondScore: finiteOrNull(row.second_score),
+    versus: toUser(row.versus),
+    versusScore: finiteOrNull(row.versus_score),
+    others: Array.isArray(row.others) ? row.others.map(toUser).filter(Boolean) : [],
+    myRating: finiteOrNull(row.my_rating),
+    clubAvg: finiteOrNull(row.club_avg),
+  }
+}
+
+function toYearCover(row) {
+  if (!row || typeof row !== 'object') return null
+  const id = Number(row.igdb_game_id)
+  if (!Number.isSafeInteger(id) || id <= 0) return null
+  return {
+    igdbGameId: id,
+    title: row.title || null,
+    image: row.image || null,
+  }
+}
+
+function emptyYear(year) {
+  const y = Number(year) || new Date().getFullYear()
+  return {
+    year: y,
+    years: [y],
+    isSelf: false,
+    user: null,
+    record: { played: 0, wins: 0, top3: 0 },
+    kinds: {},
+    running: [],
+    finished: [],
+    covers: [],
+  }
+}
+
+function mapYear(box, fallbackYear) {
+  const src = box && typeof box === 'object' ? box : {}
+  const year = Number(src.year) || Number(fallbackYear) || new Date().getFullYear()
+  const years = Array.isArray(src.years)
+    ? src.years.map((y) => Number(y)).filter((y) => Number.isFinite(y) && y > 0)
+    : []
+  const kinds = {}
+  if (src.kinds && typeof src.kinds === 'object') {
+    for (const [kind, row] of Object.entries(src.kinds)) {
+      const mapped = toKindStats(row)
+      if (mapped) kinds[kind] = mapped
+    }
+  }
+  const record = src.record && typeof src.record === 'object' ? src.record : {}
+  return {
+    year,
+    years: years.length ? years : [year],
+    isSelf: src.is_self === true,
+    user: toUser(src.user),
+    record: {
+      played: Number(record.played) || 0,
+      wins: Number(record.wins) || 0,
+      top3: Number(record.top3) || 0,
+    },
+    kinds,
+    running: mapList(src.running),
+    finished: Array.isArray(src.finished) ? src.finished.map(toYearFinished).filter(Boolean) : [],
+    covers: Array.isArray(src.covers) ? src.covers.map(toYearCover).filter(Boolean) : [],
+  }
+}
+
+/**
+ * One player's year of challenges. A viewer who may not see that player
+ * gets zeros and empty arrays — never treat that as an error.
+ */
+export async function challengesYear(userId, year) {
+  if (!userId) return { data: emptyYear(year) }
+  try {
+    const args = { p_user_id: userId }
+    if (year != null && Number.isFinite(Number(year))) args.p_year = Number(year)
+    const { data, error } = await supabase.rpc('challenges_year', args)
+    if (error) return { error: classify(error) }
+    return { data: mapYear(data, year) }
+  } catch {
+    return { error: { code: 'unknown', hint: null } }
+  }
+}
+
 /** The game shape addGameToBacklog and the picker already share. */
 export function libraryGameFrom(challenge) {
   const game = challenge?.game

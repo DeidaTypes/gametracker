@@ -14,12 +14,24 @@
   margin-bottom: var(--space-12);
 }
 
-.hc-running {
+.hc-see {
   flex: none;
-  color: var(--text-secondary);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--theme-primary-ink);
+  font: inherit;
   font-size: var(--font-size-caption);
   font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-caption);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.hc-see:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 2px;
 }
 
 .hc-rail {

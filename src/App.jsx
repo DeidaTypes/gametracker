@@ -85,6 +85,7 @@ import {
   UserAchievementsPage,
   UserActivity,
   UserBadgesPage,
+  ChallengesPage,
   UserFollowers,
   UserFollowing,
   UserLibrary,
@@ -1751,6 +1752,16 @@ function AppContent() {
                 </RequireAuth>
               }
             />
+            <Route
+              path="/user/:username/challenges"
+              element={
+                <RequireAuth>
+                  <ErrorBoundary>
+                    <PageTransition swipeBack><LazyScreen><ChallengesPage /></LazyScreen></PageTransition>
+                  </ErrorBoundary>
+                </RequireAuth>
+              }
+            />
             {/* Sprint 6 — Followers / Following list pages. Each is a
                 thin route wrapper around the shared FollowsListPage
                 component which owns header + tabs + pagination. */}
@@ -1875,6 +1886,16 @@ function AppContent() {
                 <RequireAuth>
                   <ErrorBoundary>
                     <PageTransition swipeBack><LazyScreen><UserBadgesPage /></LazyScreen></PageTransition>
+                  </ErrorBoundary>
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/user/id/:userId/challenges"
+              element={
+                <RequireAuth>
+                  <ErrorBoundary>
+                    <PageTransition swipeBack><LazyScreen><ChallengesPage /></LazyScreen></PageTransition>
                   </ErrorBoundary>
                 </RequireAuth>
               }

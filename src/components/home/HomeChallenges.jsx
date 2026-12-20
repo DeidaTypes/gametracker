@@ -6,6 +6,8 @@ import KindMark from '../challenges/KindMark'
 import ChallengeStartFlow from '../challenges/ChallengeStartFlow'
 import { showToast } from '../Toast'
 import { APP_RESUMED_EVENT } from '../../hooks/useAppResume'
+import { useAuth } from '../../contexts/AuthContext'
+import { getProfile } from '../../services/profileService'
 import { coverSizeForDisplay, coverUrl } from '../../services/igdbImage'
 import { addGameToBacklog, getGameStatus } from '../../services/libraryService'
 import {
@@ -193,6 +195,7 @@ function FinishedCard({ item, onOpen }) {
 
 function HomeChallenges() {
   const navigate = useNavigate()
+  const { user } = useAuth()
   const [status, setStatus] = useState('loading')
   const [data, setData] = useState(null)
   const [busyId, setBusyId] = useState(null)
@@ -229,6 +232,12 @@ function HomeChallenges() {
   }, [load])
 
   const open = (id) => navigate(`/challenge/${id}`)
+
+  const openAll = () => {
+    const username = getProfile()?.username
+    if (username) navigate(`/user/${encodeURIComponent(username)}/challenges`)
+    else if (user?.id) navigate(`/user/id/${encodeURIComponent(user.id)}/challenges`)
+  }
 
   const join = async (item) => {
     if (busyId) return
@@ -277,7 +286,7 @@ function HomeChallenges() {
     <section className="home-section hc" aria-label="Challenges">
       <div className="hc-title">
         <h2 className="home-section-title">Challenges</h2>
-        <span className="hc-running">{`${active.length} running`}</span>
+        <button type="button" className="hc-see" onClick={openAll}>See all</button>
       </div>
       <div className="hc-rail">
         {invites.map((item) => (
