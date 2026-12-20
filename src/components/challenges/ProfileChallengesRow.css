@@ -1,111 +1,65 @@
+/* Sits under the yearly goal row in the same card and borrows its row
+   classes from Profile.css, so the two read as one family. Only the ring
+   and the button reset live here. */
 .pcr {
-  display: flex;
-  align-items: center;
-  gap: var(--space-12);
-  width: 100%;
-  min-height: var(--space-48);
   margin: 0;
-  padding: var(--space-12) 0;
-  border: none;
-  background: none;
   color: inherit;
   font: inherit;
-  text-align: left;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
 }
 
-.pcr-icon {
-  display: flex;
+.pcr-ring {
+  position: relative;
+  display: block;
   flex: none;
-  align-items: center;
-  justify-content: center;
-  width: var(--space-40);
-  height: var(--space-40);
-  border-radius: var(--radius-md);
-  color: var(--theme-primary-ink);
-  background: color-mix(in srgb, var(--theme-primary) 14%, transparent);
+  width: 44px;
+  height: 44px;
 }
 
-.pcr-icon > svg {
+.pcr-ring > svg {
   display: block;
 }
 
-.pcr-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: var(--space-4);
-  min-width: 0;
+.pcr-ring__track {
+  stroke: color-mix(in srgb, var(--text-primary) 10%, transparent);
 }
 
-.pcr-title {
-  font-size: var(--font-size-body);
-  font-weight: var(--font-weight-semibold);
+.pcr-ring__seg {
+  stroke: transparent;
+}
+
+.pcr-ring__seg--win {
+  stroke: var(--theme-primary);
+}
+
+.pcr-ring__seg--top {
+  stroke: color-mix(in srgb, var(--theme-primary) 45%, transparent);
+}
+
+.pcr-ring__seg--club {
+  stroke: var(--theme-journal);
+}
+
+.pcr-ring__mid {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   color: var(--text-primary);
-}
-
-.pcr-sub {
-  display: block;
-  min-height: var(--font-size-caption);
-  color: var(--text-secondary);
+  font-family: var(--font-body);
   font-size: var(--font-size-caption);
-  line-height: var(--line-height-caption);
-}
-
-.pcr-sub--hold {
-  width: 60%;
-}
-
-.pcr-pips {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--space-4);
-}
-
-.pcr-pip {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: var(--radius-sm);
-  color: var(--text-secondary);
-  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
-  font-size: 10px;
   font-weight: var(--font-weight-bold);
+  line-height: 1;
+  pointer-events: none;
 }
 
-.pcr-pip--p1 {
-  background: var(--theme-primary);
-  color: var(--theme-on-primary);
-}
-
-.pcr-pip--p2 {
-  background: color-mix(in srgb, var(--theme-primary) 18%, transparent);
+.pcr-ring__mid > svg {
+  display: block;
   color: var(--theme-primary-ink);
 }
 
-.pcr-pip--club {
-  background: color-mix(in srgb, var(--theme-journal) 20%, transparent);
-  color: var(--theme-journal-ink);
-}
-
-.pcr-pip > svg {
-  display: block;
-}
-
-.pcr-chev {
-  flex: none;
-  color: var(--text-tertiary);
-}
-
-.pcr:focus-visible {
-  outline: 2px solid var(--color-border-focus);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
+.pcr-hold {
+  visibility: hidden;
 }
 
 .pcr.pcr:active,

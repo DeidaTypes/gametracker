@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Flag, Users } from 'lucide-react'
+import { Flag } from 'lucide-react'
 import { LuChevronRight } from 'react-icons/lu'
 import { APP_RESUMED_EVENT } from '../../hooks/useAppResume'
 import { getUserById } from '../../services/userService'
@@ -10,34 +10,60 @@ import {
 } from '../../services/circleChallengeService'
 import './ProfileChallengesRow.css'
 
-function nOf(n, one, many) {
-  const v = Number(n)
-  if (!Number.isFinite(v) || v < 0) return null
-  return `${v} ${v === 1 ? one : many}`
+function count(n, one, many) {
+  return `${n} ${n === 1 ? one : many}`
 }
 
-function placeTone(item) {
+const RING = 44
+const STROKE = 4
+const R = (RING - STROKE) / 2
+const CIRC = 2 * Math.PI * R
+const SLOTS = 8
+
+function resultTone(item) {
   if (item?.kind === 'game_club') return 'club'
   // A solo run is a record, not a win: it never takes the winner's color.
   if (!(Number(item?.players) > 1)) return 'rest'
   const place = Number(item?.place)
-  if (place === 1) return 'p1'
-  if (place === 2 || place === 3) return 'p2'
+  if (place === 1) return 'win'
+  if (place === 2 || place === 3) return 'top'
   return 'rest'
 }
 
-function PlacePip({ item }) {
-  const tone = placeTone(item)
-  if (tone === 'club') {
-    return (
-      <span className="pcr-pip pcr-pip--club" aria-hidden="true">
-        <Users size={10} aria-hidden="true" />
+/**
+ * The record as a ring, the same size and weight as the goal ring above it:
+ * one segment per recent challenge, newest first from the top, filled for a
+ * win and half-filled for a top-three finish. Wins sit in the middle.
+ */
+function RecordRing({ finished, wins }) {
+  const list = (finished || []).slice(0, SLOTS)
+  const gap = list.length > 1 ? 5 : 0
+  const seg = list.length > 0 ? CIRC / list.length - gap : 0
+  return (
+    <span className="pcr-ring" aria-hidden="true">
+      <svg width={RING} height={RING} viewBox={`0 0 ${RING} ${RING}`}>
+        <circle className="pcr-ring__track" cx={RING / 2} cy={RING / 2} r={R} fill="none" strokeWidth={STROKE} />
+        {list.map((item, index) => (
+          <circle
+            key={item.id || index}
+            className={`pcr-ring__seg pcr-ring__seg--${resultTone(item)}`}
+            cx={RING / 2}
+            cy={RING / 2}
+            r={R}
+            fill="none"
+            strokeWidth={STROKE}
+            strokeLinecap={list.length > 1 ? 'round' : 'butt'}
+            strokeDasharray={`${Math.max(0.1, seg)} ${CIRC}`}
+            strokeDashoffset={-(index * (CIRC / list.length) + gap / 2)}
+            transform={`rotate(-90 ${RING / 2} ${RING / 2})`}
+          />
+        ))}
+      </svg>
+      <span className="pcr-ring__mid">
+        {wins > 0 ? wins : <Flag size={16} />}
       </span>
-    )
-  }
-  const place = Number(item?.place)
-  if (!(place > 0)) return null
-  return <span className={`pcr-pip pcr-pip--${tone}`}>{place}</span>
+    </span>
+  )
 }
 
 function ProfileChallengesRow({ userId, isOwnProfile = false, hairline = true }) {
@@ -97,45 +123,43 @@ function ProfileChallengesRow({ userId, isOwnProfile = false, hairline = true })
     else navigate(`/user/id/${encodeURIComponent(userId)}/challenges`)
   }
 
-  let sub = 'Race your circle'
+  const top3 = Number(data?.record?.top3) || 0
+  let headline = 'Challenges'
+  let sub = isOwnProfile ? 'Race your circle' : ''
   if (!empty) {
-    const bits = [nOf(wins, 'win', 'wins'), `${played} played`].filter(Boolean)
-    if (running > 0) bits.push(`${running} running`)
-    sub = bits.join(' · ')
-  } else if (!isOwnProfile) {
-    sub = ''
+    const bits = []
+    if (wins > 0) {
+      headline = `Challenges · ${count(wins, 'win', 'wins')}`
+      bits.push(`${played} played`)
+    } else if (played > 0) {
+      headline = `Challenges · ${played} played`
+      if (top3 > 0) bits.push(count(top3, 'top-three finish', 'top-three finishes'))
+    } else {
+      headline = `Challenges · ${running} running`
+    }
+    if (running > 0 && played > 0) bits.push(`${running} running now`)
+    sub = bits.join(' · ') || (played > 0 ? 'This year' : 'Nothing finished yet this year')
   }
-
-  const pips = empty ? [] : finished.slice(0, 4)
 
   return (
     <>
       {hairline ? <hr className="profile-home__hairline" aria-hidden="true" /> : null}
       <button
         type="button"
-        className="pcr"
+        className="profile-challenge profile-challenge--tappable pcr"
         onClick={open}
-        aria-label={empty && isOwnProfile ? 'Challenges. Race your circle.' : `Challenges. ${sub}`}
+        aria-label={`${headline}. ${sub}`}
       >
-        <span className="pcr-icon">
-          <Flag size={18} aria-hidden="true" />
-        </span>
-        <span className="pcr-text">
-          <span className="pcr-title">Challenges</span>
+        <RecordRing finished={empty ? [] : finished} wins={empty ? 0 : wins} />
+        <span className="profile-challenge__info">
+          <span className="profile-challenge__headline">{headline}</span>
           {status === 'loading' && !data ? (
-            <span className="pcr-sub pcr-sub--hold" aria-hidden="true" />
+            <span className="profile-challenge__sub pcr-hold" aria-hidden="true">&nbsp;</span>
           ) : (
-            sub ? <span className="pcr-sub">{sub}</span> : null
+            sub ? <span className="profile-challenge__sub">{sub}</span> : null
           )}
         </span>
-        {pips.length > 0 ? (
-          <span className="pcr-pips">
-            {pips.map((item) => (
-              <PlacePip key={item.id} item={item} />
-            ))}
-          </span>
-        ) : null}
-        <LuChevronRight size={18} className="pcr-chev" aria-hidden="true" />
+        <LuChevronRight size={18} className="profile-challenge__chevron" aria-hidden="true" />
       </button>
     </>
   )

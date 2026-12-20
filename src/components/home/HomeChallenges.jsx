@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Clock, Plus } from 'lucide-react'
+import { Flag, Plus } from 'lucide-react'
 import Avatar from '../Avatar'
 import KindMark from '../challenges/KindMark'
 import ChallengeStartFlow from '../challenges/ChallengeStartFlow'
@@ -17,15 +17,18 @@ import {
   formatDate,
   kindLabel,
   libraryGameFrom,
+  ordinal,
   respondToChallenge,
 } from '../../services/circleChallengeService'
 import {
-  barPct,
   byRank,
   clockFor,
   clubCredits,
   clubProgress,
   headlineFor,
+  lanePct,
+  sublineFor,
+  unitFor,
   viewerLeads,
 } from '../challenges/challengeStanding'
 import { useTimeToBeat } from '../challenges/useTimeToBeat'
@@ -35,128 +38,194 @@ function whoName(user) {
   return user?.username || user?.displayName || 'Someone'
 }
 
-function Face({ user, size }) {
+function scoreOf(row) {
+  const n = Number(row?.score)
+  return Number.isFinite(n) ? n : 0
+}
+
+function Face({ user, size, me }) {
   return (
-    <span className={`hc-face hc-face--${size}`}>
+    <span className={`hc-face hc-face--${size}${me ? ' hc-face--me' : ''}`}>
       <Avatar user={user} size={size === 'lg' ? 'md' : 'xs'} ring={false} />
     </span>
   )
 }
 
-function timeCopy(item, club) {
+/** Overlapping faces, the way the app shows who is in something. */
+function FaceStack({ rows, max = 4 }) {
+  const list = (rows || []).filter((row) => row?.user)
+  if (!list.length) return null
+  const shown = list.slice(0, max)
+  const extra = list.length - shown.length
+  return (
+    <span className="hc-stack" aria-hidden="true">
+      {shown.map((row, index) => (
+        <Face key={row.user.id || index} user={row.user} size="sm" me={row.isMe} />
+      ))}
+      {extra > 0 ? <span className="hc-stack__more">+{extra}</span> : null}
+    </span>
+  )
+}
+
+function Eyebrow({ item, right }) {
+  return (
+    <span className="hc-eyebrow">
+      <span className="hc-eyebrow__k">
+        <KindMark kind={item.kind} size={13} />
+        {kindLabel(item.kind)}
+      </span>
+      {right || null}
+    </span>
+  )
+}
+
+function leftCopy(item) {
   const clock = clockFor(item)
-  if (club) return `${clock.left}d`
+  if (clock.left <= 0) return 'Last day'
   return `${clock.left}d left`
 }
 
-function finishedCopy(item) {
-  const kind = kindLabel(item.kind)
-  if (item.kind === 'game_club' || !item.winner) return `${kind} wrapped up`
-  const meWon = (item.standings || []).some((row) => row.isMe && row.user?.id === item.winner.id)
-  if (meWon) return `You won a ${kind}`
-  return `${whoName(item.winner)} won a ${kind}`
+function Foot({ children, right, soon }) {
+  return (
+    <span className="hc-foot">
+      <span className="hc-foot__l">{children}</span>
+      {right ? <span className={`hc-foot__r${soon ? ' hc-foot__r--soon' : ''}`}>{right}</span> : null}
+    </span>
+  )
 }
 
-function clubLine(item, beatSeconds) {
-  const { n, m } = clubCredits(item)
-  const me = (item.standings || []).find((row) => row.isMe)
-  const head = `${n} of ${m} finished`
-  if (!me) return head
-  const prog = clubProgress(me, beatSeconds)
-  if (prog.finished) return `${head} · you finished it`
-  return prog.text ? `${head} · you: ${prog.text}` : head
+function raceTarget(item) {
+  const t = Number(item?.target)
+  const counts = item?.kind === 'clear_out' || item?.kind === 'house_rules'
+  return counts && Number.isFinite(t) && t > 0 ? t : null
+}
+
+/** Up to three runners for the road: the leaders, and always the viewer. */
+function runnersFor(rows) {
+  const top = rows.slice(0, 3)
+  const me = rows.find((row) => row.isMe)
+  if (me && !top.includes(me)) top[top.length - 1] = me
+  return top
 }
 
 function RaceCard({ item, onOpen }) {
   const clock = clockFor(item)
   const head = headlineFor(item)
-  const rows = byRank(item.standings).slice(0, 3)
-  const lead = rows.reduce((max, row) => Math.max(max, Number(row.score) || 0), 0)
-  const soon = clock.left < 4
+  const rows = byRank(item.standings)
+  const me = rows.find((row) => row.isMe) || null
+  const lead = rows.reduce((max, row) => Math.max(max, scoreOf(row)), 0)
+  const target = raceTarget(item)
+  const runners = runnersFor(rows)
   const wash = viewerLeads(item)
+  const sub = sublineFor(item)
+  const seen = {}
+  // The viewer is drawn last so their face sits on top of a tie.
+  const drawn = runners
+    .map((row) => {
+      const pct = lanePct(item, row.score, lead)
+      const key = String(Math.round(pct))
+      const nudge = seen[key] || 0
+      seen[key] = nudge + 1
+      return { row, pct, nudge }
+    })
+    .sort((a, b) => Number(a.row.isMe) - Number(b.row.isMe))
+  const mePct = me ? lanePct(item, me.score, lead) : 0
   return (
     <button
       type="button"
       className={`hc-card${wash ? ' hc-card--lead' : ''}`}
       onClick={() => onOpen(item.id)}
     >
-      <span className="hc-card__top">
-        <span className="hc-kind">
-          <KindMark kind={item.kind} size={14} />
-          {kindLabel(item.kind)}
-        </span>
-        <span className={`hc-time${soon ? ' hc-time--soon' : ''}`}>
-          <Clock size={13} aria-hidden="true" />
-          {timeCopy(item, false)}
-        </span>
-      </span>
+      <Eyebrow
+        item={item}
+        right={me && rows.length > 1 ? (
+          <span className="hc-score">
+            <b>{scoreOf(me)}</b>
+            {target ? <small>/{target}</small> : null}
+          </span>
+        ) : null}
+      />
       <span className="hc-headl">
         {head.strong ? <b>{head.strong}</b> : null}
         {head.rest ? ` ${head.rest}` : ''}
       </span>
-      {rows.length > 0 && (
-        <span className="hc-mini">
-          {rows.map((row) => {
-            const pct = barPct(item, row.score, lead)
-            return (
-              <span key={row.user?.id || row.rank} className={`hc-mini__l${row.isMe ? ' hc-mini__l--me' : ''}`}>
-                <Face user={row.user} size="xs" />
-                <span className="hc-bar" aria-hidden="true">
-                  <i style={{ '--hc-p': String(pct / 100) }} />
-                </span>
-                <span className="hc-mini__s">{Number.isFinite(Number(row.score)) ? row.score : 0}</span>
-              </span>
-            )
-          })}
+      <span className={`hc-road${target ? ' hc-road--flag' : ''}`} aria-hidden="true">
+        <span className="hc-road__line">
+          <i style={{ '--hc-p': String(mePct / 100) }} />
         </span>
-      )}
+        {target ? (
+          <span className="hc-road__flag">
+            <Flag size={12} />
+          </span>
+        ) : null}
+        {drawn.map(({ row, pct, nudge }) => (
+          <span
+            key={row.user?.id || row.rank}
+            className="hc-runner"
+            style={{
+              '--hc-x': String(pct / 100),
+              '--hc-n': String(pct > 50 ? -nudge : nudge),
+            }}
+          >
+            <Face user={row.user} size="sm" me={row.isMe} />
+          </span>
+        ))}
+      </span>
+      <Foot right={leftCopy(item)} soon={clock.left < 4}>
+        <span className="hc-foot__t">{sub || `${rows.length} racing`}</span>
+      </Foot>
     </button>
   )
+}
+
+const CLUB_STATUS = {
+  playing: 'Currently Playing',
+  want_to_play: 'In your Backlog',
+  dropped: 'Dropped',
+}
+
+function clubMine(me, prog) {
+  if (!me) return null
+  if (prog.finished) return prog.text ? `You finished it · ${prog.text}` : 'You finished it'
+  if (prog.text) return `You: ${prog.text}`
+  return CLUB_STATUS[me.status] || 'Not started yet'
 }
 
 function ClubCard({ item, onOpen }) {
   const beatSeconds = useTimeToBeat(item.game?.igdbGameId)
   const clock = clockFor(item)
-  const soon = clock.left < 4
   const cover = item.game?.coverImageId
-    ? coverUrl(item.game.coverImageId, coverSizeForDisplay(60))
+    ? coverUrl(item.game.coverImageId, coverSizeForDisplay(72))
     : null
-  const faces = byRank(item.standings)
+  const rows = byRank(item.standings)
+  const me = rows.find((row) => row.isMe) || null
+  const prog = clubProgress(me, beatSeconds)
+  const { n, m } = clubCredits(item)
+  const mine = clubMine(me, prog)
   return (
     <button type="button" className="hc-card hc-card--club" onClick={() => onOpen(item.id)}>
-      {cover ? (
-        <span className="hc-cover">
-          <img src={cover} alt="" />
+      <span className="hc-club">
+        <span className={`hc-cover${cover ? '' : ' hc-cover--empty'}`}>
+          {cover ? <img src={cover} alt="" /> : null}
         </span>
-      ) : (
-        <span className="hc-cover hc-cover--empty" />
-      )}
-      <span className="hc-card__col">
-        <span className="hc-card__top">
-          <span className="hc-kind">
-            <KindMark kind={item.kind} size={14} />
-            {kindLabel(item.kind)}
+        <span className="hc-club__col">
+          <Eyebrow item={item} />
+          {item.game?.title ? <span className="hc-headl hc-headl--game">{item.game.title}</span> : null}
+          {/* The slot keeps its height when there is nothing real to
+              measure, so the card never jumps once hours load. */}
+          <span
+            className={`hc-prog${me && prog.percent != null ? '' : ' hc-prog--none'}${prog.finished ? ' hc-prog--done' : ''}`}
+            aria-hidden="true"
+          >
+            <i style={{ '--hc-p': String((prog.percent || 0) / 100) }} />
           </span>
-          <span className={`hc-time${soon ? ' hc-time--soon' : ''}`}>
-            <Clock size={13} aria-hidden="true" />
-            {timeCopy(item, true)}
-          </span>
+          {mine ? <span className="hc-sub">{mine}</span> : null}
         </span>
-        {item.game?.title ? <span className="hc-headl hc-headl--club">{item.game.title}</span> : null}
-        <span className="hc-sub">{clubLine(item, beatSeconds)}</span>
-        {faces.length > 0 && (
-          <span className="hc-faces">
-            {faces.map((row) => (
-              <span
-                key={row.user?.id || row.rank}
-                className={`hc-faces__i${row.score === 1 ? ' hc-faces__i--done' : ''}`}
-              >
-                <Face user={row.user} size="sm" />
-              </span>
-            ))}
-          </span>
-        )}
       </span>
+      <Foot right={leftCopy(item)} soon={clock.left < 4}>
+        <FaceStack rows={rows} max={3} />
+        <span className="hc-foot__t">{m > 1 ? `${n} of ${m} finished` : 'Just you so far'}</span>
+      </Foot>
     </button>
   )
 }
@@ -167,10 +236,10 @@ function InviteCard({ item, busy, onOpen, onJoin, onDecline }) {
   return (
     <div className="hc-card hc-card--invite">
       <button type="button" className="hc-invite__open" onClick={() => onOpen(item.id)}>
-        <span className="hc-headl hc-headl--club">{label}</span>
-        <span className="hc-kind">
-          <KindMark kind={item.kind} size={14} />
-          {kindLabel(item.kind)}
+        <Eyebrow item={item} />
+        <span className="hc-invite__who">
+          {item.invitedBy ? <Face user={item.invitedBy} size="lg" /> : null}
+          <span className="hc-headl hc-headl--game">{label}</span>
         </span>
       </button>
       <span className="hc-invite__actions">
@@ -185,13 +254,83 @@ function InviteCard({ item, busy, onOpen, onJoin, onDecline }) {
   )
 }
 
+/** The big line and the small line of a wrapped-up card. */
+function finishedCopy(item, rows, me) {
+  const solo = rows.length < 2
+  const top = rows[0] || null
+  const topScore = scoreOf(top)
+  if (item.kind === 'game_club') {
+    const { n, m } = clubCredits(item)
+    return {
+      big: item.game?.title || kindLabel(item.kind),
+      small: null,
+      line: m > 1 ? `${n} of ${m} finished it` : (n === 1 ? 'You finished it' : 'Nobody finished it'),
+      won: false,
+    }
+  }
+  if (me && solo) {
+    const score = scoreOf(me)
+    return { big: String(score), small: unitFor(item.kind, score), line: 'Solo run', won: false }
+  }
+  if (me) {
+    const place = me.rank > 0 ? me.rank : rows.indexOf(me) + 1
+    const won = !!item.winner && item.winner.id === me.user?.id
+    const mine = scoreOf(me)
+    return {
+      big: ordinal(place),
+      small: `of ${rows.length}`,
+      line: won
+        ? `You won with ${mine} ${unitFor(item.kind, mine)}`
+        : (item.winner ? `${whoName(item.winner)} won with ${topScore}` : 'Nobody won'),
+      won,
+    }
+  }
+  return {
+    big: item.winner ? whoName(item.winner) : 'No winner',
+    small: null,
+    line: item.winner ? `won with ${topScore} ${unitFor(item.kind, topScore)}` : 'Nobody scored',
+    won: false,
+  }
+}
+
 function FinishedCard({ item, onOpen }) {
   const when = formatDate(item.finishedAt || item.endsAt, { weekday: false })
+  const rows = byRank(item.standings)
+  const me = rows.find((row) => row.isMe) || null
+  const copy = finishedCopy(item, rows, me)
+  const club = item.kind === 'game_club'
+  const cover = club && item.game?.coverImageId
+    ? coverUrl(item.game.coverImageId, coverSizeForDisplay(72))
+    : null
   return (
-    <button type="button" className="hc-card hc-card--done" onClick={() => onOpen(item.id)}>
-      {item.winner ? <Face user={item.winner} size="lg" /> : <KindMark kind={item.kind} size={18} />}
-      <span className="hc-headl hc-headl--club">{finishedCopy(item)}</span>
-      {when ? <span className="hc-sub">{when}</span> : null}
+    <button
+      type="button"
+      className={`hc-card hc-card--done${copy.won ? ' hc-card--lead' : ''}`}
+      onClick={() => onOpen(item.id)}
+    >
+      <Eyebrow item={item} right={<span className="hc-tag">Wrapped up</span>} />
+      {club ? (
+        <span className="hc-club hc-club--done">
+          <span className={`hc-cover hc-cover--sm${cover ? '' : ' hc-cover--empty'}`}>
+            {cover ? <img src={cover} alt="" /> : null}
+          </span>
+          <span className="hc-club__col">
+            <span className="hc-headl hc-headl--game">{copy.big}</span>
+            <span className="hc-sub">{copy.line}</span>
+          </span>
+        </span>
+      ) : (
+        <span className="hc-result">
+          <span className={`hc-place${copy.won ? ' hc-place--won' : ''}`}>
+            {copy.big}
+            {copy.small ? <small>{copy.small}</small> : null}
+          </span>
+          <span className="hc-sub">{copy.line}</span>
+        </span>
+      )}
+      <Foot right={when || null}>
+        <FaceStack rows={rows} />
+      </Foot>
     </button>
   )
 }
@@ -312,7 +451,8 @@ function HomeChallenges() {
         ))}
         <button type="button" className="hc-card hc-card--new" onClick={() => setStartOpen(true)}>
           <span className="hc-new__plus"><Plus size={22} aria-hidden="true" /></span>
-          Start a challenge
+          <span className="hc-new__t">Start a challenge</span>
+          <span className="hc-new__s">Race your circle</span>
         </button>
       </div>
       <ChallengeStartFlow
