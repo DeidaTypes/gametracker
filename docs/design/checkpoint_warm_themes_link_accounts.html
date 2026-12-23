@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkpoint: warmer themes and Link your accounts</title>
+<meta name="claude:search" content="A design mockup for the Checkpoint game-tracking app with two parts. The first compares each of the sixteen app themes as they are now against a warmer, softer version on a small phone preview. The second shows a new onboarding step for linking Steam, Xbox, PlayStation and Nintendo accounts, where tapping a platform opens only that platform's steps. Interactive phone mockup, theme picker, before and after toggle.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap">
+<style>
+/* Plan: the page itself stays quiet and neutral so the only color on it is the theme being judged.
+   Two phones carry everything; both read the same --t-* tokens, set by script from the chosen theme. */
+:root{--pg:#f3f1ed;--pg-ink:#1d1b18;--pg-mut:#6b655c;--pg-line:#dcd7ce;--pg-card:#fbfaf7;--ease:cubic-bezier(.32,.72,0,1);--fade:cubic-bezier(.25,.1,.25,1)}
+@media (prefers-color-scheme:dark){:root{--pg:#141311;--pg-ink:#ece8e1;--pg-mut:#a39c90;--pg-line:#2c2a26;--pg-card:#1b1a17}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--pg);color:var(--pg-ink);font:15px/1.5 'DM Sans',system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit}
+.wrap{max-width:980px;margin:0 auto;padding:20px 16px 56px}
+h1{font-size:22px;line-height:1.2;margin:0 0 4px;font-weight:700;letter-spacing:-.01em}
+h2{font-size:18px;margin:0 0 4px;font-weight:700;letter-spacing:-.01em}
+.lede{color:var(--pg-mut);margin:0 0 16px;max-width:62ch}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+.top{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:baseline;justify-content:space-between;margin-bottom:14px}
+.jump{display:flex;gap:6px}
+.jump a{font-size:13px;font-weight:600;color:var(--pg-ink);text-decoration:none;padding:6px 12px;border:1px solid var(--pg-line);border-radius:999px;background:var(--pg-card)}
+.sample{font-size:12px;color:var(--pg-mut)}
+</style>
+<div class="top">
+  <div>
+    <h1>Warmer themes, and Link your accounts</h1>
+    <div class="sample">Mockup. Games, names and numbers are made up.</div>
+  </div>
+  <nav class="jump" aria-label="Sections"><a href="#themes">1 · Themes</a><a href="#link-accounts">2 · Link accounts</a></nav>
+</div>
+
+
+<style>
+/* ---------- the phone, shared by both sections ---------- */
+.ph{--t-base:#0a0f2c;--t-surf:#141b49;--t-surf2:#1b2358;--t-text:#eef0f4;--t-mut:#9aa9cf;--t-dim:#6b7995;--t-pri:#3572d7;--t-rev:#4ad292;--t-jou:#b98ae6;--t-onp:#fff;--t-ink:#8ab0f0;--t-gold:#e8ad1a;--t-line:rgba(148,168,212,.13);
+  width:100%;max-width:340px;margin:0 auto;border-radius:38px;background:var(--t-base);color:var(--t-text);border:1px solid rgba(128,128,128,.28);box-shadow:0 18px 40px rgba(0,0,0,.16);overflow:hidden;position:relative;font-size:14px;line-height:1.35;
+  transition:background-color .35s var(--fade),color .35s var(--fade)}
+.ph *{transition:background-color .35s var(--fade),color .35s var(--fade),border-color .35s var(--fade),box-shadow .35s var(--fade)}
+.ph__bar{display:flex;justify-content:space-between;align-items:center;padding:12px 24px 0;font-size:12px;font-weight:600}
+.ph__isl{width:74px;height:20px;border-radius:12px;background:#000}
+.duo{display:grid;gap:20px;justify-items:center}
+.duo__cap{font-size:12px;font-weight:600;color:var(--pg-mut);text-align:center;margin-top:8px}
+@media (min-width:760px){.duo{grid-template-columns:1fr 1fr}.duo--one{grid-template-columns:1fr}}
+@media (max-width:759px){.only-wide{display:none}}
+</style>
+
+<section id="themes">
+<h2>1 · Themes: same colors, less glare</h2>
+<p class="lede">Every theme keeps its identity. The backgrounds lose the glare, the accents come down from neon, and whites and blacks pick up a little warmth. Switch between Now and Warmer above, on any theme.</p>
+<style>
+.picker{position:sticky;top:0;z-index:20;background:var(--pg);padding:10px 0 10px;margin:0 -16px 14px;border-bottom:1px solid var(--pg-line)}
+.picker__in{padding:0 16px}
+.seg{display:inline-grid;grid-template-columns:1fr 1fr;padding:3px;border-radius:999px;background:var(--pg-card);border:1px solid var(--pg-line);margin-bottom:10px}
+.seg button{border:0;background:none;padding:7px 18px;border-radius:999px;font-weight:600;font-size:14px;cursor:pointer;color:var(--pg-mut);transition:background-color .2s var(--fade),color .2s var(--fade)}
+.seg button[aria-pressed=true]{background:var(--pg-ink);color:var(--pg)}
+.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 16px;margin:0 -16px;-webkit-overflow-scrolling:touch}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;display:flex;align-items:center;gap:8px;border:1px solid var(--pg-line);background:var(--pg-card);border-radius:10px;padding:6px 10px 6px 6px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.chip[aria-pressed=true]{border-color:var(--pg-ink);box-shadow:inset 0 0 0 1px var(--pg-ink)}
+.chip i{display:block;width:22px;height:22px;border-radius:6px;border:1px solid rgba(128,128,128,.35);position:relative;overflow:hidden}
+.chip i::after{content:'';position:absolute;right:3px;bottom:3px;width:8px;height:8px;border-radius:50%;background:var(--dot)}
+.chips__gap{flex:none;width:1px;background:var(--pg-line);margin:4px 2px}
+</style>
+<div class="picker" id="picker">
+  <div class="picker__in">
+    <div class="seg" role="group" aria-label="Which version">
+      <button type="button" data-look="a" aria-pressed="false">Now</button>
+      <button type="button" data-look="b" aria-pressed="true">Warmer</button>
+    </div>
+    <div class="chips" id="chips" role="group" aria-label="Theme"></div>
+  </div>
+</div>
+
+
+<style>
+.hm{padding:10px 16px 0}
+.hm__head{display:flex;justify-content:space-between;align-items:center;padding:6px 2px 12px}
+.hm__logo{font-weight:700;font-size:17px;letter-spacing:-.01em}
+.hm__ic{display:flex;gap:14px;color:var(--t-mut)}
+.card{background:var(--t-surf);border:1px solid var(--t-line);border-radius:16px}
+.now{padding:12px;display:grid;grid-template-columns:54px 1fr;gap:12px;align-items:center}
+.cov{border-radius:8px;aspect-ratio:3/4;background:linear-gradient(150deg,color-mix(in srgb,var(--t-pri) 70%,#000),color-mix(in srgb,var(--t-jou) 60%,#000));position:relative;overflow:hidden}
+.cov::after{content:'';position:absolute;inset:auto -20% -30% -20%;height:70%;background:radial-gradient(closest-side,color-mix(in srgb,var(--t-rev) 60%,transparent),transparent)}
+.kick{font-size:10px;font-weight:700;letter-spacing:.06em;color:var(--t-ink)}
+.now b{display:block;font-size:15px;margin:2px 0}
+.now small{color:var(--t-mut);font-size:12px}
+.log{grid-column:1/-1;height:40px;border-radius:12px;border:0;font-weight:600;color:var(--t-onp);background:linear-gradient(90deg,var(--t-pri),var(--t-rev));display:grid;place-items:center}
+.cells{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.cell{padding:10px 12px;display:flex;gap:10px;align-items:center}
+.ring{width:34px;height:34px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:11px;font-weight:700;background:conic-gradient(var(--t-rev) 0 72%,var(--t-surf2) 0);position:relative}
+.ring::before{content:'';position:absolute;inset:4px;border-radius:50%;background:var(--t-surf)}
+.ring span{position:relative}
+.ring--p{background:conic-gradient(var(--t-pri) 0 45%,var(--t-surf2) 0)}
+.cell b{display:block;font-size:13px}.cell small{font-size:11px;color:var(--t-mut)}
+.sec{font-size:15px;font-weight:700;margin:16px 2px 8px}
+.post{padding:12px;display:grid;grid-template-columns:44px 1fr;gap:10px}
+.post .cov{border-radius:6px}
+.who{font-size:12px;color:var(--t-mut)}.who b{color:var(--t-text)}.who em{font-style:normal;font-weight:600}
+.v-rev{color:var(--t-rev)}.v-jou{color:var(--t-jou)}
+.post h4{margin:2px 0 3px;font-size:14px}
+.stars{color:var(--t-gold);letter-spacing:1px;font-size:12px}
+.post p{margin:4px 0 0;font-size:12px;color:var(--t-mut)}
+.acts{display:flex;gap:16px;margin-top:8px;color:var(--t-dim);font-size:12px;align-items:center}
+.tag{font-size:11px;font-weight:600;padding:3px 8px;border-radius:4px;background:color-mix(in srgb,var(--t-jou) 16%,transparent);color:var(--t-jou)}
+.nav{margin:14px auto 14px;width:86%;height:52px;border-radius:26px;background:color-mix(in srgb,var(--t-surf) 86%,transparent);border:1px solid var(--t-line);display:grid;grid-template-columns:repeat(5,1fr);align-items:center;justify-items:center;color:var(--t-dim)}
+.nav span{width:40px;height:40px;border-radius:50%;display:grid;place-items:center}
+.nav .on{background:linear-gradient(135deg,var(--t-pri),var(--t-jou));color:var(--t-onp)}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+</style>
+<div class="duo" id="homeDuo"></div>
+
+<template id="homeTpl">
+<div>
+<div class="ph" data-ph>
+  <div class="ph__bar"><span>9:41</span><span class="ph__isl"></span><span>5G</span></div>
+  <div class="hm">
+    <div class="hm__head"><span class="hm__logo">Checkpoint</span><span class="hm__ic"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><svg class="i" viewBox="0 0 24 24"><path d="M6 9a6 6 0 1 1 12 0c0 6 2 7 2 7H4s2-1 2-7"/><path d="M10 20a2 2 0 0 0 4 0"/></svg></span></div>
+    <div class="card now"><div class="cov"></div><div><div class="kick">NOW PLAYING</div><b>Ember Circuit</b><small>12 hrs logged · Main story ~30h</small></div><div class="log">Log a session</div></div>
+    <div class="cells">
+      <div class="card cell"><div class="ring"><span>5</span></div><div><b>5 day streak</b><small>2 days to Spark</small></div></div>
+      <div class="card cell"><div class="ring ring--p"><span>18</span></div><div><b>2026 goal</b><small>18 of 40</small></div></div>
+    </div>
+    <div class="sec">The pulse</div>
+    <div class="card post"><div class="cov"></div><div>
+      <div class="who"><b>marlowe</b> <em class="v-rev">reviewed</em> · 2h</div>
+      <h4>Hollow Tide</h4><div class="stars">★★★★<span style="opacity:.3">★</span></div>
+      <p>Slow start, then it does not let go. The last act is the best thing I played this year.</p>
+      <div class="acts"><span>♡ 14</span><span>◌ 3</span><span class="tag">In 2 lists</span></div>
+    </div></div>
+  </div>
+  <div class="nav"><span class="on"><svg class="i" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg></span><span><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="m15 9-2 4-4 2 2-4z"/></svg></span><span><svg class="i" viewBox="0 0 24 24"><path d="M5 5h14v10H9l-4 4z"/></svg></span><span><svg class="i" viewBox="0 0 24 24"><rect x="5" y="4" width="6" height="16" rx="1"/><rect x="13" y="4" width="6" height="16" rx="1"/></svg></span><span><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 5-5 8-5s7 1 8 5"/></svg></span></div>
+</div>
+<div class="duo__cap" data-cap></div>
+</div>
+</template>
+
+<style>
+.notes{display:grid;gap:10px;margin:22px 0 0}
+@media (min-width:760px){.notes{grid-template-columns:repeat(3,1fr)}}
+.note{background:var(--pg-card);border:1px solid var(--pg-line);border-radius:14px;padding:12px 14px}
+.note b{display:block;margin-bottom:2px}.note span{color:var(--pg-mut);font-size:14px}
+.all{margin-top:22px}
+.all h3{font-size:14px;margin:0 0 8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.sw{border:1px solid var(--pg-line);border-radius:12px;overflow:hidden;background:var(--pg-card);cursor:pointer;padding:0;text-align:left}
+.sw__row{display:grid;grid-template-columns:1fr 1fr;height:46px}
+.sw__h{position:relative}
+.sw__h::after{content:'';position:absolute;left:8px;bottom:8px;width:26px;height:10px;border-radius:5px;background:linear-gradient(90deg,var(--p),var(--r))}
+.sw__n{display:flex;justify-content:space-between;padding:6px 10px;font-size:12px;font-weight:600}
+.sw__n span{color:var(--pg-mut);font-weight:500}
+</style>
+<div class="notes">
+  <div class="note"><b>Light themes</b><span>Backgrounds are about a third less saturated and a step darker, so Light Blue, Light Pink and Lemonade stop glowing. White cards become a soft warm white.</span></div>
+  <div class="note"><b>Dark themes</b><span>Accents drop from neon to rich. Card colors are calmer, so Navy and Purple read deep instead of electric. Text is a warm off-white.</span></div>
+  <div class="note"><b>Still pops</b><span>The gradient buttons, rings and the active tab keep their color. The glow under buttons is cut by about a third.</span></div>
+</div>
+<div class="all">
+  <h3>All sixteen: now on the left, warmer on the right. Tap one to load it.</h3>
+  <div class="grid" id="grid"></div>
+</div>
+</section>
+
+<style>
+#link-accounts{margin-top:44px;padding-top:8px}
+.flow{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -16px 6px;padding:2px 16px 8px}
+.flow::-webkit-scrollbar{display:none}
+.flow div{flex:none;font-size:13px;font-weight:600;padding:7px 12px;border-radius:999px;border:1px solid var(--pg-line);background:var(--pg-card);color:var(--pg-mut);white-space:nowrap}
+.flow .new{background:var(--pg-ink);color:var(--pg);border-color:var(--pg-ink)}
+.flow s{flex:none;align-self:center;text-decoration:none;color:var(--pg-mut)}
+.ctl{background:var(--pg-card);border:1px solid var(--pg-line);border-radius:14px;padding:12px 14px;margin:12px 0 18px}
+.ctl b{font-size:13px}
+.ctl__row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.tg{border:1px solid var(--pg-line);background:none;border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600;cursor:pointer;color:var(--pg-mut)}
+.tg[aria-pressed=true]{background:var(--pg-ink);color:var(--pg);border-color:var(--pg-ink)}
+.tg--plain{margin-left:auto;text-decoration:underline;border-color:transparent}
+</style>
+<section id="link-accounts">
+<h2>2 · Link your accounts, in onboarding</h2>
+<p class="lede">A new step right after “Where do you play?”. It only lists the platforms the person just picked, and each one shows its own steps only when it is tapped. Everything here already exists in Settings › Connected accounts; this brings it forward.</p>
+<div class="flow" aria-label="Where the step lands">
+  <div>Make it yours</div><s>›</s><div>Where do you play?</div><s>›</s><div class="new">Link your accounts · new</div><s>›</s><div>Your 4 favorites</div><s>›</s><div>Playing right now</div><s>›</s><div>Find your people</div>
+</div>
+<div class="ctl">
+  <b>Try it: what was picked on “Where do you play?”</b>
+  <div class="ctl__row" id="picks">
+    <button class="tg" type="button" data-pick="psn" aria-pressed="true">PlayStation</button>
+    <button class="tg" type="button" data-pick="xbox" aria-pressed="true">Xbox</button>
+    <button class="tg" type="button" data-pick="nintendo" aria-pressed="true">Nintendo</button>
+    <button class="tg" type="button" data-pick="steam" aria-pressed="true">PC</button>
+    <button class="tg tg--plain" type="button" id="reset">Start over</button>
+  </div>
+</div>
+
+<style>
+.ob{padding:0 20px;min-height:596px;display:flex;flex-direction:column}
+.ob__head{display:flex;justify-content:space-between;align-items:center;padding:12px 0}
+.dots{display:flex;gap:4px}.dots i{width:7px;height:7px;border-radius:99px;background:var(--t-line)}
+.dots .dn{background:color-mix(in srgb,var(--t-pri) 50%,transparent)}.dots .ac{width:20px;background:var(--t-pri)}
+.skip{font-weight:600;color:var(--t-mut);font-size:14px}
+.ob h3{font-size:26px;line-height:1.15;letter-spacing:-.02em;font-weight:600;margin:8px 0 0}
+.ob__sub{color:var(--t-mut);margin:8px 0 0;font-size:14px}
+.rows{margin-top:18px;border-radius:16px;background:var(--t-surf);border:1px solid var(--t-line);overflow:hidden}
+.row + .row{border-top:1px solid var(--t-line)}
+.row__top{width:100%;display:grid;grid-template-columns:36px 1fr auto;gap:12px;align-items:center;padding:13px 14px;background:none;border:0;text-align:left;cursor:pointer;color:inherit}
+.row__ic{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--t-surf2);color:var(--t-mut)}
+.row__t{font-weight:600;font-size:15px}
+.row__s{font-size:12px;color:var(--t-mut);margin-top:1px}
+.row__go{display:flex;align-items:center;gap:4px;font-size:13px;font-weight:600;color:var(--t-ink)}
+.row__go svg{transition:transform .28s var(--ease)}
+.row[data-open] .row__go svg{transform:rotate(90deg)}
+.row[data-state=linked] .row__ic{background:color-mix(in srgb,var(--t-pri) 18%,transparent);color:var(--t-ink)}
+.row[data-state=linked] .row__go{color:var(--t-mut)}
+.tick{width:20px;height:20px;border-radius:50%;background:var(--t-pri);color:var(--t-onp);display:grid;place-items:center}
+.tick svg{width:12px;height:12px;stroke-width:3}
+/* the steps: height eases open with grid rows, so nothing snaps */
+.row__body{display:grid;grid-template-rows:0fr;transition:grid-template-rows .32s var(--ease)}
+.row[data-open] .row__body{grid-template-rows:1fr}
+.row__in{overflow:hidden;min-height:0}
+.row__pad{padding:2px 14px 14px 62px;opacity:0;transition:opacity .2s var(--fade)}
+.row[data-open] .row__pad{opacity:1;transition-delay:.08s}
+ol.st{list-style:none;margin:0;padding:0;counter-reset:s;display:grid;gap:8px}
+ol.st li{counter-increment:s;position:relative;padding-left:26px;font-size:13px;color:var(--t-mut)}
+ol.st li::before{content:counter(s);position:absolute;left:0;top:0;width:18px;height:18px;border-radius:50%;border:1px solid var(--t-line);font-size:11px;font-weight:700;display:grid;place-items:center;color:var(--t-text)}
+ol.st li b{color:var(--t-text);font-weight:600}
+.need{font-size:12px;color:var(--t-dim);margin:10px 0 0}
+.need u{color:var(--t-ink);text-decoration:none;font-weight:600}
+.btn{margin-top:12px;height:42px;width:100%;border-radius:12px;border:0;background:var(--t-pri);color:var(--t-onp);font-weight:600;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
+.btn[disabled]{opacity:.55;cursor:default}
+.btn--quiet{background:none;color:var(--t-mut);height:34px;margin-top:4px;font-size:13px}
+.fld{width:100%;height:42px;border-radius:12px;border:1px solid var(--t-line);background:var(--t-base);color:var(--t-text);padding:0 12px;font:inherit;font-size:16px;margin-top:10px;outline:none;-webkit-appearance:none}
+.fld:focus{border-color:var(--t-pri)}
+.fld::placeholder{color:var(--t-dim)}
+.code{margin-top:10px;display:flex;align-items:center;justify-content:space-between;border:1px dashed var(--t-line);border-radius:12px;padding:8px 8px 8px 14px;font-weight:700;letter-spacing:.14em;font-size:17px}
+.code button{border:0;background:var(--t-surf2);color:var(--t-text);border-radius:8px;font-size:12px;font-weight:600;padding:7px 10px;letter-spacing:0;cursor:pointer}
+.spin{width:14px;height:14px;border-radius:50%;border:2px solid color-mix(in srgb,currentColor 30%,transparent);border-top-color:currentColor;animation:sp .7s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.ob__foot{margin-top:auto;padding:14px 0 16px}
+.ob__fine{font-size:12px;color:var(--t-dim);text-align:center;margin:0 0 10px}
+.cta{height:52px;width:100%;border-radius:12px;border:0;background:var(--t-pri);color:var(--t-onp);font-weight:600;font-size:16px}
+.empty{margin-top:18px;padding:16px;border-radius:16px;border:1px dashed var(--t-line);color:var(--t-mut);font-size:13px}
+.sheet{position:absolute;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:end center;opacity:0;pointer-events:none;transition:opacity .22s var(--fade)}
+.sheet[data-on]{opacity:1;pointer-events:auto}
+.sheet__c{width:100%;background:#fff;color:#111;border-radius:22px 22px 0 0;padding:14px 20px 22px;transform:translateY(16px);transition:transform .3s var(--ease);font-size:13px}
+.sheet[data-on] .sheet__c{transform:none}
+.sheet__u{font-size:11px;color:#666;text-align:center;border-bottom:1px solid #e6e6e6;padding-bottom:10px;margin-bottom:14px}
+.sheet__c b{font-size:16px;display:block;margin-bottom:4px}
+.sheet__c button{margin-top:14px;width:100%;height:42px;border-radius:10px;border:0;background:#111;color:#fff;font-weight:600;cursor:pointer}
+.side{display:grid;gap:10px;align-content:start}
+.side .note b{font-size:14px}
+</style>
+<div class="duo">
+  <div>
+    <div class="ph" data-ph id="obPhone">
+      <div class="ph__bar"><span>9:41</span><span class="ph__isl"></span><span>5G</span></div>
+      <div class="ob">
+        <div class="ob__head"><span class="dots"><i class="dn"></i><i class="dn"></i><i class="ac"></i><i></i><i></i><i></i></span><span class="skip">Skip</span></div>
+        <h3>Link your accounts</h3>
+        <p class="ob__sub">Bring in your achievements and trophies. Tap one to set it up, or skip and do it later in Settings.</p>
+        <div id="rows"></div>
+        <div class="ob__foot"><p class="ob__fine">Checkpoint never sees your passwords.</p><button class="cta" type="button" id="cta">Continue</button></div>
+      </div>
+      <div class="sheet" id="sheet" aria-hidden="true"><div class="sheet__c"><div class="sheet__u" id="sheetUrl"></div><b id="sheetT"></b><span id="sheetS"></span><button type="button" id="sheetGo">Sign in</button></div></div>
+    </div>
+    <div class="duo__cap">Tap a platform. Only its steps open; the others stay closed.</div>
+  </div>
+  <div class="side">
+    <div class="note"><b>Steam and Xbox: one tap</b><span>The row opens to two short steps and one button. The sign-in happens on Steam’s or Xbox’s own page, then drops back to this step with the row marked as linked.</span></div>
+    <div class="note"><b>PlayStation: the longer one</b><span>PlayStation has no sign-in, so its steps appear only in its own row, one stage at a time: type your online ID, get a code, add it on the console, tap Check.</span></div>
+    <div class="note"><b>Nintendo: friend code only</b><span>Nintendo shares no achievements, so the row says so and just takes the 12-digit code for the profile.</span></div>
+    <div class="note"><b>No keyboard until asked</b><span>Opening PlayStation or Nintendo never raises the keyboard. It comes up when the field is tapped.</span></div>
+    <div class="note"><b>When the step is skipped entirely</b><span>If only Mobile or Retro were picked there is nothing to link, so onboarding goes straight to favorites. Turn all four off above to see the empty case.</span></div>
+  </div>
+</div>
+</section>
+</div>
+
+<script>
+const PAL = {"navy":{"n":"Navy","d":1,"a":["#060b38","#101062","#161c74","#f0f3fa","#99b0e3","#6b7995","#3381fe","#17df98","#c38dfe","#ffffff","#8ab7ff","#f5b50a"],"b":["#0a0f2c","#141b49","#1c2558","#efebe9","#9daac9","#71798a","#3572d7","#4ad292","#b98ae7","#ffffff","#8cafe9","#e3ae3b"]},"black":{"n":"Black","d":1,"a":["#000000","#0f0f11","#1a1a1d","#f5f5f7","#ababb6","#717179","#4b78fe","#08df99","#c18efe","#ffffff","#90acfd","#f5c542"],"b":["#070605","#131111","#1e1b1c","#f3ede8","#a9a4a8","#747173","#486dda","#47d293","#b88be7","#ffffff","#8fa5e7","#e5bd56"]},"forest":{"n":"Dark Green","d":1,"a":["#001910","#032a1c","#053a27","#edf6f0","#9bc1ac","#658373","#0db37d","#c1da03","#b495ff","#04130c","#15e2a0","#f2c94c"],"b":["#08170f","#14261b","#1c3526","#edede3","#a1b7a3","#6e8171","#39a776","#bdd034","#ad91e8","#04130c","#4bd599","#e3c15d"]},"purple":{"n":"Purple","d":1,"a":["#190034","#280252","#37006a","#f5f0fd","#bdabe4","#7c6da2","#7b4ffe","#18dbbf","#fe73b6","#ffffff","#b3a0ff","#f5c542"],"b":["#170729","#24123e","#311951","#f1e9ea","#b8a8cc","#7d7094","#7452e1","#4acfb3","#ed75a9","#ffffff","#ad9be9","#e5bd56"]},"ocean":{"n":"Ocean","d":1,"a":["#021a1e","#002b33","#053c48","#e8f6f7","#96c5cb","#64888e","#0eb5c8","#16e091","#a09efe","#031418","#1be0f3","#f2c94c"],"b":["#0b191a","#14282b","#1f383d","#eaece7","#9fbbbb","#6f8687","#3baab7","#4ad38c","#9c99e7","#031418","#4ed5e1","#e3c15d"]},"arcade":{"n":"Arcade","d":1,"a":["#050421","#100b44","#1a1460","#f4f7ff","#adbce3","#7482a8","#fe4399","#1bf0c9","#51c3fe","#1a0414","#fe7ebc","#ffe14d"],"b":["#060619","#121232","#1c1d48","#f3efed","#afb5cd","#7a829b","#eb4d8e","#52e3be","#61bae9","#1a0414","#ed7eaf","#f0d863"]},"volt":{"n":"Volt","d":1,"a":["#0a1104","#191f01","#252d01","#f4f7ec","#bac4a4","#848d74","#c6ff2e","#91c1fe","#ba92fd","#121800","#cbfa28","#ffd84d"],"b":["#0d1005","#1b1d07","#272a0d","#f2eee1","#b9bba0","#888b75","#b2de2f","#93b9ea","#b28ee6","#121800","#b8dc2f","#f0cf61"]},"cherry":{"n":"Cherry","d":1,"a":["#220011","#3a0120","#4d012e","#fdf1f5","#e0afc1","#9c7284","#ff5c8a","#0ee189","#b893ff","#2a0712","#fe9bb5","#ffcf5c"],"b":["#1e040e","#320d1c","#421328","#f7eae6","#d4adb4","#98757f","#ec6082","#49d485","#b08fe8","#2a0712","#ef98ab","#efc76a"]},"light":{"n":"Light","d":0,"a":["#edf2fd","#ffffff","#e3ecff","#111827","#4d5b75","#767e90","#135cfe","#0d7a55","#7f24fd","#ffffff","#0e42ef","#d09200"],"b":["#eceaec","#fef9f3","#e4e5ec","#181d28","#525b6c","#7a7e89","#2763eb","#2a7855","#7d3bea","#ffffff","#1c4cdc","#cb942c"]},"sky":{"n":"Light Blue","d":0,"a":["#c2dffe","#d1e7fe","#abd4fd","#0b2340","#385579","#556e8b","#0061d7","#098066","#5f1ffe","#ffffff","#0355be","#d09200"],"b":["#c8d6e6","#d7e0ea","#b5cce2","#16283f","#41556e","#5d6d81","#2064c8","#187057","#5e38ea","#ffffff","#1d58b0","#cb942c"]},"pink":{"n":"Light Pink","d":0,"a":["#fec8da","#fed6e3","#feb5ce","#35121f","#7d4052","#885c6b","#d20660","#0e8069","#7b1cf3","#ffffff","#ad0353","#d09200"],"b":["#efc6cc","#f4d4d7","#ecb6c1","#391922","#78454f","#855f67","#ca2960","#176d57","#7632de","#ffffff","#a62052","#cb942c"]},"cream":{"n":"Cream","d":0,"a":["#f5ecd7","#f8f1e1","#ebdfc6","#2a2217","#62563f","#73674f","#035a9e","#0b7c37","#952a8d","#ffffff","#0e4e86","#b98309"],"b":["#efe4d0","#f5ebda","#e5d8c1","#2f271b","#625640","#736750","#1e5b94","#2a7a3b","#913486","#ffffff","#1f4f7d","#b58529"]},"lavender":{"n":"Lavender","d":0,"a":["#e5dafd","#ece3fe","#d8c9fd","#1e1433","#554675","#665a82","#701af7","#037a64","#be007e","#ffffff","#5d23d3","#b98309"],"b":["#e0d4e6","#eadfeb","#d4c5e3","#231a33","#56486b","#675b78","#6e35e4","#1f715b","#b7247a","#ffffff","#5c33c3","#b58529"]},"sage":{"n":"Sage","d":0,"a":["#d1e7c4","#dcedd3","#bbdca8","#16241a","#415846","#5a6e5e","#0b6f3c","#026fa6","#9828a2","#ffffff","#066033","#9c7308"],"b":["#d3dcbf","#dfe5cd","#c0d1a8","#1e281d","#475644","#606c5c","#266d3d","#1f6a98","#943599","#ffffff","#1f5e34","#997423"]},"lemonade":{"n":"Lemonade","d":0,"a":["#feed5e","#fef286","#f6e00d","#1c1a0b","#4d471c","#5e5830","#3c07d8","#0a7a55","#bc037b","#ffffff","#3015b3","#8a6a00"],"b":["#f4e485","#f8eb9f","#ebd867","#221e0f","#4e4622","#5f5734","#3b27c6","#267653","#b52577","#ffffff","#3026a4","#876b1c"]},"paper":{"n":"Paper","d":0,"a":["#f4f3f0","#ffffff","#e7e5e0","#161616","#525252","#6c6c6c","#1a1a1a","#076d42","#870ec1","#ffffff","#1a1a1a","#a67c00"],"b":["#f1ebe3","#fef9f3","#e4ded5","#1c1a19","#54524e","#6f6c68","#22211f","#246b42","#8328b3","#ffffff","#22211f","#a37d23"]}};
+const KEYS = ['base','surf','surf2','text','mut','dim','pri','rev','jou','onp','ink','gold'];
+const ORDER = Object.keys(PAL);
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+let state = { theme: 'navy', look: 'b', picks: { psn: 1, xbox: 1, nintendo: 1, steam: 1 }, rows: {}, open: null };
+
+function lineFor(t){ return PAL[t].d ? 'rgba(200,205,225,.13)' : 'rgba(40,30,20,.13)'; }
+function paint(el, theme, look){
+  const vals = PAL[theme][look];
+  KEYS.forEach((k, i) => el.style.setProperty('--t-' + k, vals[i]));
+  el.style.setProperty('--t-line', lineFor(theme));
+}
+
+/* ----- theme chips, swatch grid, home previews ----- */
+const chips = $('#chips'), grid = $('#grid'), duo = $('#homeDuo');
+ORDER.forEach((t, i) => {
+  if (i === 8) chips.insertAdjacentHTML('beforeend', '<span class="chips__gap"></span>');
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'chip'; b.dataset.theme = t;
+  b.innerHTML = '<i></i>' + PAL[t].n;
+  chips.append(b);
+  const a = PAL[t].a, n = PAL[t].b;
+  const s = document.createElement('button');
+  s.type = 'button'; s.className = 'sw'; s.dataset.theme = t;
+  s.innerHTML = `<div class="sw__row"><div class="sw__h" style="background:${a[0]};--p:${a[6]};--r:${a[7]}"></div><div class="sw__h" style="background:${n[0]};--p:${n[6]};--r:${n[7]}"></div></div><div class="sw__n">${PAL[t].n}<span>${PAL[t].d ? 'dark' : 'light'}</span></div>`;
+  grid.append(s);
+});
+const tpl = $('#homeTpl');
+const homeA = tpl.content.firstElementChild.cloneNode(true), homeB = tpl.content.firstElementChild.cloneNode(true);
+homeA.classList.add('only-wide');
+duo.append(homeA, homeB);
+
+function render(){
+  const { theme, look } = state;
+  $$('.chip').forEach(c => {
+    c.setAttribute('aria-pressed', c.dataset.theme === theme);
+    const v = PAL[c.dataset.theme][look];
+    c.firstElementChild.style.background = v[0];
+    c.firstElementChild.style.setProperty('--dot', v[6]);
+  });
+  $$('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.look === look));
+  // wide: Now on the left, Warmer on the right. Narrow: one phone that follows the toggle.
+  const wide = matchMedia('(min-width:760px)').matches;
+  paint($('[data-ph]', homeA), theme, 'a');
+  $('[data-cap]', homeA).textContent = PAL[theme].n + ' · now';
+  paint($('[data-ph]', homeB), theme, wide ? 'b' : look);
+  $('[data-cap]', homeB).textContent = PAL[theme].n + (wide || look === 'b' ? ' · warmer' : ' · now');
+  paint($('#obPhone'), theme, look);
+  save();
+}
+chips.addEventListener('click', e => { const c = e.target.closest('.chip'); if (c) { state.theme = c.dataset.theme; render(); } });
+grid.addEventListener('click', e => { const c = e.target.closest('.sw'); if (c) { state.theme = c.dataset.theme; render(); $('#themes').scrollIntoView({ behavior: 'smooth', block: 'start' }); } });
+$$('.seg button').forEach(b => b.addEventListener('click', () => { state.look = b.dataset.look; render(); }));
+matchMedia('(min-width:760px)').addEventListener('change', render);
+
+/* ----- Link your accounts ----- */
+const IC = {
+  steam: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
+  pad: '<svg class="i" viewBox="0 0 24 24"><path d="M7 8h10a4 4 0 0 1 4 4l-1 5a2 2 0 0 1-3.4 1L15 16H9l-1.6 2A2 2 0 0 1 4 17l-1-5a4 4 0 0 1 4-4z"/><path d="M8 11v3M6.5 12.5h3M16 12h.01M18 14h.01"/></svg>',
+  ntd: '<svg class="i" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="4"/><path d="M12 3v18"/><circle cx="8" cy="9" r="1"/><circle cx="16" cy="15" r="1"/></svg>',
+  chev: '<svg class="i" viewBox="0 0 24 24" style="width:14px;height:14px"><path d="m9 6 6 6-6 6"/></svg>',
+  check: '<svg class="i" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>'
+};
+const P = {
+  steam: { name: 'Steam', icon: IC.steam, idle: 'Sign in on Steam', handle: 'ember_fox', done: 'Synced just now · 212 games',
+    url: 'steamcommunity.com', sheetT: 'Sign in through Steam', sheetS: 'Checkpoint will get your public profile and games. Not your password.' },
+  xbox: { name: 'Xbox', icon: IC.pad, idle: 'Sign in with Xbox', handle: 'EmberFox', done: 'Synced just now · 148 games',
+    url: 'login.live.com', sheetT: 'Sign in with Xbox', sheetS: 'Checkpoint will get your gamertag and achievements. Not your password.' },
+  psn: { name: 'PlayStation', icon: IC.pad, idle: 'Use your PSN ID', handle: 'ember-fox', done: 'Synced just now · 96 games' },
+  nintendo: { name: 'Nintendo', icon: IC.ntd, idle: 'Add your friend code', done: 'Shown on your profile' }
+};
+const LIST = ['steam', 'psn', 'xbox', 'nintendo'];
+const rowsEl = $('#rows');
+const st = id => state.rows[id] || (state.rows[id] = { s: 'idle', v: '' });
+
+function body(id){
+  const r = st(id);
+  if (r.s === 'linked') return id === 'nintendo'
+    ? `<p class="need" style="margin:0">Friend code ${r.v}. Change or remove it any time in Settings.</p>`
+    : `<p class="need" style="margin:0">${P[id].done}. Manage it any time in Settings › Connected accounts.</p>`;
+  if (id === 'steam' || id === 'xbox') {
+    const busy = r.s === 'busy' || r.s === 'sync';
+    const steps = id === 'steam'
+      ? ['<b>Sign in on Steam’s own page.</b> It opens over Checkpoint.', '<b>You come straight back here.</b> Your games and achievements sync on their own.']
+      : ['<b>Sign in with your Microsoft account</b> on Xbox’s own page.', '<b>You come straight back here.</b> Your achievements sync on their own.'];
+    const need = id === 'steam'
+      ? 'Needs <b>Game details</b> set to Public. <u>Open Steam privacy settings</u>'
+      : 'Needs your game history visible to everyone. <u>Xbox privacy settings</u>';
+    return `<ol class="st">${steps.map(s => `<li>${s}</li>`).join('')}</ol><p class="need">${need}</p>
+      <button class="btn" type="button" data-act="signin" ${busy ? 'disabled' : ''}>${busy ? `<span class="spin"></span>${r.s === 'sync' ? (id === 'steam' ? 'Syncing your games…' : 'Syncing your achievements…') : 'Connecting…'}` : P[id].idle}</button>`;
+  }
+  if (id === 'psn') {
+    if (r.s === 'idle') return `<ol class="st"><li><b>Type your online ID.</b> PlayStation has no sign-in for apps, so we check it is yours with a short code.</li></ol>
+      <input class="fld" id="f-psn" placeholder="Your online ID" autocomplete="off" autocapitalize="none" spellcheck="false" value="${r.v}">
+      <button class="btn" type="button" data-act="code">Get my code</button>`;
+    const busy = r.s === 'sync';
+    return `<div class="code"><span>CP-7K2M</span><button type="button" data-act="copy">Copy</button></div>
+      <ol class="st" style="margin-top:12px"><li>On your PS5, select your profile picture, then <b>Profile</b>.</li><li>Choose <b>Edit profile</b>, then <b>About me</b>. Type the code and save.</li><li>Come back and tap <b>Check</b>. You can remove the code once you’re linked.</li></ol>
+      <p class="need">Set Trophies to Anyone in your PlayStation privacy settings.</p>
+      <button class="btn" type="button" data-act="check" ${busy ? 'disabled' : ''}>${busy ? '<span class="spin"></span>Syncing your trophies…' : 'Check'}</button>
+      <button class="btn btn--quiet" type="button" data-act="back">Use a different online ID</button>`;
+  }
+  return `<ol class="st"><li><b>Nintendo doesn’t share achievements</b>, so there is nothing to sync. Add your friend code and it shows on your profile.</li></ol>
+    <input class="fld" id="f-ntd" inputmode="numeric" placeholder="SW-0000-0000-0000" autocomplete="off" value="${r.v}">
+    <button class="btn" type="button" data-act="savecode">Save friend code</button>`;
+}
+function sub(id){
+  const r = st(id);
+  if (r.s === 'linked') return id === 'nintendo' ? r.v : P[id].handle;
+  if (r.s === 'busy') return 'Connecting…';
+  if (r.s === 'sync') return id === 'psn' ? 'Syncing your trophies…' : id === 'steam' ? 'Syncing your games…' : 'Syncing your achievements…';
+  if (id === 'psn' && r.s === 'code') return 'Waiting for your code';
+  return P[id].idle;
+}
+function drawRows(keep){
+  const shown = LIST.filter(id => state.picks[id]);
+  if (!shown.length) {
+    rowsEl.innerHTML = '<div class="empty">Nothing to link for Mobile or Retro. In the app this step would not appear at all, and onboarding would go straight to “Your 4 favorites”.</div>';
+    return;
+  }
+  if (!keep || !$('.rows', rowsEl)) {
+    rowsEl.innerHTML = '<div class="rows">' + shown.map(id => `<div class="row" data-id="${id}"><button class="row__top" type="button" aria-expanded="false"><span class="row__ic">${P[id].icon}</span><span><div class="row__t">${P[id].name}</div><div class="row__s"></div></span><span class="row__go"></span></button><div class="row__body"><div class="row__in"><div class="row__pad"></div></div></div></div>`).join('') + '</div>';
+  }
+  $$('.row', rowsEl).forEach(el => {
+    const id = el.dataset.id, r = st(id), open = state.open === id;
+    el.dataset.state = r.s;
+    el.toggleAttribute('data-open', open);
+    $('.row__top', el).setAttribute('aria-expanded', open);
+    $('.row__s', el).textContent = sub(id);
+    $('.row__go', el).innerHTML = r.s === 'linked' ? `<span class="tick">${IC.check}</span>` : `Connect${IC.chev}`;
+    const pad = $('.row__pad', el), next = body(id);
+    if (pad.dataset.html !== next) { pad.innerHTML = next; pad.dataset.html = next; }
+  });
+  const n = shown.filter(id => st(id).s === 'linked').length;
+  $('#cta').textContent = 'Continue';
+  $('.ob__fine').textContent = n ? `${n} linked. You can add the rest later in Settings.` : 'Checkpoint never sees your passwords.';
+}
+function later(ms, fn){ setTimeout(fn, ms); }
+let sheetFor = null;
+rowsEl.addEventListener('click', e => {
+  const row = e.target.closest('.row'); if (!row) return;
+  const id = row.dataset.id, r = st(id);
+  if (e.target.closest('.row__top')) { state.open = state.open === id ? null : id; drawRows(true); save(); return; }
+  const act = e.target.closest('[data-act]')?.dataset.act; if (!act) return;
+  if (act === 'signin') {
+    sheetFor = id; $('#sheetUrl').textContent = P[id].url; $('#sheetT').textContent = P[id].sheetT; $('#sheetS').textContent = P[id].sheetS;
+    $('#sheet').toggleAttribute('data-on', true);
+  }
+  if (act === 'code') { r.v = ($('#f-psn').value || '').trim() || 'ember-fox'; r.s = 'code'; drawRows(true); }
+  if (act === 'back') { r.s = 'idle'; drawRows(true); }
+  if (act === 'copy') { const b = e.target.closest('button'); navigator.clipboard?.writeText('CP-7K2M').catch(() => {}); b.textContent = 'Copied'; later(1200, () => { b.textContent = 'Copy'; }); }
+  if (act === 'check') { r.s = 'sync'; drawRows(true); later(1500, () => { r.s = 'linked'; state.open = null; drawRows(true); save(); }); }
+  if (act === 'savecode') {
+    const d = ($('#f-ntd').value || '').replace(/\D/g, '').padEnd(12, '0').slice(0, 12);
+    r.v = `SW-${d.slice(0,4)}-${d.slice(4,8)}-${d.slice(8)}`; r.s = 'linked'; state.open = null; drawRows(true);
+  }
+  save();
+});
+$('#sheetGo').addEventListener('click', () => {
+  const id = sheetFor, r = st(id);
+  $('#sheet').removeAttribute('data-on');
+  r.s = 'busy'; drawRows(true);
+  later(900, () => { r.s = 'sync'; drawRows(true); });
+  later(2400, () => { r.s = 'linked'; state.open = null; drawRows(true); save(); });
+});
+$('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') e.currentTarget.removeAttribute('data-on'); });
+$('#picks').addEventListener('click', e => {
+  const b = e.target.closest('[data-pick]'); if (!b) return;
+  const id = b.dataset.pick; state.picks[id] = state.picks[id] ? 0 : 1;
+  if (state.open === id) state.open = null;
+  b.setAttribute('aria-pressed', !!state.picks[id]); drawRows(false); save();
+});
+$('#reset').addEventListener('click', () => { state.rows = {}; state.open = null; drawRows(false); save(); });
+
+/* keep the mockup's state through a republish */
+function save(){ window.claude?.hot?.snapshot?.(() => state); }
+function start(d){
+  if (d && d.theme && PAL[d.theme]) state = Object.assign(state, d);
+  Object.values(state.rows).forEach(r => { if (r.s === 'busy' || r.s === 'sync') r.s = 'idle'; });
+  $$('[data-pick]').forEach(b => b.setAttribute('aria-pressed', !!state.picks[b.dataset.pick]));
+  render(); drawRows(false);
+}
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+</script>
+</body>
+</html>
