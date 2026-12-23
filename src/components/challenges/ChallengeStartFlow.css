@@ -476,7 +476,10 @@
 .ccf-rulebox .ccf-rule {
   min-height: var(--space-48);
   padding: 0 var(--space-12);
-  border: 0.5px solid var(--theme-line);
+  /* A full pixel, not a hairline. This box rides the keyboard on a
+     transform, and at a fractional offset a 0.5px top edge all but
+     vanished while the bottom one stayed. */
+  border: 1px solid var(--theme-line);
   border-radius: var(--radius-md);
   background: var(--bg-surface);
   box-sizing: border-box;
@@ -533,7 +536,7 @@
   gap: var(--space-8);
   min-height: var(--space-48);
   padding: 0 var(--space-12);
-  border: 0.5px solid var(--theme-line);
+  border: 1px solid var(--theme-line);
   border-radius: var(--radius-md);
   background: var(--bg-surface);
   color: var(--text-tertiary);

@@ -36,16 +36,26 @@ const COVER_TOKEN_WIDTH = {
 /**
  * Pick the IGDB cover token for a CSS display width (px).
  *
- * Requests 2× that width for retina, then the smallest portrait token
- * that still covers it. A 92px library cell (2× = 184) stays on
- * t_cover_big (264) instead of stepping up to t_cover_big_2x (528).
+ * Requests the width in real device pixels (2× at least, 3× on the phones
+ * that have it), then the smallest portrait token that still covers it.
+ * This used to assume 2×: on a 3× iPhone a ~118px Library cell is 354
+ * device pixels wide, so t_cover_big (264) was stretched by a third and
+ * the covers went soft. That cell now steps up to t_cover_big_2x (528);
+ * anything up to 88px wide still fits t_cover_big.
  * Never uses t_thumb, t_cover_small, t_720p, or t_1080p for cover art.
  *
  * @param {number} displayWidthPx
  * @returns {string} token suffix without `t_`
  */
+/** Device pixels per CSS pixel, held between 2 and 3. */
+function coverPixelRatio() {
+  const dpr = typeof window !== 'undefined' ? Number(window.devicePixelRatio) : 0
+  if (!Number.isFinite(dpr) || dpr <= 2) return 2
+  return Math.min(3, dpr)
+}
+
 export function coverSizeForDisplay(displayWidthPx) {
-  const need = Math.max(0, Number(displayWidthPx) || 0) * 2
+  const need = Math.max(0, Number(displayWidthPx) || 0) * coverPixelRatio()
   if (need <= COVER_TOKEN_WIDTH.cover_big) return 'cover_big'
   return 'cover_big_2x'
 }

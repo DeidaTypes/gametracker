@@ -2,8 +2,9 @@
 
 import { coverSizeForDisplay, IGDB_COVER_TOKENS, rewriteCoverToken } from './igdbImage'
 
-/** CSS width of a phone 3-up Library / List cover cell. */
-export const GRID_COVER_DISPLAY_PX = 92
+/** CSS width of a phone 3-up Library / List cover cell (about 118px on a
+ *  393px-wide phone: the page minus its padding and two gaps, over three). */
+export const GRID_COVER_DISPLAY_PX = 118
 
 // Size (px, the larger of width/height as rendered) → IGDB token suffix.
 // Smallest portrait token that covers 2× the display width. Never

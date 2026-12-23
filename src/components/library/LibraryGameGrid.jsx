@@ -69,7 +69,7 @@ export function LibraryGameCard({
               alt=""
               className="lib-cov-img"
               width={GRID_COVER_DISPLAY_PX}
-              height={138}
+              height={Math.round(GRID_COVER_DISPLAY_PX * 1.5)}
               draggable={false}
               onError={(e) => { e.target.src = COVER_FALLBACK }}
               {...coverLoadingProps(priorityIndex, 9)}
