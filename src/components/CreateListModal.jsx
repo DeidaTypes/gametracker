@@ -123,17 +123,14 @@ function CreateListModal({ isOpen, onClose, onCreate }) {
   // the click returns, so iOS treats the focus as part of that tap and the
   // keyboard rises with the card. No timer, and no wait for the enter
   // animation (keyboardOnOpen on the shell opts out of that hold).
+  //
+  // The same holds between the steps: Next and Back move the focus straight
+  // from one field to the other inside the tap, so the keyboard stays where
+  // it is. A timer here let the keyboard start down and come back up.
   useLayoutEffect(() => {
     if (!isOpen) return
-    nameInputRef.current?.focus()
-  }, [isOpen])
-
-  // Autofocus the search field whenever step 2 becomes active.
-  useEffect(() => {
-    if (isOpen && step === 2) {
-      const t = setTimeout(() => searchInputRef.current?.focus(), 80)
-      return () => clearTimeout(t)
-    }
+    if (step === 2) searchInputRef.current?.focus()
+    else nameInputRef.current?.focus()
   }, [isOpen, step])
 
   /* ─── Debounced game search ───────────────────────────────────────────────── */
@@ -260,6 +257,11 @@ function CreateListModal({ isOpen, onClose, onCreate }) {
       ariaLabel={step === 1 ? 'Create a list' : `Add games to ${trimmedName || 'list'}`}
       maxWidth={400}
       className="clm-card"
+      // One fixed size for both steps, set for the space above the keyboard.
+      // The keyboard only slides the box, and a tap inside it (adding a game)
+      // no longer drops the keyboard. Before, the box hugged its contents and
+      // re-centred on every add, every search and every keyboard change.
+      steady="fill"
       keyboardOnOpen
     >
       {step === 1 ? (
@@ -380,12 +382,17 @@ function CreateListModal({ isOpen, onClose, onCreate }) {
           {/* ── Scrollable body ─────────────────────────────────────────────── */}
           <div className="clm-body cm-scroll">
             {/* Picked games — pinned horizontal strip, tap-to-remove */}
-            {(selectedGames.length > 0 || stripClosing) && (
+            {/* Always here, at one height, so the first game added does not
+                push the results down. */}
+            {(
               <div className="clm-selected-section">
                 <p className="clm-selected-label">
                   In this list&thinsp;·&thinsp;{selectedGames.length}
                 </p>
                 <div className="clm-selected-strip" ref={stripRef}>
+                  {selectedGames.length === 0 && !stripClosing ? (
+                    <p className="clm-selected-empty">Games you add show up here</p>
+                  ) : null}
                   <AnimatePresence initial={false} onExitComplete={() => setStripClosing(false)}>
                     {selectedGames.map((game) => (
                       <motion.div
@@ -422,10 +429,9 @@ function CreateListModal({ isOpen, onClose, onCreate }) {
               </div>
             )}
 
-            {/* Status lines */}
-            {isSearching && (
-              <p className="clm-status" aria-live="polite">Searching…</p>
-            )}
+            {/* Status lines. "Searching…" is not one of them: it takes the
+                place of the Results label below, so nothing moves while a
+                search runs. */}
             {searchError && (
               <p className="clm-status clm-status--error">{searchError}</p>
             )}
@@ -438,9 +444,11 @@ function CreateListModal({ isOpen, onClose, onCreate }) {
               )}
 
             {/* Results — row list: cover + title + year/dev + add/added toggle */}
-            {searchResults.length > 0 && (
+            {(searchResults.length > 0 || isSearching) && (
               <div className="clm-row-list-section">
-                <p className="clm-selected-label">Results</p>
+                <p className="clm-selected-label" aria-live="polite">
+                  {isSearching ? 'Searching…' : 'Results'}
+                </p>
                 <div className="clm-row-list" role="list">
                   {searchResults.map((game) => {
                     const isSelected = !!selectedGames.find((g) => g.id === game.id)

@@ -767,6 +767,15 @@
   flex-direction: column;
   gap: var(--spacing-md);
   padding: var(--spacing-lg);
+  /* The box is one fixed height (CenteredModal steady="fill"): the
+     description takes the spare room and the footer sits at the bottom. */
+  flex: 1;
+  min-height: 0;
+}
+
+.clm-step1 .clm-desc-input {
+  flex: 1;
+  min-height: var(--space-48);
 }
 
 .clm-eyebrow {
@@ -1133,6 +1142,21 @@
   flex-wrap: nowrap;
 }
 
+/* One cover tall whether or not anything has been added yet. */
+.clm-selected-strip {
+  min-height: calc(72px + var(--space-12) + var(--spacing-xs));
+  align-items: flex-start;
+}
+
+.clm-selected-empty {
+  align-self: center;
+  margin: 0;
+  color: var(--color-text-tertiary);
+  font-family: var(--font-body);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
 .clm-selected-strip::-webkit-scrollbar {
   height: 4px;
 }
@@ -1145,14 +1169,14 @@
 .clm-selected-thumb {
   position: relative;
   flex-shrink: 0;
-  width: 64px;
+  width: 48px;
   /* Margin, not flex gap, so the space closes with the cover when it leaves. */
   margin-right: var(--spacing-xs);
 }
 
 .clm-selected-img {
-  width: 64px;
-  height: 96px;
+  width: 48px;
+  height: 72px;
   object-fit: cover;
   border-radius: var(--radius-md);
   border: 1px solid var(--color-border);
