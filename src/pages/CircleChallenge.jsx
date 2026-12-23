@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ChevronLeft, MoreHorizontal, Trophy } from 'lucide-react'
+import { ChevronLeft, Flag, MoreHorizontal, Trophy } from 'lucide-react'
 import EmptyState from '../components/EmptyState'
 import MenuSheet from '../components/MenuSheet'
 import PullToRefresh from '../components/PullToRefresh'
+import ReportSheet from '../components/ReportSheet'
 import { useConfirmSheet } from '../components/ConfirmSheet'
 import { showToast } from '../components/Toast'
 import ChallengeLive from '../components/challenges/ChallengeLive'
@@ -58,6 +59,7 @@ function CircleChallenge() {
   const [problem, setProblem] = useState(null)
   const [item, setItem] = useState(null)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
   const [inviteOpen, setInviteOpen] = useState(false)
   const [replayOpen, setReplayOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -231,6 +233,18 @@ function CircleChallenge() {
       onClick: () => leaveOrEnd(false),
     })
   }
+  // Anyone who can see a challenge can report it, running or finished, as
+  // with every other kind of content. Its creator cannot report their own.
+  // Three reports hide it from everyone but the creator until it is reviewed
+  // (private.challenge_can_see / challenge_can_view).
+  if (item && !item.isCreator) {
+    if (menuItems.length > 0) menuItems.push({ divider: true })
+    menuItems.push({
+      icon: <Flag size={18} />,
+      label: 'Report challenge',
+      onClick: () => setReportOpen(true),
+    })
+  }
 
   return (
     <PullToRefresh onRefresh={refresh}>
@@ -282,6 +296,14 @@ function CircleChallenge() {
           items={menuItems}
         />
         {confirmSheet}
+        {item && (
+          <ReportSheet
+            isOpen={reportOpen}
+            onClose={() => setReportOpen(false)}
+            contentType="challenge"
+            contentId={item.id}
+          />
+        )}
         {item && (
           <ChallengeInviteBox
             isOpen={inviteOpen}

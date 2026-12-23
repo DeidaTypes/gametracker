@@ -36,6 +36,7 @@ const KIND_LABELS = {
   answer: 'Answer',
   post: 'Post',
   post_reply: 'Post reply',
+  challenge: 'Challenge',
 }
 
 const DONE_TOASTS = {
