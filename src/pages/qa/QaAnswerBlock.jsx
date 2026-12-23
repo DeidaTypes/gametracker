@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import { Link } from 'react-router-dom'
-import { Check, MoreHorizontal, ThumbsUp } from 'lucide-react'
+import { Check, ChevronRight, MoreHorizontal, ThumbsUp } from 'lucide-react'
 import Avatar from '../../components/Avatar'
 import { displayNameFor, qaTimeAgo } from './qaFormat'
 import QaSpoilerBlock from './QaSpoilerBlock'
@@ -34,7 +34,8 @@ function PersonRow({ user, userId, deleted, timeLabel, credibility, you = false,
       )}
       <span className="qa-person__col">
         <span className={`qa-person__name${deleted ? ' qa-person__name--dim' : ''}`}>
-          {name}
+          <span className="qa-person__handle">{name}</span>
+          {to ? <ChevronRight className="qa-person__go" size={14} strokeWidth={2.4} aria-hidden="true" /> : null}
           {you ? <span className="qa-person__you"> · you</span> : null}
         </span>
         <span className="qa-person__time">{timeLabel}</span>

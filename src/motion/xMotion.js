@@ -25,9 +25,9 @@ export const MOTION = {
   // Tab switch (AnimatedRoutes, --motion-tab-in / -rise / -leave): the outgoing
   // tab is gone on the same frame the incoming one starts, which fades in over
   // tabIn and rises tabRise px. Reduce Motion: same fade, no rise.
-  tabIn: 200,
-  tabRise: 6,
-  tabLeave: 120, // the outgoing tab dissolving under the incoming one (--motion-tab-leave)
+  tabIn: 280,
+  tabRise: 10,
+  tabLeave: 160, // the outgoing tab dissolving under the incoming one (--motion-tab-leave)
   segOut: 140,
   segIn: 240,
   segRise: 6,

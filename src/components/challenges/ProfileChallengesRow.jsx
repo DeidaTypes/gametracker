@@ -35,7 +35,7 @@ function resultTone(item) {
  * one segment per recent challenge, newest first from the top, filled for a
  * win and half-filled for a top-three finish. Wins sit in the middle.
  */
-function RecordRing({ finished, wins }) {
+function RecordRing({ finished, wins, played }) {
   const list = (finished || []).slice(0, SLOTS)
   const gap = list.length > 1 ? 5 : 0
   const seg = list.length > 0 ? CIRC / list.length - gap : 0
@@ -60,7 +60,7 @@ function RecordRing({ finished, wins }) {
         ))}
       </svg>
       <span className="pcr-ring__mid">
-        {wins > 0 ? wins : <Flag size={16} />}
+        {wins > 0 ? wins : played > 0 ? played : <Flag size={16} />}
       </span>
     </span>
   )
@@ -150,7 +150,7 @@ function ProfileChallengesRow({ userId, isOwnProfile = false, hairline = true })
         onClick={open}
         aria-label={`${headline}. ${sub}`}
       >
-        <RecordRing finished={empty ? [] : finished} wins={empty ? 0 : wins} />
+        <RecordRing finished={empty ? [] : finished} wins={empty ? 0 : wins} played={empty ? 0 : played} />
         <span className="profile-challenge__info">
           <span className="profile-challenge__headline">{headline}</span>
           {status === 'loading' && !data ? (

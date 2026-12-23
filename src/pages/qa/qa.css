@@ -984,6 +984,31 @@ body[data-reduce-motion='true'] .qa-swap-in {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* A name that opens a profile is drawn as one: accent ink and a chevron. */
+a.qa-person__who .qa-person__name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--theme-primary-ink);
+}
+
+.qa-person__handle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.qa-person__go {
+  display: block;
+  flex: none;
+  color: var(--text-tertiary);
+}
+
+a.qa-person__who .qa-person__you {
+  flex: none;
+  white-space: pre;
+}
+
 .qa-person__who:focus-visible {
   outline: 2px solid var(--color-border-focus);
   outline-offset: 2px;

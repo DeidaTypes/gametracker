@@ -728,9 +728,9 @@ body[data-larger-text='true'] {
   --motion-tab-out: 200ms;
   /* Tab switch: the outgoing tab is hidden on the frame the incoming one
      starts (leave: 0ms); the incoming tab fades in and rises. */
-  --motion-tab-in: 200ms;
-  --motion-tab-rise: 6px;
-  --motion-tab-leave: 120ms;
+  --motion-tab-in: 280ms;
+  --motion-tab-rise: 10px;
+  --motion-tab-leave: 160ms;
   --motion-seg-out: 140ms;
   --motion-seg-in: 240ms;
   --motion-seg-rise: 6px;

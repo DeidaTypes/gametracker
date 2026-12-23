@@ -43,6 +43,7 @@ export default function LevelRing({
   photoSize,
   progress = null,
   glint = false,
+  centered = false,
 }) {
   const { reduced } = useMotionPreference()
   const tier = tierFor(level)
@@ -65,7 +66,10 @@ export default function LevelRing({
 
   const showGlow = tier.key === 'platinum' || tier.key === 'diamond'
   const showGlint = glint && tier.key === 'diamond' && !reduced
-  const ringInset = -(size - photoSize) / 2
+  // `centered` (Avatar): placed on the middle of the wrapper, which hugs the
+  // photo, so a photoSize that is a hair off can change the ring's size but
+  // never push it to one side. Other callers keep the measured inset.
+  const ringInset = centered ? `calc(50% - ${size / 2}px)` : -(size - photoSize) / 2
 
   return (
     <span

@@ -23,8 +23,10 @@
   stroke: color-mix(in srgb, var(--text-primary) 10%, transparent);
 }
 
+/* A challenge you finished without placing (a solo run included) still
+   counts on the ring, in a quiet tone. */
 .pcr-ring__seg {
-  stroke: transparent;
+  stroke: color-mix(in srgb, var(--text-primary) 34%, transparent);
 }
 
 .pcr-ring__seg--win {

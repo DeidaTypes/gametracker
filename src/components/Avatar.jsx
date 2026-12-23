@@ -79,7 +79,10 @@ function Avatar({
   useLayoutEffect(() => {
     const el = photoRef.current
     if (!el) return
-    const w = el.getBoundingClientRect().width
+    // The layout width, not getBoundingClientRect: that one is scaled by any
+    // transform in flight (a box popping in, a sheet rising), which made the
+    // ring a little too small and left it off centre around the photo.
+    const w = el.offsetWidth || el.getBoundingClientRect().width
     if (w > 0) {
       setPhotoSize((prev) => (Math.abs(prev - w) < 0.5 ? prev : w))
     }
@@ -114,7 +117,7 @@ function Avatar({
     <span className={`avatar-ringed${className ? ` ${className}` : ''}`}>
       {photo}
       {showRing && (
-        <LevelRing level={level} progress={null} photoSize={photoSize} />
+        <LevelRing level={level} progress={null} photoSize={photoSize} centered />
       )}
     </span>
   )

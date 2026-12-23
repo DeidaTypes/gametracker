@@ -1008,10 +1008,8 @@ export function ChallengeInviteBox({ isOpen, onClose, challengeId, onInvited }) 
     }
   }
 
-  useLayoutEffect(() => {
-    if (!isOpen) return
-    inputRef.current?.focus()
-  }, [isOpen])
+  // No focus on open: the circle is right there to tap. The keyboard comes
+  // up only when the search field is tapped, and then just slides the box.
 
   const send = async () => {
     if (pending || people.length === 0) return
@@ -1034,7 +1032,6 @@ export function ChallengeInviteBox({ isOpen, onClose, challengeId, onInvited }) 
       ariaLabel="Invite more"
       maxWidth={400}
       steady="fill"
-      keyboardOnOpen
       className="ccf-card"
     >
       <div className="ccf-bar">

@@ -399,7 +399,14 @@
 /* Text fields never show the browser's focus box. The field that holds the
    caret takes the theme accent on its own border instead. */
 .ccf-rule,
-.ccf-token__in {
+.ccf-token__in,
+.ccf-find__in {
+  /* iOS paints its own inner shadow along the top of a text field, which
+     read as the box fading out at the top. */
+  -webkit-appearance: none;
+  appearance: none;
+  box-shadow: none;
+  background-clip: padding-box;
   outline: none;
   -webkit-tap-highlight-color: transparent;
   caret-color: var(--theme-primary);
