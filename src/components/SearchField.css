@@ -113,40 +113,6 @@
   z-index: 1;
 }
 
-.sfield__icon {
-  transition: opacity 160ms var(--ease-fade);
-}
-
-.sfield__spin {
-  position: absolute;
-  left: var(--space-16);
-  top: 50%;
-  width: 16px;
-  height: 16px;
-  margin: -8px 0 0 1px;
-  box-sizing: border-box;
-  border: 2px solid color-mix(in srgb, var(--text-primary) 18%, transparent);
-  border-top-color: var(--accent);
-  border-radius: var(--radius-full);
-  opacity: 0;
-  pointer-events: none;
-  z-index: 1;
-  transition: opacity 160ms var(--ease-fade);
-}
-
-.sfield--busy .sfield__icon {
-  opacity: 0;
-}
-
-.sfield--busy .sfield__spin {
-  opacity: 1;
-  animation: sfield-spin 700ms linear infinite;
-}
-
-@keyframes sfield-spin {
-  to { transform: rotate(360deg); }
-}
-
 .sfield__input {
   display: block;
   width: 100%;
@@ -317,10 +283,6 @@ img.sfield__cover:not([data-in]) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sfield--busy .sfield__spin {
-    animation: none;
-  }
-
   .sfield__clear {
     transform: translateY(-50%);
     transition: opacity var(--motion-reduced-fade) var(--ease-fade);
@@ -340,10 +302,6 @@ body[data-reduce-motion='true'] .sfield__clear {
   transition: opacity var(--motion-reduced-fade) var(--ease-fade) !important;
 }
 
-body[data-reduce-motion='true'] .sfield--busy .sfield__spin {
-  animation: none !important;
-}
-
 body[data-reduce-motion='true'] .sfield__drop {
   animation-duration: var(--motion-reduced-fade) !important;
 }
@@ -357,4 +315,63 @@ body[data-reduce-motion='true'] .sfield__drop {
 
 .sfield .sfield__clear.sfield__clear:not(:disabled):active {
   transform: translateY(-50%) scale(1) !important;
+}
+
+/* ── SearchGlyph: the magnifier that becomes a spinner ──────────────────
+   One mark for every search field. The wrapper takes the field's own icon
+   class for position and color; these rules only swap what is inside it. */
+
+/* :where() keeps these at zero specificity, so a field's own icon class
+   (often position: absolute) always wins, whatever order the stylesheets
+   load in. The wrapper only has to be positioned, one way or the other. */
+:where(.sglyph) {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  line-height: 0;
+}
+
+.sglyph {
+  width: var(--sglyph-size, 18px);
+  height: var(--sglyph-size, 18px);
+}
+
+.sglyph__icon {
+  display: block;
+  transition: opacity 160ms var(--ease-fade);
+}
+
+.sglyph__spin {
+  position: absolute;
+  inset: 1px;
+  box-sizing: border-box;
+  border: 2px solid color-mix(in srgb, var(--text-primary) 18%, transparent);
+  border-top-color: var(--accent);
+  border-radius: var(--radius-full);
+  opacity: 0;
+  transition: opacity 160ms var(--ease-fade);
+}
+
+.sglyph--busy .sglyph__icon {
+  opacity: 0;
+}
+
+.sglyph--busy .sglyph__spin {
+  opacity: 1;
+  animation: sglyph-spin 700ms linear infinite;
+}
+
+@keyframes sglyph-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sglyph--busy .sglyph__spin {
+    animation: none;
+  }
+}
+
+body[data-reduce-motion='true'] .sglyph--busy .sglyph__spin {
+  animation: none !important;
 }

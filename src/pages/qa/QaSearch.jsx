@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { SearchGlyph } from '../../components/SearchField'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { Plus, Search, WifiOff, X } from 'lucide-react'
+import { Plus, WifiOff, X } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useCachedResource } from '../../hooks/useCachedResource'
 import { useDebounce } from '../../hooks/useDebounce'
@@ -173,7 +174,7 @@ export default function QaSearch() {
     <div className="qa-screen qa-screen--push qa-screen--search">
       <div className="qa-search-top">
         <label className="qa-search qa-search--field text-body">
-          <Search size={18} aria-hidden="true" />
+          <SearchGlyph busy={pending} />
           <input
             ref={inputRef}
             type="search"

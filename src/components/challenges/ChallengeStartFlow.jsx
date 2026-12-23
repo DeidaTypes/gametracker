@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { SearchGlyph } from '../SearchField'
 import {
   Check,
   ChevronRight,
@@ -297,7 +298,7 @@ export function ChallengePeopleField({ people, onChange, inputRef }) {
   return (
     <div className="ccf-people ccf-pick">
       <label className="ccf-find">
-        <Search size={18} aria-hidden="true" />
+        <SearchGlyph busy={Boolean(query.trim()) && searching} />
         <input
           ref={inputRef}
           className="ccf-find__in"

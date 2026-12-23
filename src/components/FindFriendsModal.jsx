@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
+import { SearchGlyph } from './SearchField'
 import { useNavigate } from 'react-router-dom'
 import { UserX } from 'lucide-react'
 import { searchUsers } from '../services/userService'
@@ -215,22 +216,7 @@ function FindFriendsModal({ isOpen, onClose, currentUserId = null }) {
       {/* ── Pinned search band ── */}
       <div className="ffm-search-pinned">
         <div className="ffm-search-row">
-          <svg
-            className="ffm-search-icon"
-            width="16"
-            height="16"
-            viewBox="0 0 16 16"
-            fill="none"
-            aria-hidden="true"
-          >
-            <circle cx="6.5" cy="6.5" r="5" stroke="currentColor" strokeWidth="1.5" />
-            <path
-              d="M10.5 10.5L14 14"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-            />
-          </svg>
+          <SearchGlyph busy={isSearching} size={16} className="ffm-search-icon" />
           <input
             ref={inputRef}
             type="text"
@@ -250,12 +236,6 @@ function FindFriendsModal({ isOpen, onClose, currentUserId = null }) {
 
       {/* ── Scrollable results body ── */}
       <div className="ffm-body cm-scroll">
-        {isSearching && (
-          <p className="ffm-status" aria-live="polite">
-            Searching…
-          </p>
-        )}
-
         {searchError && (
           <p className="ffm-status ffm-status--error" role="alert">
             {searchError}

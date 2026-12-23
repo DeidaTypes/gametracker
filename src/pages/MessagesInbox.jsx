@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { SearchGlyph } from '../components/SearchField'
 import { useNavigate } from 'react-router-dom'
-import { LuChevronLeft, LuSearch, LuX } from 'react-icons/lu'
+import { LuChevronLeft, LuX } from 'react-icons/lu'
 import { Edit3, MessageCircle, UserX } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { getInbox, MESSAGES_CHANGED_EVENT } from '../services/messageService'
@@ -390,7 +391,7 @@ function ComposeSheet({ isOpen, onClose, onPick, currentUserId }) {
       </header>
 
       <div className="dm-compose__search">
-        <LuSearch size={16} aria-hidden="true" className="dm-compose__search-icon" />
+        <SearchGlyph busy={Boolean(query.trim()) && searching} size={16} className="dm-compose__search-icon" />
         <input
           ref={inputRef}
           type="text"

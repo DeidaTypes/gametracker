@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { SearchGlyph } from '../../components/SearchField'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowUpDown,
   MessageCircleQuestion,
   RefreshCw,
-  Search,
   X,
 } from 'lucide-react'
 import ActionSheet from '../../components/ActionSheet'
@@ -201,7 +201,7 @@ export default function QaGame() {
 
         {!totalEmpty ? (
           <label className="qa-search qa-search--field text-body">
-            <Search size={18} aria-hidden="true" />
+            <SearchGlyph busy={searching && searchData === undefined && !searchError} />
             <input
               type="search"
               value={searchText}

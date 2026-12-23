@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react'
+import { SearchGlyph } from './SearchField'
 import { Globe, Lock, ChevronLeft, Plus, Check, X, SearchX } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useMotionPreference } from '../hooks/useMotionPreference'
@@ -354,18 +355,8 @@ function CreateListModal({ isOpen, onClose, onCreate }) {
           {/* ── Search — always visible above the keyboard. The spinner inside
                the field is the only "searching" sign, so nothing below moves. ── */}
           <div className="clm-search-pinned">
-            <div className={`clm-search-row${isSearching ? ' clm-search-row--busy' : ''}`}>
-              <svg
-                className="clm-search-icon"
-                width="16"
-                height="16"
-                viewBox="0 0 16 16"
-                fill="none"
-                aria-hidden="true"
-              >
-                <circle cx="6.5" cy="6.5" r="5" stroke="currentColor" strokeWidth="1.5" />
-                <path d="M10.5 10.5L14 14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-              </svg>
+            <div className="clm-search-row">
+              <SearchGlyph busy={isSearching} size={16} className="clm-search-icon" />
               <input
                 ref={searchInputRef}
                 className="clm-search-input"
@@ -378,7 +369,6 @@ function CreateListModal({ isOpen, onClose, onCreate }) {
                 autoCapitalize="none"
                 spellCheck={false}
               />
-              <span className="clm-search-spin" aria-hidden="true" />
             </div>
           </div>
 

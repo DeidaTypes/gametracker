@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
+import { SearchGlyph } from './SearchField'
 import { SearchX } from 'lucide-react'
 import { searchGames } from '../services/searchService'
 import {
@@ -160,22 +161,7 @@ function TrackerSearchModal({ isOpen, onClose, status = 'currently' }) {
       {/* ── Pinned search band ── */}
       <div className="tsm-search-pinned">
         <div className="tsm-search-row">
-          <svg
-            className="tsm-search-icon"
-            width="16"
-            height="16"
-            viewBox="0 0 16 16"
-            fill="none"
-            aria-hidden="true"
-          >
-            <circle cx="6.5" cy="6.5" r="5" stroke="currentColor" strokeWidth="1.5" />
-            <path
-              d="M10.5 10.5L14 14"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-            />
-          </svg>
+          <SearchGlyph busy={isSearching} size={16} className="tsm-search-icon" />
           <input
             ref={inputRef}
             type="text"
@@ -195,12 +181,6 @@ function TrackerSearchModal({ isOpen, onClose, status = 'currently' }) {
 
       {/* ── Scrollable results body ── */}
       <div className="tsm-body cm-scroll">
-        {isSearching && (
-          <p className="tsm-status" aria-live="polite">
-            Searching…
-          </p>
-        )}
-
         {searchError && (
           <p className="tsm-status tsm-status--error" role="alert">
             {searchError}

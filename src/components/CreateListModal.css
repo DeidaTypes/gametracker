@@ -1489,32 +1489,6 @@
   padding: 0 var(--spacing-md) var(--spacing-sm);
 }
 
-/* The only sign that a search is running. It sits inside the field, so no
-   line appears above the results and pushes them down. */
-.clm-search-spin {
-  position: absolute;
-  top: 50%;
-  right: var(--spacing-md);
-  width: 16px;
-  height: 16px;
-  margin-top: -8px;
-  border: 2px solid color-mix(in srgb, var(--color-text-primary) 18%, transparent);
-  border-top-color: var(--theme-primary);
-  border-radius: var(--radius-full);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 160ms var(--ease-fade);
-}
-
-.clm-search-row--busy .clm-search-spin {
-  opacity: 1;
-  animation: clm-spin 700ms linear infinite;
-}
-
-@keyframes clm-spin {
-  to { transform: rotate(360deg); }
-}
-
 /* ── The tray: one fixed row of what has been added ── */
 .clm-tray {
   display: flex;
@@ -1656,11 +1630,4 @@
 
 @media (prefers-reduced-motion: reduce) {
   .cm-card.clm-card,
-  .clm-search-spin {
-    transition: none;
-  }
-
-  .clm-search-row--busy .clm-search-spin {
-    animation: none;
-  }
 }

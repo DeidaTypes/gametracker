@@ -4,6 +4,29 @@ import { HiX } from 'react-icons/hi'
 import './SearchField.css'
 
 /**
+ * The magnifier at the start of every search field in the app. While a
+ * search is in flight (`busy`) it becomes a small spinner in the same spot,
+ * so the list under the field never has to show a "Searching…" row.
+ *
+ * Every field that waits on a search uses this, whatever its own markup:
+ * pass the field's existing icon class in `className` to keep its position
+ * and color. A field that only filters what is already on screen has
+ * nothing to wait for and simply never sets `busy`.
+ */
+export function SearchGlyph({ busy = false, size = 18, strokeWidth = 1.8, className = '' }) {
+  return (
+    <span
+      className={`sglyph${busy ? ' sglyph--busy' : ''}${className ? ` ${className}` : ''}`}
+      style={{ '--sglyph-size': `${size}px` }}
+      aria-hidden="true"
+    >
+      <Search size={size} strokeWidth={strokeWidth} className="sglyph__icon" />
+      <span className="sglyph__spin" />
+    </span>
+  )
+}
+
+/**
  * Shared search field: left magnifier, text input, and an in-field ✕
  * that appears only when the value is non-empty.
  *
@@ -31,6 +54,7 @@ const DefaultSearchField = forwardRef(function DefaultSearchField(
     id,
     name,
     className = '',
+    busy = false,
     'aria-label': ariaLabel = 'Search',
     inputMode = 'search',
     enterKeyHint = 'search',
@@ -66,21 +90,7 @@ const DefaultSearchField = forwardRef(function DefaultSearchField(
       className={`search-field${hasValue ? ' search-field--has-value' : ''}${className ? ` ${className}` : ''}`}
       data-kb-keep
     >
-      <svg
-        className="search-field__icon"
-        viewBox="0 0 24 24"
-        width="18"
-        height="18"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <circle cx="11" cy="11" r="8" />
-        <line x1="21" y1="21" x2="16.65" y2="16.65" />
-      </svg>
+      <SearchGlyph busy={busy} strokeWidth={2} className="search-field__icon" />
       <input
         ref={setRefs}
         id={id}
@@ -175,14 +185,9 @@ const OnboardingPill = forwardRef(function OnboardingPill(
   return (
     <div
       ref={rootRef}
-      className={'sfield' + (hasText ? ' sfield--has' : '') + (busy ? ' sfield--busy' : '')}
+      className={'sfield' + (hasText ? ' sfield--has' : '')}
     >
-      <span className="sfield__icon" aria-hidden="true">
-        <Search size={18} strokeWidth={1.8} />
-      </span>
-      {/* A search in flight shows here, in the field, so the list under it
-          never has to swap to a "Searching…" panel and back. */}
-      <span className="sfield__spin" aria-hidden="true" />
+      <SearchGlyph busy={busy} className="sfield__icon" />
       <input
         ref={setRefs}
         id={`${listId}-input`}

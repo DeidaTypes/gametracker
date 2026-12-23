@@ -3,7 +3,7 @@ import { LuCheck } from 'react-icons/lu'
 import { SearchX } from 'lucide-react'
 import MenuSheet from '../MenuSheet'
 import EmptyState from '../EmptyState'
-import { PickerField, PickerLabel, PickerRow, PickerSearching } from '../GamePickerSheet'
+import { PickerField, PickerLabel, PickerRow } from '../GamePickerSheet'
 import { showToast } from '../Toast'
 import { getContinuePlayingGames, getGameStatus, setGameStatus } from '../../services/libraryService'
 import { peekSearchCache, searchGames } from '../../services/searchService'
@@ -146,7 +146,8 @@ function HomeNowPlayingPicker({ isOpen, onClose, showingId }) {
         </section>
       )
     } else if (loading) {
-      resultsPane = <PickerSearching />
+      // The field's spinner says it is searching; nothing to show yet.
+      resultsPane = null
     } else if (error) {
       resultsPane = (
         <p className="gps-state-row gps-state-row--error" aria-live="assertive">
@@ -188,6 +189,7 @@ function HomeNowPlayingPicker({ isOpen, onClose, showingId }) {
           onChange={handleQueryChange}
           onClear={handleClear}
           inputRef={inputRef}
+          busy={Boolean(trimmed) && loading}
         />
         {/* Only this part scrolls. The title, the current game and the search
             field stay put above it, so the field can never leave the screen. */}

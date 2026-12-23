@@ -5,8 +5,9 @@ import React, {
   useCallback,
   useMemo,
 } from 'react'
+import { SearchGlyph } from './SearchField'
 import { Reorder } from 'motion/react'
-import { LuX, LuSearch, LuCheck, LuPencil } from 'react-icons/lu'
+import { LuX, LuCheck, LuPencil } from 'react-icons/lu'
 import { SearchX } from 'lucide-react'
 import { searchGames } from '../services/searchService'
 import { getGamesFromList } from '../services/libraryService'
@@ -421,11 +422,7 @@ function FavoritesPickerSheet({
       {/* Search input */}
       <div className="fps-search-wrap">
         <div className="fps-search-row">
-          <LuSearch
-            size={18}
-            className="fps-search-icon"
-            aria-hidden="true"
-          />
+          <SearchGlyph busy={Boolean(query.trim()) && loading} className="fps-search-icon" />
           <input
             ref={inputRef}
             type="search"
@@ -457,17 +454,6 @@ function FavoritesPickerSheet({
 
       {/* Scrollable body — 2-column cover grid */}
       <div className="fps-body cm-scroll">
-        {/* Loading */}
-        {query.trim() && loading && (
-          <div
-            className="fps-state-row fps-state-row--loading"
-            aria-live="polite"
-          >
-            <span className="fps-spinner" aria-hidden="true" />
-            Searching…
-          </div>
-        )}
-
         {/* Error */}
         {query.trim() && !loading && error && (
           <p

@@ -1753,6 +1753,10 @@ function Search() {
         <form onSubmit={handleSubmit} className="sp-form" role="search">
           <SearchField
             ref={inputRef}
+            busy={
+              Boolean(query.trim()) &&
+              (gamesLoading || reviewsLoading || usersLoading || listsLoading || questionsLoading)
+            }
             aria-label="Search"
             placeholder={
               activeTab === 'all'

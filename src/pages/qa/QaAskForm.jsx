@@ -6,7 +6,6 @@ import {
   PickerField,
   PickerLabel,
   PickerRow,
-  PickerSearching,
   PickerTopBar,
 } from '../../components/GamePickerSheet'
 import { useDebounce } from '../../hooks/useDebounce'
@@ -117,12 +116,12 @@ function AskPick({ draft, onCancel }) {
         value={draft.search}
         onChange={(event) => patchQaDraft({ search: event.target.value })}
         onClear={() => patchQaDraft({ search: '' })}
+        busy={waiting}
       />
 
       <div className="gps-body cm-scroll">
         {query ? (
           <section>
-            {waiting ? <PickerSearching /> : null}
             {!waiting && searchError ? (
               <p className="gps-state-row gps-state-row--error" aria-live="assertive">
                 Couldn&apos;t search. Try again.

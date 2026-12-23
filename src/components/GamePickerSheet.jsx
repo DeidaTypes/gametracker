@@ -1,6 +1,7 @@
 import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react'
+import { SearchGlyph } from './SearchField'
 import { AnimatePresence, motion } from 'motion/react'
-import { Gamepad2, Search, SearchX, X } from 'lucide-react'
+import { Gamepad2, SearchX, X } from 'lucide-react'
 import { searchGames } from '../services/searchService'
 import { getGamesFromList } from '../services/libraryService'
 import { useMotionPreference } from '../hooks/useMotionPreference'
@@ -76,12 +77,12 @@ export function PickerTopBar({ title, onCancel }) {
   )
 }
 
-/** The 44 pt search field. Never focuses itself. */
-export function PickerField({ value, onChange, onClear, inputRef }) {
+/** The 44 pt search field. Never focuses itself. `busy` spins the magnifier. */
+export function PickerField({ value, onChange, onClear, inputRef, busy = false }) {
   return (
     <div className="gps-search">
       <div className="gps-search-row">
-        <Search size={18} className="gps-search-icon" aria-hidden="true" />
+        <SearchGlyph busy={busy} className="gps-search-icon" />
         <input
           ref={inputRef}
           type="search"
@@ -246,7 +247,8 @@ function GamePickerSheet({
   const hasContent = library.length > 0 || typed
 
   // Which pane is showing. Previous results stay up while a new search is in
-  // flight; the spinner is only for a search with nothing to show yet.
+  // flight. A first search has nothing to show yet: the field's own spinner
+  // says it is working, and the pane stays empty until results land.
   let view = 'idle'
   if (trimmed) {
     if (results.length > 0) view = 'results'
@@ -273,7 +275,7 @@ function GamePickerSheet({
       </section>
     )
   } else if (view === 'loading') {
-    pane = <PickerSearching />
+    pane = null
   } else if (view === 'error') {
     pane = (
       <p className="gps-state-row gps-state-row--error" aria-live="assertive">
@@ -353,6 +355,7 @@ function GamePickerSheet({
         onChange={handleQueryChange}
         onClear={handleClear}
         inputRef={inputRef}
+        busy={Boolean(trimmed) && loading}
       />
 
       <div className="gps-body cm-scroll">

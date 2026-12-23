@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { SearchGlyph } from './SearchField'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { LuCheck, LuSearch, LuX } from 'react-icons/lu'
+import { LuCheck, LuX } from 'react-icons/lu'
 import { getInbox, sendMessage } from '../services/messageService'
 import { getFollowing } from '../services/followService'
 import { ugcErrorMessage } from '../services/moderationService'
@@ -344,7 +345,7 @@ export default function DmShareSheet({ isOpen, onClose, attachment, layer = 'bas
               ) : null}
 
               <div className="dm-share-sheet__search">
-                <LuSearch size={17} aria-hidden="true" className="dm-share-sheet__search-icon" />
+                <SearchGlyph busy={searchPending} size={17} className="dm-share-sheet__search-icon" />
                 <input
                   type="search"
                   className="dm-share-sheet__input"
