@@ -368,7 +368,6 @@ function AddGamesModal({
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Search games…"
             autoComplete="off"
-            autoFocus
           />
         </div>
       </div>

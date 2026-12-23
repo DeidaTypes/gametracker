@@ -40,14 +40,8 @@ export default function EditListModal({
     setName(initialName)
     setDescription(initialDescription)
     setIsPublic(initialIsPublic)
-    const t = setTimeout(() => {
-      const el = descRef.current
-      if (!el) return
-      el.focus()
-      const len = el.value.length
-      el.setSelectionRange(len, len)
-    }, 80)
-    return () => clearTimeout(t)
+    // No focus on open. The keyboard rising a beat after the box made it
+    // lurch upward; it now comes up only when a field is tapped.
   }, [isOpen, initialName, initialDescription, initialIsPublic])
 
   const trimmedName = name.trim()

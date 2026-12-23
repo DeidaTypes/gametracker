@@ -66,15 +66,16 @@ function fadeSharedDim(to, reduced, inMs) {
   el.animate([{ opacity: from }, { opacity: to }], popDimTiming(reduced, to === 0, inMs))
 }
 
-/** Returns true when another box is already open underneath (nested). */
-function holdSharedDim(reduced, inMs) {
+/** Takes the hold. The fade itself is started by the caller once the card
+ *  has been drawn (see DRAW FIRST below). Returns true when another box is
+ *  already open underneath (nested). */
+function holdSharedDim() {
   const nested = dimHolders > 0
   dimHolders += 1
   if (dimReleaseFrame) {
     cancelAnimationFrame(dimReleaseFrame)
     dimReleaseFrame = 0
   }
-  fadeSharedDim(1, reduced, inMs)
   return nested
 }
 
@@ -179,6 +180,8 @@ function CenteredModal({
   const wasOpen = useRef(false)
   const [reserve, setReserve] = useState(keyboardReserve)
   const [nested, setNested] = useState(false)
+  // False while the card is mounted but not yet drawn (DRAW FIRST below).
+  const [armed, setArmed] = useState(false)
   // Sampled when a keyboardOnOpen card opens, during render, so the lift
   // element is created already translated — a layout-effect update would
   // commit it at rest first and the armed transition would slide it up.
@@ -196,10 +199,43 @@ function CenteredModal({
   // ── Shared dim: hold while open ───────────────────────────────────────
   // Layout effect so the hold is taken before paint, and so a box closing
   // and a box opening in the same commit release and hold back to back.
+  //
+  // DRAW FIRST, THEN FADE. Opening a box re-renders the page under it and
+  // mounts the box's contents. When the fade started in that same frame, the
+  // work ate most of it and the box and the dim landed as a hard cut. So the
+  // card is mounted held at its first frame, and two frames later, once it
+  // has been drawn, `armed` starts the card's fade and the dim's together.
+  // The timeout is only for a webview that never schedules that second frame.
   useLayoutEffect(() => {
-    if (!isOpen) return undefined
-    setNested(holdSharedDim(reducedRef.current, calm ? MOTION.popInCalm : undefined))
-    return () => releaseSharedDim(reducedRef.current)
+    if (!isOpen) {
+      setArmed(false)
+      return undefined
+    }
+    setNested(holdSharedDim())
+    const inMs = calm ? MOTION.popInCalm : undefined
+    let done = false
+    let frame = 0
+    const arm = () => {
+      if (done) return
+      done = true
+      cancelAnimationFrame(frame)
+      window.clearTimeout(timer)
+      fadeSharedDim(1, reducedRef.current, inMs)
+      setArmed(true)
+    }
+    const timer = window.setTimeout(arm, 140)
+    if (reducedRef.current) arm()
+    else {
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(arm)
+      })
+    }
+    return () => {
+      done = true
+      cancelAnimationFrame(frame)
+      window.clearTimeout(timer)
+      releaseSharedDim(reducedRef.current)
+    }
   }, [isOpen])
 
   // ── Body scroll lock while open ───────────────────────────────────────
@@ -283,7 +319,7 @@ function CenteredModal({
   useEffect(() => {
     if (!isOpen) return undefined
     // Safety net if Motion never reports completion.
-    const timer = window.setTimeout(finishEnter, MOTION.popIn * 2)
+    const timer = window.setTimeout(finishEnter, MOTION.popIn * 2 + 140)
     return () => window.clearTimeout(timer)
   }, [isOpen])
 
@@ -334,6 +370,9 @@ function CenteredModal({
               ref={popRef}
               className={`cm-pop ${ENTERING}`}
               {...popCard(reduced, calm ? MOTION.popInCalm : undefined)}
+              // After the spread on purpose: holds the card at its first
+              // frame until it has been drawn.
+              animate={armed ? VARIANT.in : VARIANT.from}
               {...popHandlers}
               data-kb-now={keyboardOnOpen ? '' : undefined}
             >
