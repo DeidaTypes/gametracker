@@ -133,6 +133,13 @@
   display: none;
 }
 
+/* The extra padding eases in and out with the keyboard. It only changes how
+   far the step can scroll, so a step that was scrolled up for a field
+   settles back gently when the keyboard goes, instead of dropping. */
+.ob-scroll {
+  transition: padding-bottom var(--keyboard-anim-duration) var(--keyboard-anim-ease);
+}
+
 body.keyboard-open .ob-scroll {
   padding-bottom: calc(var(--keyboard-inset) + var(--space-12));
 }
@@ -277,6 +284,7 @@ body.keyboard-open .ob-kb .sfield__drop {
     transition: none;
   }
 
+  .ob-scroll,
   .ob-foot,
   .ob-kb,
   .ob-lead,
@@ -295,6 +303,7 @@ body[data-reduce-motion='true'] .ob-cta-btn {
   transition: none;
 }
 
+body[data-reduce-motion='true'] .ob-scroll,
 body[data-reduce-motion='true'] .ob-foot,
 body[data-reduce-motion='true'] .ob-kb,
 body[data-reduce-motion='true'] .ob-lead {

@@ -21,10 +21,12 @@ import { getGameStatus, setGameStatus } from '../services/libraryService'
 import { showToast } from '../components/Toast'
 import ThemeStep from '../components/onboarding/ThemeStep'
 import PlatformStep from '../components/onboarding/PlatformStep'
+import LinkStep, { linkProvidersFor } from '../components/onboarding/LinkStep'
 import FavoritesStep from '../components/onboarding/FavoritesStep'
 import PlayingStep, { PlayingHomePreview } from '../components/onboarding/PlayingStep'
 import PeopleStep from '../components/onboarding/PeopleStep'
 import { useMotionPreference } from '../hooks/useMotionPreference'
+import { useFlagEnabled } from '../hooks/useFlagEnabled'
 import { hapticImpact } from '../utils/haptics'
 import { MOTION, EASE } from '../motion/xMotion'
 import './Onboarding.css'
@@ -33,15 +35,23 @@ import './Onboarding.css'
  * The flow, in order. One list drives the dots, the announcer, the slides and
  * the "last step" rule (Skip and Continue both call finish() on the last one),
  * so a new step is one more id here plus one more case in the slide switch.
- * "people" is appended only when getOnboardingPeople actually returns
- * someone. An empty result leaves the flow at four steps.
+ * Two steps are conditional, so indexes are never assumed:
+ *   "link"   sits after "platforms" only when a platform that can be linked
+ *            was picked there (and the platforms flag is on).
+ *   "people" is appended only when getOnboardingPeople returns someone.
  */
-const BASE_STEPS = ['theme', 'platforms', 'favorites', 'playing']
-const STEPS_WITH_PEOPLE = [...BASE_STEPS, 'people']
+function buildSteps(hasLink, hasPeople) {
+  const list = ['theme', 'platforms']
+  if (hasLink) list.push('link')
+  list.push('favorites', 'playing')
+  if (hasPeople) list.push('people')
+  return list
+}
 
 const STEP_TITLES = {
   theme: 'Make it yours',
   platforms: 'Where do you play?',
+  link: 'Link your accounts',
   favorites: 'Your 4 favorites',
   playing: 'What are you playing right now?',
   people: 'Find your people',
@@ -89,8 +99,18 @@ export default function Onboarding() {
   const [step, setStep] = useState(0)
   // null until the lookup settles. [] means step 5 is left out.
   const [people, setPeople] = useState(null)
-  const steps = people && people.length > 0 ? STEPS_WITH_PEOPLE : BASE_STEPS
+  // Set once, when "Where do you play?" is left with Continue. Empty means
+  // the link step is not part of this run.
+  const [linkProviders, setLinkProviders] = useState([])
+  const platformsFlag = useFlagEnabled('platforms')
+  const steps = useMemo(
+    () => buildSteps(linkProviders.length > 0, Boolean(people && people.length > 0)),
+    [linkProviders, people],
+  )
   const stepId = steps[step]
+  // Where "playing" sits in this run; "people" is always the step after it.
+  const playingIndexRef = useRef(3)
+  playingIndexRef.current = steps.indexOf('playing')
   // Playing stays "not last" until we know nobody qualified, so Skip does
   // not claim the flow is over while the lookup is still in flight.
   const isLastStep =
@@ -279,9 +299,8 @@ export default function Onboarding() {
       flushSync(() => setPeople(peopleList))
       if (peopleList.length > 0) {
         setSubmitting(false)
-        setStep((current) =>
-          current === BASE_STEPS.length - 1 ? BASE_STEPS.length : current
-        )
+        const playingIndex = playingIndexRef.current
+        setStep((current) => (current === playingIndex ? playingIndex + 1 : current))
       } else {
         finish()
       }
@@ -316,9 +335,8 @@ export default function Onboarding() {
         }
         lastAdvanceRef.current = now
         flushSync(() => setPeople(known))
-        setStep((current) =>
-          current === BASE_STEPS.length - 1 ? BASE_STEPS.length : current
-        )
+        const playingIndex = playingIndexRef.current
+        setStep((current) => (current === playingIndex ? playingIndex + 1 : current))
         return
       }
       void resolvePlayingExit()
@@ -354,8 +372,13 @@ export default function Onboarding() {
         setSubmitting(false)
       }
     }
+    // Decide here, once, whether "Link your accounts" is next: only for
+    // platforms that can be linked. Skip never reaches this, so skipping
+    // "Where do you play?" also skips linking.
+    const providers = platformsFlag ? linkProvidersFor(platforms) : []
+    flushSync(() => setLinkProviders(providers))
     advance()
-  }, [submitting, user, platforms, gamingSince, advance])
+  }, [submitting, user, platforms, gamingSince, platformsFlag, advance])
 
   const togglePlatform = useCallback((id) => {
     hapticImpact('Light')
@@ -507,6 +530,9 @@ export default function Onboarding() {
                   gamingSince={gamingSince}
                   onPickGamingSince={pickGamingSince}
                 />
+              )}
+              {stepId === 'link' && (
+                <LinkStep providers={linkProviders} userId={user?.id ?? null} />
               )}
               {stepId === 'favorites' && (
                 <FavoritesStep games={selectedGames} onChange={setSelectedGames} />

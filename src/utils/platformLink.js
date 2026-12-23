@@ -3,6 +3,15 @@
 
 export const PLATFORM_PROVIDERS = ['steam', 'xbox', 'psn', 'nintendo']
 
+// The console half of linking PlayStation, shown once a code exists. One copy,
+// used by the popup in Connected accounts and by the onboarding step. It says
+// "PlayStation", not a model, so PS4 and PS5 players read the same thing.
+export const PSN_LINK_STEPS = Object.freeze([
+  'On your PlayStation, select your profile picture, then Profile.',
+  'Choose Edit profile, then About me. Type the code and save.',
+  "Come back and tap Check. You can remove the code once you're linked.",
+])
+
 // Codes the return page can send back (web/api/link.js). Anything else is
 // treated as a plain 'error' so a tampered URL never surfaces odd text.
 const RESULT_CODES = new Set(['ok', 'invalid', 'expired', 'already_linked', 'error'])

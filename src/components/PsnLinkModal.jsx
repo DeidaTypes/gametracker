@@ -4,7 +4,7 @@ import CenteredModal from './CenteredModal'
 import ContentSwap from './motion/ContentSwap'
 import { showToast } from './Toast'
 import { hapticImpact } from '../utils/haptics'
-import { validOnlineId } from '../utils/platformLink'
+import { PSN_LINK_STEPS, validOnlineId } from '../utils/platformLink'
 import { startPsnLink, completePsnLink } from '../services/platformService'
 import '../pages/qa/qaComposerModal.css'
 import './forms/forms.css'
@@ -20,11 +20,7 @@ const START_ERRORS = {
 const NOT_SEEN = "We couldn't see the code yet. Saving on PlayStation can take a minute."
 const EXPIRED = 'That code expired. Start again.'
 
-const STEPS = [
-  'On your PS5, select your profile picture, then Profile.',
-  'Choose Edit profile, then About me. Type the code and save.',
-  "Come back and tap Check. You can remove the code once you're linked.",
-]
+const STEPS = PSN_LINK_STEPS
 
 function StepId({ value, onChange, onSubmit, message, inputRef }) {
   return (

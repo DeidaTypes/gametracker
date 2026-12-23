@@ -1,0 +1,386 @@
+/* Onboarding step 3 — "Link your accounts".
+   Mockup: docs/design/checkpoint_warm_themes_link_accounts.html (part 2).
+   One inset group, one row per platform. A row's steps live in a fold that
+   eases open; everything that changes height on this step uses that fold. */
+
+.ob-link__rows {
+  margin-top: var(--space-20);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--theme-shadow);
+  overflow: hidden;
+}
+
+.ob-link__row + .ob-link__row {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.ob-link__top {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  gap: var(--space-12);
+  align-items: center;
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-12) var(--space-16) var(--space-12) var(--space-12);
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  font-family: var(--font-body);
+  -webkit-tap-highlight-color: transparent;
+}
+
+button.ob-link__top {
+  cursor: pointer;
+}
+
+.ob-link__icon {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  display: grid;
+  place-items: center;
+  background: var(--bg-surface-2);
+  color: var(--text-secondary);
+  transition:
+    background-color var(--motion-arrive) var(--ease-fade),
+    color var(--motion-arrive) var(--ease-fade);
+}
+
+.ob-link__icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.ob-link__row--linked .ob-link__icon {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--theme-primary-ink);
+}
+
+.ob-link__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ob-link__name {
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+}
+
+.ob-link__sub {
+  margin-top: 1px;
+  font-size: var(--font-size-caption);
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ob-link__go {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+  color: var(--theme-primary-ink);
+}
+
+.ob-link__go svg {
+  transition: transform 280ms var(--ease-move);
+}
+
+.ob-link__row--open .ob-link__go svg {
+  transform: rotate(90deg);
+}
+
+.ob-link__tick {
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-full);
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: var(--color-on-accent);
+  animation: ob-link-tick 260ms var(--ease-move) backwards;
+}
+
+@keyframes ob-link-tick {
+  from { transform: scale(0.4); opacity: 0; }
+}
+
+/* ── The fold ────────────────────────────────────────── */
+
+.ob-link__fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 320ms var(--ease-move);
+}
+
+.ob-link__fold--open {
+  grid-template-rows: 1fr;
+}
+
+.ob-link__fold-in {
+  min-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 160ms var(--ease-fade);
+}
+
+.ob-link__fold--open > .ob-link__fold-in {
+  opacity: 1;
+  transition: opacity 220ms var(--ease-fade) 90ms;
+}
+
+/* Lined up under the row's text, not its icon. */
+.ob-link__body {
+  padding: 0 var(--space-16) var(--space-16) calc(var(--space-12) + 36px + var(--space-12));
+}
+
+/* ── Steps ───────────────────────────────────────────── */
+
+.ob-link__steps {
+  margin: 0;
+  padding: var(--space-2) 0 0;
+  list-style: none;
+  counter-reset: ob-link-step;
+  display: grid;
+  gap: var(--space-8);
+}
+
+.ob-link__steps li {
+  counter-increment: ob-link-step;
+  display: flex;
+  gap: var(--space-8);
+  font-size: var(--font-size-caption);
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.ob-link__steps li::before {
+  content: counter(ob-link-step);
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-full);
+  display: grid;
+  place-items: center;
+  background: var(--theme-fill);
+  font-size: 11px;
+  font-weight: var(--font-weight-bold);
+  color: var(--text-primary);
+}
+
+.ob-link__steps b {
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+}
+
+.ob-link__need {
+  margin: var(--space-12) 0 0;
+  font-size: var(--font-size-caption);
+  line-height: 1.4;
+  color: var(--text-tertiary);
+}
+
+/* ── Field, code, buttons ────────────────────────────── */
+
+/* 1px, not a hairline: this field rides a transformed layer with the keyboard. */
+.ob-link__field {
+  display: block;
+  width: 100%;
+  height: 44px;
+  box-sizing: border-box;
+  margin-top: var(--space-12);
+  padding: 0 var(--space-12);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: 16px;
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+  transition: border-color var(--motion-arrive) var(--ease-fade);
+}
+
+.ob-link__field::placeholder,
+.ob-link__field input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.ob-link__field:focus,
+.ob-link__field--code:focus-within {
+  border-color: var(--accent);
+}
+
+.ob-link__field--code {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.ob-link__field--code span {
+  color: var(--text-secondary);
+}
+
+.ob-link__field--code input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.ob-link__code {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 52px;
+  margin: var(--space-2) 0 var(--space-12);
+  padding: 0 var(--space-4) 0 var(--space-12);
+  box-sizing: border-box;
+  border-radius: var(--radius-md);
+  background: var(--theme-fill);
+  border: 1px solid var(--border-subtle);
+}
+
+.ob-link__code-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.ob-link__copy {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  height: 44px;
+  padding: 0 var(--space-12);
+  border: 0;
+  background: none;
+  font-family: var(--font-body);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+  color: var(--theme-primary-ink);
+  cursor: pointer;
+}
+
+/* One solid fill in the theme's primary, like every onboarding button. */
+.ob-link__btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  width: 100%;
+  height: 44px;
+  margin-top: var(--space-12);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--accent);
+  color: var(--color-on-accent);
+  font-family: var(--font-body);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+  transition: opacity var(--motion-arrive) var(--ease-fade);
+}
+
+.ob-link__btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ob-link__quiet {
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin-top: var(--space-4);
+  border: 0;
+  background: none;
+  font-family: var(--font-body);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.ob-link__spin {
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border-radius: var(--radius-full);
+  border: 2px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-top-color: currentColor;
+  animation: ob-link-spin 700ms linear infinite;
+}
+
+@keyframes ob-link-spin {
+  to { transform: rotate(360deg); }
+}
+
+.ob-link__msg {
+  margin: 0;
+  padding-top: var(--space-12);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-medium);
+  line-height: 1.4;
+}
+
+.ob-link__msg--soft {
+  color: var(--theme-primary-ink);
+}
+
+.ob-link__msg--error {
+  color: var(--status-danger);
+}
+
+/* ── Reduced motion ──────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .ob-link__fold,
+  .ob-link__fold-in,
+  .ob-link__fold--open > .ob-link__fold-in,
+  .ob-link__go svg,
+  .ob-link__icon {
+    transition-duration: 0.01ms;
+    transition-delay: 0s;
+  }
+
+  .ob-link__tick,
+  .ob-link__spin {
+    animation: none;
+  }
+}
+
+body[data-reduce-motion='true'] .ob-link__fold,
+body[data-reduce-motion='true'] .ob-link__fold-in,
+body[data-reduce-motion='true'] .ob-link__go svg,
+body[data-reduce-motion='true'] .ob-link__icon {
+  transition-duration: 0.01ms !important;
+  transition-delay: 0s !important;
+}
+
+body[data-reduce-motion='true'] .ob-link__tick,
+body[data-reduce-motion='true'] .ob-link__spin {
+  animation: none !important;
+}
