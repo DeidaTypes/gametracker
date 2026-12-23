@@ -3,8 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { getTasteVector } from '../../services/tasteEngineService'
 import { fetchBroadDiscoveryBatch } from '../../services/igdb'
-import { getAllLists, addGameToList, getGamesFromList, getLastLibraryError, TRACKER_STATUS } from '../../services/libraryService'
-import { getLocalStorageSizes } from '../../utils/storageQuota'
+import { getAllLists, addGameToList, TRACKER_STATUS } from '../../services/libraryService'
 import { supabase } from '../../services/supabase'
 import { mutateSWR, peekSWR, peekSWRInFlight } from '../../services/swrCache'
 import { useCachedResource } from '../../hooks/useCachedResource'
@@ -483,7 +482,7 @@ export function SwipeDeck() {
       // indicator next to the section header (never counts skips).
       incrementSessionAddCount()
 
-      const diagAdded = addGameToList('want-to-play', {
+      addGameToList('want-to-play', {
         id:        String(game.id),
         title:     game.title,
         image:     game.image || game.coverUrl || null,
@@ -506,26 +505,10 @@ export function SwipeDeck() {
             { onConflict: 'user_id,igdb_game_id' }
           )
           .then((res) => {
-            // TEMP DIAG (remove): the server half of a swipe.
-            console.log('[diag] swipe server', JSON.stringify({ id: String(game.id), error: res?.error?.message || null }))
+            // A Supabase failure resolves with { error }; it does not reject.
+            if (res?.error) console.error('[SwipeDeck] game_trackers upsert failed:', res.error.message)
           })
           .catch((err) => console.error('[SwipeDeck] game_trackers upsert failed:', err))
-      }
-
-      // TEMP DIAG (remove): did the on-device save land, and how full is storage?
-      try {
-        const sizes = getLocalStorageSizes()
-        console.log('[diag] swipe local', JSON.stringify({
-          id: String(game.id),
-          added: diagAdded,
-          libraryError: getLastLibraryError(),
-          backlogNow: getGamesFromList('want-to-play').length,
-          inBacklog: getGamesFromList('want-to-play').some((g) => String(g.id) === String(game.id)),
-          totalKb: Math.round(sizes.reduce((sum, row) => sum + row.bytes, 0) / 1024),
-          top: sizes.slice(0, 6).map((row) => `${row.key}:${row.kb}`),
-        }))
-      } catch (err) {
-        console.log('[diag] swipe local crashed', String(err))
       }
 
       showToast(`Added to ${STATUS_META.want.label}`, 'success', 2500, null, null, {
