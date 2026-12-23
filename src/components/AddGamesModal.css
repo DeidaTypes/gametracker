@@ -395,3 +395,9 @@
     transform: none;
   }
 }
+
+/* The header title sits left: this box has no Back button to balance it. */
+.agm-title {
+  padding-left: var(--space-4);
+  text-align: left;
+}

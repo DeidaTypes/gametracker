@@ -18,16 +18,23 @@ import {
 import CenteredModal from './CenteredModal'
 import { showToast } from './Toast'
 import EmptyState from './EmptyState'
+import { hapticLight } from '../utils/haptics'
 import './AddGamesModal.css'
+// The tray, the search spinner and the result rows are the New list box's.
+import './CreateListModal.css'
 
 const SEARCH_DEBOUNCE_MS = 300
-const COLLAPSE_THRESHOLD = 5
 
-// A game added to "In this list" arrives (opacity 0 -> 1, scale .8 -> 1, popIn
-// on the move curve) and leaves (opacity -> 0, scale -> .8 on the leave curve
-// while its row closes). The 200 ms leave is MOTION.tabOut. Reduce Motion:
-// fades only, no scale.
-function inListRowMotion(reduced, animateIn) {
+// A tap on a result or a tray cover must not take focus from the search
+// field: on iOS that drops the keyboard, and the box slides with it.
+function holdFocus(e) {
+  e.preventDefault()
+}
+
+// Same arrival as the New list box (CreateListModal): a game added now rises
+// into the tray; one taken out shrinks away and its space closes. Games the
+// list already had are simply there. Reduce Motion: fades only.
+function trayCoverMotion(reduced, animateIn) {
   const t = (ms, ease) => ({ duration: ms / 1000, ease })
   if (reduced) {
     const fade = t(MOTION.reducedFade, EASE.fade)
@@ -38,94 +45,16 @@ function inListRowMotion(reduced, animateIn) {
     }
   }
   return {
-    initial: animateIn ? { opacity: 0, transform: 'scale(0.8)' } : false,
-    animate: { opacity: 1, transform: 'scale(1)', transition: t(MOTION.popIn, EASE.move) },
+    initial: animateIn ? { opacity: 0, transform: 'translateY(12px) scale(0.5)' } : false,
+    animate: { opacity: 1, transform: 'translateY(0px) scale(1)', transition: t(360, EASE.move) },
     exit: {
       opacity: 0,
-      transform: 'scale(0.8)',
-      height: 0,
+      transform: 'translateY(0px) scale(0.6)',
+      width: 0,
+      marginRight: 0,
       transition: t(MOTION.tabOut, EASE.leave),
     },
   }
-}
-
-// ── Shared row component used for both search results and "In this list" ──
-function GameRow({ game, mode, isInList, onAdd, onRemove }) {
-  const handleRowClick = () => {
-    if (mode === 'existing') return
-    if (isInList) {
-      onRemove(game)
-    } else {
-      onAdd(game)
-    }
-  }
-
-  return (
-    <div
-      className={`agm-game-row${mode === 'existing' ? ' agm-game-row--existing' : ''}`}
-      onClick={handleRowClick}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault()
-          handleRowClick()
-        }
-      }}
-      aria-label={
-        mode === 'existing'
-          ? game.title
-          : isInList
-          ? `Remove ${game.title} from list`
-          : `Add ${game.title} to list`
-      }
-    >
-      {game.image ? (
-        <img
-          src={game.image}
-          alt={game.title}
-          className="agm-game-cover"
-        />
-      ) : (
-        <div className="agm-game-cover agm-game-cover--placeholder">
-          {game.title?.charAt(0) || '?'}
-        </div>
-      )}
-
-      <div className="agm-game-info">
-        <div className="agm-game-title">{game.title}</div>
-        <div className="agm-game-meta">
-          {[game.year, game.developer].filter(Boolean).join(' · ')}
-        </div>
-      </div>
-
-      {mode === 'existing' ? (
-        <button
-          type="button"
-          className="agm-remove-btn"
-          onClick={(e) => {
-            e.stopPropagation()
-            onRemove(game)
-          }}
-          aria-label={`Remove ${game.title} from list`}
-        >
-          <span className="agm-remove-btn__badge" aria-hidden="true">
-            <X size={12} strokeWidth={2.6} />
-          </span>
-        </button>
-      ) : (
-        // One circle for both states so + fills and swaps to a check in place.
-        // The whole row is the tap target (it adds, or removes when checked).
-        <span
-          className={`agm-toggle${isInList ? ' agm-toggle--on' : ''}`}
-          aria-hidden="true"
-        >
-          <Plus size={14} strokeWidth={2.2} className="agm-toggle__icon agm-toggle__icon--plus" />
-          <Check size={14} strokeWidth={2.2} className="agm-toggle__icon agm-toggle__icon--check" />
-        </span>
-      )}
-    </div>
-  )
 }
 
 /**
@@ -152,7 +81,6 @@ function AddGamesModal({
   const [lastCompletedQuery, setLastCompletedQuery] = useState('')
   const [addedGames, setAddedGames] = useState([])
   const [existingGames, setExistingGames] = useState([])
-  const [existingExpanded, setExistingExpanded] = useState(false)
 
   const debounceRef = useRef(null)
   const searchCallIdRef = useRef(0)
@@ -176,8 +104,6 @@ function AddGamesModal({
           games = getGamesFromList(listId) || []
         }
         setExistingGames(games)
-        // Auto-expand when the list is small enough to show in full
-        setExistingExpanded(games.length <= COLLAPSE_THRESHOLD && games.length > 0)
       }
       loadGames()
     } else {
@@ -187,7 +113,6 @@ function AddGamesModal({
       setSearchError(null)
       setLastCompletedQuery('')
       setAddedGames([])
-      setExistingExpanded(false)
       if (debounceRef.current) clearTimeout(debounceRef.current)
     }
   }, [isOpen, listId, isCustom])
@@ -248,6 +173,7 @@ function AddGamesModal({
     const position = existingGames.length + addedGames.length
 
     // 1) Optimistic UI — show it added right away.
+    void hapticLight()
     setAddedGames((prev) => [...prev, game])
 
     // 2) Persist, rolling back on any failure.
@@ -268,14 +194,9 @@ function AddGamesModal({
       showToast("Couldn't add that game", 'error', null, null, null, {
         sub: 'Check your connection and try again',
       })
-      return
     }
-
-    showToast(listName ? `Added to ${listName}` : 'Added to list', 'success', 1800, null, null, {
-      image: game.image || null,
-      sub: game.title,
-      tone: 'list',
-    })
+    // No "Added" toast: the cover rising into the tray is the confirmation,
+    // and a toast per game covered the box while adding several.
   }
 
   // Optimistic REMOVE / toggle-off: reflect the removal instantly, then sync.
@@ -319,11 +240,10 @@ function AddGamesModal({
     onClose()
   }
 
-  const allExistingGames = [...existingGames, ...addedGames]
-  const hasMoreThanThreshold = allExistingGames.length > COLLAPSE_THRESHOLD
-  const visibleExistingGames = existingExpanded
-    ? allExistingGames
-    : allExistingGames.slice(0, COLLAPSE_THRESHOLD)
+  // Newest first, so a game added now rises in at the front of the tray
+  // where it can be seen, ahead of what the list already had.
+  const addedIds = new Set(addedGames.map((g) => String(g.id)))
+  const trayGames = [...addedGames].reverse().concat(existingGames)
 
   return (
     <CenteredModal
@@ -331,132 +251,147 @@ function AddGamesModal({
       onClose={handleDone}
       ariaLabel={`Add games to ${listName || 'list'}`}
       maxWidth={400}
-      className="agm-card"
+      className="agm-card clm-card"
+      // One fixed size, set for the space above the keyboard. The keyboard
+      // only slides the box. It does not open by itself: it comes up when
+      // the search field is tapped.
+      steady="fill"
     >
-      {/* ── Header row: title left, Done top-right ── */}
-      <div className="agm-header">
-        <h2 className="agm-header-title">Add to {listName || 'List'}</h2>
-        <button type="button" className="agm-done-link" onClick={handleDone}>
-          Done
-        </button>
-      </div>
-
-      {/* ── Pinned search input — stays fixed below the header, always
-           visible above the keyboard, never scrolls away ── */}
-      <div className="agm-search-pinned">
-        <div className="agm-search-row">
-          <svg
-            className="agm-search-icon"
-            width="16"
-            height="16"
-            viewBox="0 0 16 16"
-            fill="none"
-            aria-hidden="true"
-          >
-            <circle cx="6.5" cy="6.5" r="5" stroke="currentColor" strokeWidth="1.5" />
-            <path
-              d="M10.5 10.5L14 14"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-            />
-          </svg>
-          <input
-            type="text"
-            className="agm-search-input"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search games…"
-            autoComplete="off"
-          />
+      <div className="clm-step2">
+        <div className="clm-step2-header">
+          <span className="clm-step2-title agm-title">Add to {listName || 'list'}</span>
+          <button type="button" className="clm-create-btn" onClick={handleDone}>
+            Done
+          </button>
         </div>
-      </div>
 
-      {/* ── Scrollable results body — shrinks to the space above the
-           keyboard; results scroll here without covering the input ── */}
-      <div className="agm-body cm-scroll">
-        {/* Status */}
-        {isSearching && (
-          <p className="agm-status" aria-live="polite">
-            Searching…
-          </p>
-        )}
-        {searchError && (
-          <p className="agm-status agm-status--error" role="alert">
-            {searchError}
-          </p>
-        )}
-
-        {/* Search results */}
-        {searchResults.length > 0 && (
-          <div className="agm-results-list" role="list">
-            {searchResults.map((game) => (
-              <GameRow
-                key={game.id}
-                game={game}
-                mode="search"
-                isInList={isGameInList(game)}
-                onAdd={handleAddGame}
-                onRemove={handleRemoveGame}
-              />
-            ))}
+        {/* The spinner inside the field is the only "searching" sign, so
+            nothing below it moves. */}
+        <div className="clm-search-pinned">
+          <div className={`clm-search-row${isSearching ? ' clm-search-row--busy' : ''}`}>
+            <svg
+              className="clm-search-icon"
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
+            >
+              <circle cx="6.5" cy="6.5" r="5" stroke="currentColor" strokeWidth="1.5" />
+              <path d="M10.5 10.5L14 14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            </svg>
+            <input
+              type="search"
+              className="clm-search-input"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search games to add"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+            />
+            <span className="clm-search-spin" aria-hidden="true" />
           </div>
-        )}
+        </div>
 
-        {/* No results */}
-        {!isSearching &&
-          searchTerm.trim() !== '' &&
-          searchTerm.trim() === lastCompletedQuery &&
-          searchResults.length === 0 &&
-          !searchError && (
-            <EmptyState icon={SearchX} size="inline" body={`No games found for "${searchTerm}".`} />
+        {/* The tray: everything in the list, newest first. One fixed row.
+            Tap a cover to take it out. */}
+        <div className="clm-tray">
+          <span className="clm-tray__label">In list · {trayGames.length}</span>
+          <div className="clm-tray__strip">
+            {trayGames.length === 0 ? (
+              <span className="clm-tray__empty">Nothing yet. Tap + on a game.</span>
+            ) : null}
+            <AnimatePresence initial={false}>
+              {trayGames.map((game) => {
+                const id = String(game.id ?? game.igdb_game_id)
+                return (
+                  <motion.button
+                    key={id}
+                    type="button"
+                    className="clm-chip"
+                    onMouseDown={holdFocus}
+                    onClick={() => handleRemoveGame(game)}
+                    aria-label={`Remove ${game.title} from list`}
+                    {...trayCoverMotion(reduced, addedIds.has(id))}
+                  >
+                    {game.image ? (
+                      <img src={game.image} alt="" className="clm-chip__img" draggable={false} />
+                    ) : (
+                      <span className="clm-chip__img clm-chip__img--placeholder">
+                        {game.title?.charAt(0) || '?'}
+                      </span>
+                    )}
+                    <span className="clm-chip__x" aria-hidden="true">
+                      <X size={10} strokeWidth={3} />
+                    </span>
+                  </motion.button>
+                )
+              })}
+            </AnimatePresence>
+          </div>
+        </div>
+
+        <div className="clm-body cm-scroll">
+          {searchTerm.trim() === '' && searchResults.length === 0 && !searchError ? (
+            <p className="clm-idle">Search for a game, then tap + to add it.</p>
+          ) : null}
+          {searchError && (
+            <p className="clm-status clm-status--error" role="alert">
+              {searchError}
+            </p>
           )}
+          {!isSearching &&
+            searchTerm.trim() !== '' &&
+            searchTerm.trim() === lastCompletedQuery &&
+            searchResults.length === 0 &&
+            !searchError && (
+              <EmptyState icon={SearchX} size="inline" body={`No games found for "${searchTerm}".`} />
+            )}
 
-        {/* ── In this list section ── */}
-        {allExistingGames.length > 0 && (
-          <div className="agm-in-list">
-            <div className="agm-in-list-header">
-              <span className="agm-in-list-label">
-                In this list ({allExistingGames.length})
-              </span>
-              {hasMoreThanThreshold && (
-                <button
-                  type="button"
-                  className="agm-show-all-btn"
-                  onClick={() => setExistingExpanded((s) => !s)}
-                >
-                  {existingExpanded ? 'Show less' : 'Show all'}
-                </button>
-              )}
-            </div>
-            <div className="agm-results-list" role="list">
-              <AnimatePresence initial={false}>
-                {visibleExistingGames.map((game) => {
-                  const id = String(game.id ?? game.igdb_game_id)
-                  // Only games added in this session animate in; the ones the
-                  // list already had are simply there.
-                  const addedNow = addedGames.some((g) => String(g.id) === id)
+          {searchResults.length > 0 && (
+            <div className="clm-row-list-section">
+              <div className="clm-row-list" role="list">
+                {searchResults.map((game) => {
+                  const inList = isGameInList(game)
+                  const meta = [game.year, game.developer].filter(Boolean).join(' · ')
                   return (
-                    <motion.div
-                      key={id}
+                    <button
+                      key={game.id}
+                      type="button"
                       role="listitem"
-                      className="agm-row-wrap"
-                      {...inListRowMotion(reduced, addedNow)}
+                      className="clm-row-item"
+                      onMouseDown={holdFocus}
+                      onClick={() => (inList ? handleRemoveGame(game) : handleAddGame(game))}
+                      aria-label={`${inList ? 'Remove' : 'Add'} ${game.title}`}
+                      aria-pressed={inList}
                     >
-                      <GameRow
-                        game={game}
-                        mode="existing"
-                        isInList={true}
-                        onAdd={handleAddGame}
-                        onRemove={handleRemoveGame}
-                      />
-                    </motion.div>
+                      {game.image ? (
+                        <img src={game.image} alt="" className="clm-row-cover" draggable={false} />
+                      ) : (
+                        <div className="clm-row-cover clm-row-cover--placeholder">
+                          {game.title?.charAt(0) || '?'}
+                        </div>
+                      )}
+                      <div className="clm-row-info">
+                        <p className="clm-row-title">{game.title}</p>
+                        {meta && <p className="clm-row-meta">{meta}</p>}
+                      </div>
+                      <span
+                        className={`clm-row-toggle${inList ? ' clm-row-toggle--selected' : ''}`}
+                        aria-hidden="true"
+                      >
+                        <Plus size={14} strokeWidth={2.5} className="clm-row-toggle__icon clm-row-toggle__icon--plus" />
+                        <Check size={14} strokeWidth={2.5} className="clm-row-toggle__icon clm-row-toggle__icon--check" />
+                      </span>
+                    </button>
                   )
                 })}
-              </AnimatePresence>
+              </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </CenteredModal>
   )
