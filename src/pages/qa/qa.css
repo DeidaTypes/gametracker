@@ -972,6 +972,24 @@ body[data-reduce-motion='true'] .qa-swap-in {
   gap: var(--space-12);
 }
 
+/* Face + name. A link to the profile, or a plain span for a deleted user. */
+.qa-person__who {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: inherit;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.qa-person__who:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
 .qa-person__av--bone {
   width: 32px;
   height: 32px;

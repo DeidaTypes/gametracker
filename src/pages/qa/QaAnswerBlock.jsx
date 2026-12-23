@@ -1,4 +1,5 @@
 import { memo } from 'react'
+import { Link } from 'react-router-dom'
 import { Check, MoreHorizontal, ThumbsUp } from 'lucide-react'
 import Avatar from '../../components/Avatar'
 import { displayNameFor, qaTimeAgo } from './qaFormat'
@@ -12,9 +13,18 @@ function credibilityLabel(credibility) {
   return Number.isFinite(hours) && hours > 0 ? `${label} · ${hours}h` : label
 }
 
+/** Same profile routes the Pulse uses: by username, else by id. */
+function profilePath(user, userId) {
+  if (user?.username) return `/user/${encodeURIComponent(user.username)}`
+  const id = userId || user?.id
+  return id ? `/user/id/${encodeURIComponent(id)}` : null
+}
+
 function PersonRow({ user, userId, deleted, timeLabel, credibility, you = false, large = false }) {
-  return (
-    <div className={`qa-person${large ? ' qa-person--q' : ''}`}>
+  const to = deleted ? null : profilePath(user, userId)
+  const name = deleted ? 'Deleted user' : displayNameFor(user) || 'Player'
+  const who = (
+    <>
       {deleted ? (
         <span className="qa-person__av qa-person__av--ghost" aria-hidden="true">
           <Avatar size="sm" name="?" seed={userId || 'deleted'} ring={false} />
@@ -24,11 +34,28 @@ function PersonRow({ user, userId, deleted, timeLabel, credibility, you = false,
       )}
       <span className="qa-person__col">
         <span className={`qa-person__name${deleted ? ' qa-person__name--dim' : ''}`}>
-          {deleted ? 'Deleted user' : displayNameFor(user) || 'Player'}
+          {name}
           {you ? <span className="qa-person__you"> · you</span> : null}
         </span>
         <span className="qa-person__time">{timeLabel}</span>
       </span>
+    </>
+  )
+  return (
+    <div className={`qa-person${large ? ' qa-person--q' : ''}`}>
+      {to ? (
+        // The face and the name open the profile. A deleted user has none.
+        <Link
+          to={to}
+          className="qa-person__who"
+          aria-label={`${name}'s profile`}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {who}
+        </Link>
+      ) : (
+        <span className="qa-person__who">{who}</span>
+      )}
       {credibility ? <span className="qa-cred">{credibility}</span> : null}
     </div>
   )
