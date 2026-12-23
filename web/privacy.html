@@ -18,7 +18,7 @@
 
   <main class="page">
     <h1>Privacy Policy</h1>
-    <p class="caption">Last updated: November 4, 2026</p>
+    <p class="caption">Last updated: December 23, 2026</p>
 
     <p class="lede">Checkpoint is a game library and tracking app. This page explains what the app collects, who can see it, and how to delete it.</p>
     <p>Checkpoint is run by Ryan Deida, an independent developer in New York, USA (&ldquo;we&rdquo; and &ldquo;us&rdquo; on this page).</p>
@@ -125,6 +125,21 @@
         <p class="who"><span class="label">Who can see it</span><br>Only you.</p>
       </li>
       <li class="data-item">
+        <h3>Linked gaming accounts (optional)</h3>
+        <p>If you choose to link Steam, Xbox or PlayStation, we store that account&rsquo;s public name (your Steam name, gamertag or online ID), its profile picture, its account ID on that platform, the games on it, and the achievements or trophies you have unlocked with their dates. You sign in on Steam&rsquo;s or Xbox&rsquo;s own page, so Checkpoint never sees your password. PlayStation is linked by adding a short code to your PlayStation profile, which you can remove afterwards. For Nintendo we store only the friend code you type in. We do not collect your real name, email address, location or friends list from any of these.</p>
+        <p class="who"><span class="label">Who can see it</span><br>Public, with your profile, unless you hide a platform in Settings &rarr; Connected accounts. Disconnecting a platform there deletes what was synced from it.</p>
+      </li>
+      <li class="data-item">
+        <h3>Posts and polls</h3>
+        <p>Posts you write, the polls in them, your votes, and replies.</p>
+        <p class="who"><span class="label">Who can see it</span><br>Signed-in users, subject to blocks. Not visible to people without an account.</p>
+      </li>
+      <li class="data-item">
+        <h3>Challenges</h3>
+        <p>Challenges you start or join with other players: who is in them, the rule you wrote (if any), and each player&rsquo;s progress, which comes from your library activity or your linked account&rsquo;s achievements.</p>
+        <p class="who"><span class="label">Who can see it</span><br>Signed-in users, subject to blocks. Not visible to people without an account.</p>
+      </li>
+      <li class="data-item">
         <h3>Presence (&ldquo;playing now&rdquo;)</h3>
         <p>Only if you turn it on in Settings.</p>
         <p class="who"><span class="label">Who can see it</span><br>Other users, while it is on.</p>
@@ -154,6 +169,8 @@
       <li><strong>Supabase</strong> hosts our database, sign-in, file storage (profile photos) and server functions. All of the data above is stored there.</li>
       <li><strong>IGDB</strong> (a Twitch service) supplies game information such as titles, covers and release dates. The app asks for it through our own server, which keeps our IGDB credentials private, so your account details are not sent. The text of a game search is passed on to IGDB, and cover images load from IGDB's image servers, which can see your IP address as any web server can.</li>
       <li><strong>Have I Been Pwned</strong> is used to check a new password against known breaches. Only the first five characters of a hash of the password are sent, never the password itself.</li>
+      <li><strong>Steam, Xbox and PlayStation</strong>, only if you link them. To bring in your games and achievements, our server asks each platform for the public data of the account you linked, using that account&rsquo;s ID. For Xbox this goes through OpenXBL, a service that provides Xbox sign-in and data, and the sign-in itself happens on Microsoft&rsquo;s page. Your Checkpoint email, password and profile are not sent to any of them.</li>
+      <li><strong>Game stores.</strong> &ldquo;Where to buy&rdquo; links open the store&rsquo;s own website or app. The store can see that you came from Checkpoint, as with any link.</li>
       <li><strong>Apple</strong> distributes the app through the App Store and delivers push notifications through the Apple Push Notification service, which receives your push token and the text of each notification. The share sheet and the mail app you use for feedback are Apple's and run on your device.</li>
     </ul>
     <p>We do not share your personal data with anyone else, except where the law requires it.</p>
@@ -176,13 +193,14 @@
     <p><strong>What is removed right away:</strong></p>
     <ul>
       <li>Your library and play sessions, journal entries, taste and recommendation data, badges, streaks and goals.</li>
+      <li>Your linked gaming accounts and the games, achievements and trophies synced from them.</li>
       <li>Your messages, blocks, follows, likes, reactions, saves, pins, list comments, notifications and push tokens.</li>
       <li>Your name, username, bio, profile photo, favorite games and showcase badges. Your profile becomes &ldquo;[deleted user]&rdquo;.</li>
       <li>Your ability to sign in. The account is locked and cannot be used again.</li>
     </ul>
     <p><strong>What stays:</strong></p>
     <ul>
-      <li>Reviews, lists, review comments and Q&amp;A you wrote remain so other people's conversations are not broken, but they are no longer linked to a name or profile. If you want any of them gone, delete them yourself before you delete your account.</li>
+      <li>Reviews, lists, review comments, posts, Q&amp;A and challenges you wrote remain so other people's conversations are not broken, but they are no longer linked to a name or profile. If you want any of them gone, delete them yourself before you delete your account.</li>
       <li>Reports you filed and reports about you, which we keep for safety.</li>
       <li>Your email address stays in our sign-in provider's records in a locked state, so it can no longer be used to sign in. To have that record erased as well, email us at the address below.</li>
     </ul>
