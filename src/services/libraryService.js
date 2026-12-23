@@ -578,6 +578,15 @@ export function clearLibrary() {
   }
 }
 
+// Tell every mounted screen the on-device library changed.
+function announceLibraryChange() {
+  try {
+    window.dispatchEvent(new Event('libraryUpdated'))
+  } catch {
+    // No window (tests) — nothing is listening.
+  }
+}
+
 // Get games from a specific list
 export function getGamesFromList(listId) {
   const library = getLibrary() || initializeLibrary()
@@ -621,7 +630,14 @@ export function addGameToList(listId, game) {
     return false // List doesn't exist
   }
 
-  return saveLibrary(library)
+  const saved = saveLibrary(library)
+  // The tab roots stay mounted (see App.jsx, TAB ROOTS STAY ALIVE), so the
+  // Library never remounts to re-read storage. Every write has to announce
+  // itself here, at the source: the Discover swipe deck and the quick
+  // "add to Backlog" buttons call this directly and used to leave the
+  // Library, Profile and Home counts stale until the next server sync.
+  if (saved) announceLibraryChange()
+  return saved
 }
 
 /**
@@ -737,7 +753,7 @@ export function removeGameFromList(listId, gameId) {
     )
   }
 
-  saveLibrary(library)
+  if (saveLibrary(library)) announceLibraryChange()
 }
 
 // Create a custom list
