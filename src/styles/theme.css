@@ -1374,6 +1374,22 @@ html[data-app-theme="paper"] {
   --auth-on-accent: var(--theme-on-primary);
 }
 
+/* =====================================================
+   ALWAYS-NAVY SURFACES
+   A few full-screen moments are drawn on their own dark backdrop whatever
+   theme is on (the finish celebration). Their text and hairlines must be
+   the Navy ones, or a light theme paints dark ink on a dark screen. The
+   consumer tokens are pinned here because they resolve at :root and do not
+   follow a re-declared --theme-* on a descendant.
+   ===================================================== */
+.on-navy {
+  --color-text-primary: #f0f3fa;
+  --text-primary: #f0f3fa;
+  --color-text-secondary: #99b0e3;
+  --text-secondary: #99b0e3;
+  --color-border: rgba(148, 168, 212, 0.12);
+}
+
 html[data-app-theme]:not([data-app-theme="navy"]) {
   --accent-hover: color-mix(in srgb, var(--theme-primary) 88%, var(--theme-text));
   --accent-press: color-mix(in srgb, var(--theme-primary) 85%, black);

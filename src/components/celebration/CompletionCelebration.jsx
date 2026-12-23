@@ -21,6 +21,9 @@ import { useAuth } from '../../contexts/AuthContext'
 
 import './CompletionCelebration.css'
 
+// The fade out after Done. Matches .completion-celebration--leaving.
+const LEAVE_MS = 180
+
 // Hold an unknown finish color this long, then open on the gold fallback.
 const FINISH_COLOR_WAIT_MS = 600
 
@@ -83,6 +86,8 @@ export default function CompletionCelebration() {
   // null until resolved, and stays null (chip omitted) when the
   // underlying data doesn't exist for this game/user.
   const [stats, setStats] = useState({ hoursPlayed: null, spanLabel: null })
+  // Done was tapped: the screen is fading out before it is dismissed.
+  const [leaving, setLeaving] = useState(false)
 
   // Pause while the review composer is open so a queued celebration
   // doesn't paint on top of the composer. See original comment above
@@ -216,13 +221,23 @@ export default function CompletionCelebration() {
     }
   }, [showing, head?.igdbGameId, head?.completedAt, user?.id])
 
+  // Fade out, then dismiss. Cutting straight back to the page read as a jump.
   const handleDone = () => {
-    if (!head) return
+    if (!head || leaving) return
     const game = head.game
       ? { ...head.game, id: head.game.id || head.igdbGameId }
       : { id: head.igdbGameId }
-    dismissCurrent()
-    maybeOpenRateItSheet(game)
+    const finish = () => {
+      setLeaving(false)
+      dismissCurrent()
+      maybeOpenRateItSheet(game)
+    }
+    if (reduced) {
+      finish()
+      return
+    }
+    setLeaving(true)
+    setTimeout(finish, LEAVE_MS)
   }
 
   // ESC to dismiss — same path as Done so Rate it? still opens when unrated.
@@ -246,8 +261,6 @@ export default function CompletionCelebration() {
   const ordinalLabel =
     head.ordinal && head.ordinalYear ? `your #${head.ordinal} of ${head.ordinalYear}` : null
 
-  const hasStats = stats.hoursPlayed != null || stats.spanLabel || ordinalLabel
-
   // Sole dynamic color for this whole screen: the game's extracted
   // accent, exposed as a CSS custom property so every element that
   // needs it (eyebrow, glow, backdrop, Done button) reads the same
@@ -259,7 +272,7 @@ export default function CompletionCelebration() {
 
   return createPortal(
     <div
-      className="completion-celebration"
+      className={`completion-celebration on-navy${leaving ? ' completion-celebration--leaving' : ''}`}
       style={rootStyle}
       role="dialog"
       aria-modal="true"
@@ -337,8 +350,11 @@ export default function CompletionCelebration() {
         </p>
 
         {/* Stat chips — real playthrough data only; any chip whose value
-            is unavailable is simply omitted, never fabricated. */}
-        {hasStats && (
+            is unavailable is simply omitted, never fabricated. The row is
+            always here and keeps one chip's height: the chips arrive a beat
+            after the screen opens, and an appearing row pushed the cover up
+            and the Done button down. */}
+        {(
           <div className="completion-celebration__stats" role="list">
             {stats.hoursPlayed != null && (
               <span className="completion-celebration__stat" role="listitem">
