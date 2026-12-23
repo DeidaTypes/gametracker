@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Checkpoint: warmer themes and Link your accounts</title>
-<meta name="claude:search" content="A design mockup for the Checkpoint game-tracking app with two parts. The first compares each of the sixteen app themes as they are now against a warmer, softer version on a small phone preview. The second shows a new onboarding step for linking Steam, Xbox, PlayStation and Nintendo accounts, where tapping a platform opens only that platform's steps. Interactive phone mockup, theme picker, before and after toggle.">
+<title>Checkpoint: softer themes and Link your accounts</title>
+<meta name="claude:search" content="A design mockup for the Checkpoint game-tracking app with two parts. The first compares each of the sixteen app themes as they are now against a softer, less bright version on a small phone preview. The second shows a new onboarding step for linking Steam, Xbox, PlayStation and Nintendo accounts, where tapping a platform opens only that platform's steps. Interactive phone mockup, theme picker, before and after toggle.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap">
 <style>
 /* Plan: the page itself stays quiet and neutral so the only color on it is the theme being judged.
@@ -32,7 +32,7 @@ h2{font-size:18px;margin:0 0 4px;font-weight:700;letter-spacing:-.01em}
 </style>
 <div class="top">
   <div>
-    <h1>Warmer themes, and Link your accounts</h1>
+    <h1>Softer themes, and Link your accounts</h1>
     <div class="sample">Mockup. Games, names and numbers are made up.</div>
   </div>
   <nav class="jump" aria-label="Sections"><a href="#themes">1 · Themes</a><a href="#link-accounts">2 · Link accounts</a></nav>
@@ -55,7 +55,7 @@ h2{font-size:18px;margin:0 0 4px;font-weight:700;letter-spacing:-.01em}
 
 <section id="themes">
 <h2>1 · Themes: same colors, less glare</h2>
-<p class="lede">Every theme keeps its identity. The backgrounds lose the glare, the accents come down from neon, and whites and blacks pick up a little warmth. Switch between Now and Warmer above, on any theme.</p>
+<p class="lede">Every theme keeps its own color, with no tint added. The backgrounds lose the glare and the accents come down from neon. Switch between Now and Softer below, on any theme.</p>
 <style>
 .picker{position:sticky;top:0;z-index:20;background:var(--pg);padding:10px 0 10px;margin:0 -16px 14px;border-bottom:1px solid var(--pg-line)}
 .picker__in{padding:0 16px}
@@ -74,7 +74,7 @@ h2{font-size:18px;margin:0 0 4px;font-weight:700;letter-spacing:-.01em}
   <div class="picker__in">
     <div class="seg" role="group" aria-label="Which version">
       <button type="button" data-look="a" aria-pressed="false">Now</button>
-      <button type="button" data-look="b" aria-pressed="true">Warmer</button>
+      <button type="button" data-look="b" aria-pressed="true">Softer</button>
     </div>
     <div class="chips" id="chips" role="group" aria-label="Theme"></div>
   </div>
@@ -159,12 +159,12 @@ svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 .sw__n span{color:var(--pg-mut);font-weight:500}
 </style>
 <div class="notes">
-  <div class="note"><b>Light themes</b><span>Backgrounds are about a third less saturated and a step darker, so Light Blue, Light Pink and Lemonade stop glowing. White cards become a soft warm white.</span></div>
-  <div class="note"><b>Dark themes</b><span>Accents drop from neon to rich. Card colors are calmer, so Navy and Purple read deep instead of electric. Text is a warm off-white.</span></div>
+  <div class="note"><b>Light themes</b><span>Backgrounds are about a third less saturated and a step darker, so Light Blue, Light Pink and Lemonade stop glowing. White cards become a soft off-white.</span></div>
+  <div class="note"><b>Dark themes</b><span>Accents drop from neon to rich. Card colors are calmer, so Navy and Purple read deep instead of electric. Text is a soft off-white instead of pure white.</span></div>
   <div class="note"><b>Still pops</b><span>The gradient buttons, rings and the active tab keep their color. The glow under buttons is cut by about a third.</span></div>
 </div>
 <div class="all">
-  <h3>All sixteen: now on the left, warmer on the right. Tap one to load it.</h3>
+  <h3>All sixteen: now on the left, softer on the right. Tap one to load it.</h3>
   <div class="grid" id="grid"></div>
 </div>
 </section>
@@ -284,7 +284,7 @@ ol.st li b{color:var(--t-text);font-weight:600}
 </div>
 
 <script>
-const PAL = {"navy":{"n":"Navy","d":1,"a":["#060b38","#101062","#161c74","#f0f3fa","#99b0e3","#6b7995","#3381fe","#17df98","#c38dfe","#ffffff","#8ab7ff","#f5b50a"],"b":["#0a0f2c","#141b49","#1c2558","#efebe9","#9daac9","#71798a","#3572d7","#4ad292","#b98ae7","#ffffff","#8cafe9","#e3ae3b"]},"black":{"n":"Black","d":1,"a":["#000000","#0f0f11","#1a1a1d","#f5f5f7","#ababb6","#717179","#4b78fe","#08df99","#c18efe","#ffffff","#90acfd","#f5c542"],"b":["#070605","#131111","#1e1b1c","#f3ede8","#a9a4a8","#747173","#486dda","#47d293","#b88be7","#ffffff","#8fa5e7","#e5bd56"]},"forest":{"n":"Dark Green","d":1,"a":["#001910","#032a1c","#053a27","#edf6f0","#9bc1ac","#658373","#0db37d","#c1da03","#b495ff","#04130c","#15e2a0","#f2c94c"],"b":["#08170f","#14261b","#1c3526","#edede3","#a1b7a3","#6e8171","#39a776","#bdd034","#ad91e8","#04130c","#4bd599","#e3c15d"]},"purple":{"n":"Purple","d":1,"a":["#190034","#280252","#37006a","#f5f0fd","#bdabe4","#7c6da2","#7b4ffe","#18dbbf","#fe73b6","#ffffff","#b3a0ff","#f5c542"],"b":["#170729","#24123e","#311951","#f1e9ea","#b8a8cc","#7d7094","#7452e1","#4acfb3","#ed75a9","#ffffff","#ad9be9","#e5bd56"]},"ocean":{"n":"Ocean","d":1,"a":["#021a1e","#002b33","#053c48","#e8f6f7","#96c5cb","#64888e","#0eb5c8","#16e091","#a09efe","#031418","#1be0f3","#f2c94c"],"b":["#0b191a","#14282b","#1f383d","#eaece7","#9fbbbb","#6f8687","#3baab7","#4ad38c","#9c99e7","#031418","#4ed5e1","#e3c15d"]},"arcade":{"n":"Arcade","d":1,"a":["#050421","#100b44","#1a1460","#f4f7ff","#adbce3","#7482a8","#fe4399","#1bf0c9","#51c3fe","#1a0414","#fe7ebc","#ffe14d"],"b":["#060619","#121232","#1c1d48","#f3efed","#afb5cd","#7a829b","#eb4d8e","#52e3be","#61bae9","#1a0414","#ed7eaf","#f0d863"]},"volt":{"n":"Volt","d":1,"a":["#0a1104","#191f01","#252d01","#f4f7ec","#bac4a4","#848d74","#c6ff2e","#91c1fe","#ba92fd","#121800","#cbfa28","#ffd84d"],"b":["#0d1005","#1b1d07","#272a0d","#f2eee1","#b9bba0","#888b75","#b2de2f","#93b9ea","#b28ee6","#121800","#b8dc2f","#f0cf61"]},"cherry":{"n":"Cherry","d":1,"a":["#220011","#3a0120","#4d012e","#fdf1f5","#e0afc1","#9c7284","#ff5c8a","#0ee189","#b893ff","#2a0712","#fe9bb5","#ffcf5c"],"b":["#1e040e","#320d1c","#421328","#f7eae6","#d4adb4","#98757f","#ec6082","#49d485","#b08fe8","#2a0712","#ef98ab","#efc76a"]},"light":{"n":"Light","d":0,"a":["#edf2fd","#ffffff","#e3ecff","#111827","#4d5b75","#767e90","#135cfe","#0d7a55","#7f24fd","#ffffff","#0e42ef","#d09200"],"b":["#eceaec","#fef9f3","#e4e5ec","#181d28","#525b6c","#7a7e89","#2763eb","#2a7855","#7d3bea","#ffffff","#1c4cdc","#cb942c"]},"sky":{"n":"Light Blue","d":0,"a":["#c2dffe","#d1e7fe","#abd4fd","#0b2340","#385579","#556e8b","#0061d7","#098066","#5f1ffe","#ffffff","#0355be","#d09200"],"b":["#c8d6e6","#d7e0ea","#b5cce2","#16283f","#41556e","#5d6d81","#2064c8","#187057","#5e38ea","#ffffff","#1d58b0","#cb942c"]},"pink":{"n":"Light Pink","d":0,"a":["#fec8da","#fed6e3","#feb5ce","#35121f","#7d4052","#885c6b","#d20660","#0e8069","#7b1cf3","#ffffff","#ad0353","#d09200"],"b":["#efc6cc","#f4d4d7","#ecb6c1","#391922","#78454f","#855f67","#ca2960","#176d57","#7632de","#ffffff","#a62052","#cb942c"]},"cream":{"n":"Cream","d":0,"a":["#f5ecd7","#f8f1e1","#ebdfc6","#2a2217","#62563f","#73674f","#035a9e","#0b7c37","#952a8d","#ffffff","#0e4e86","#b98309"],"b":["#efe4d0","#f5ebda","#e5d8c1","#2f271b","#625640","#736750","#1e5b94","#2a7a3b","#913486","#ffffff","#1f4f7d","#b58529"]},"lavender":{"n":"Lavender","d":0,"a":["#e5dafd","#ece3fe","#d8c9fd","#1e1433","#554675","#665a82","#701af7","#037a64","#be007e","#ffffff","#5d23d3","#b98309"],"b":["#e0d4e6","#eadfeb","#d4c5e3","#231a33","#56486b","#675b78","#6e35e4","#1f715b","#b7247a","#ffffff","#5c33c3","#b58529"]},"sage":{"n":"Sage","d":0,"a":["#d1e7c4","#dcedd3","#bbdca8","#16241a","#415846","#5a6e5e","#0b6f3c","#026fa6","#9828a2","#ffffff","#066033","#9c7308"],"b":["#d3dcbf","#dfe5cd","#c0d1a8","#1e281d","#475644","#606c5c","#266d3d","#1f6a98","#943599","#ffffff","#1f5e34","#997423"]},"lemonade":{"n":"Lemonade","d":0,"a":["#feed5e","#fef286","#f6e00d","#1c1a0b","#4d471c","#5e5830","#3c07d8","#0a7a55","#bc037b","#ffffff","#3015b3","#8a6a00"],"b":["#f4e485","#f8eb9f","#ebd867","#221e0f","#4e4622","#5f5734","#3b27c6","#267653","#b52577","#ffffff","#3026a4","#876b1c"]},"paper":{"n":"Paper","d":0,"a":["#f4f3f0","#ffffff","#e7e5e0","#161616","#525252","#6c6c6c","#1a1a1a","#076d42","#870ec1","#ffffff","#1a1a1a","#a67c00"],"b":["#f1ebe3","#fef9f3","#e4ded5","#1c1a19","#54524e","#6f6c68","#22211f","#246b42","#8328b3","#ffffff","#22211f","#a37d23"]}};
+const PAL = {"navy":{"n":"Navy","d":1,"a":["#060b38","#101062","#161c74","#f0f3fa","#99b0e3","#6b7995","#3381fe","#17df98","#c38dfe","#ffffff","#8ab7ff","#f5b50a"],"b":["#080f2e","#131b4c","#1a255a","#eaecf0","#99aacf","#6e798e","#3172da","#43d396","#b88bea","#ffffff","#89afed","#e3ae3b"]},"black":{"n":"Black","d":1,"a":["#000000","#0f0f11","#1a1a1d","#f5f5f7","#ababb6","#717179","#4b78fe","#08df99","#c18efe","#ffffff","#90acfd","#f5c542"],"b":["#040405","#121214","#1c1c1f","#eeeeef","#a5a5ad","#717177","#456cdd","#40d397","#b68bea","#ffffff","#8da5ea","#e5bd56"]},"forest":{"n":"Dark Green","d":1,"a":["#001910","#032a1c","#053a27","#edf6f0","#9bc1ac","#658373","#0db37d","#c1da03","#b495ff","#04130c","#15e2a0","#f2c94c"],"b":["#061811","#11271d","#193529","#e8eeea","#9db8a9","#6b8175","#32a87a","#bad03d","#ab91eb","#04130c","#44d69d","#e3c15d"]},"purple":{"n":"Purple","d":1,"a":["#190034","#280252","#37006a","#f5f0fd","#bdabe4","#7c6da2","#7b4ffe","#18dbbf","#fe73b6","#ffffff","#b3a0ff","#f5c542"],"b":["#16072b","#231240","#301953","#edeaf1","#b5a8d1","#7b7098","#7252e3","#44cfb7","#eb75ad","#ffffff","#ab9bec","#e5bd56"]},"ocean":{"n":"Ocean","d":1,"a":["#021a1e","#002b33","#053c48","#e8f6f7","#96c5cb","#64888e","#0eb5c8","#16e091","#a09efe","#031418","#1be0f3","#f2c94c"],"b":["#09191c","#11282d","#1c3840","#e5edee","#9bbcc0","#6c868b","#35abbb","#43d490","#9999ea","#031418","#48d5e5","#e3c15d"]},"arcade":{"n":"Arcade","d":1,"a":["#050421","#100b44","#1a1460","#f4f7ff","#adbce3","#7482a8","#fe4399","#1bf0c9","#51c3fe","#1a0414","#fe7ebc","#ffe14d"],"b":["#05061a","#101234","#1a1c4b","#eef0f4","#abb6d2","#78829f","#e94e91","#4be4c2","#5dbaec","#1a0414","#ec7fb2","#f0d863"]},"volt":{"n":"Volt","d":1,"a":["#0a1104","#191f01","#252d01","#f4f7ec","#bac4a4","#848d74","#c6ff2e","#91c1fe","#ba92fd","#121800","#cbfa28","#ffd84d"],"b":["#0b1007","#191d0a","#252a11","#edefe8","#b5bca5","#858c79","#afdf3a","#90b9ed","#b08fe9","#121800","#b5dd39","#f0cf61"]},"cherry":{"n":"Cherry","d":1,"a":["#220011","#3a0120","#4d012e","#fdf1f5","#e0afc1","#9c7284","#ff5c8a","#0ee189","#b893ff","#2a0712","#fe9bb5","#ffcf5c"],"b":["#1d0410","#300d1e","#41142b","#f2ebed","#d1adba","#957683","#eb6185","#41d489","#ae8feb","#2a0712","#ed99ae","#efc76a"]},"light":{"n":"Light","d":0,"a":["#edf2fd","#ffffff","#e3ecff","#111827","#4d5b75","#767e90","#135cfe","#0d7a55","#7f24fd","#ffffff","#0e42ef","#d09200"],"b":["#e7ebf2","#fafafa","#dfe5f2","#171d2a","#505b70","#787e8c","#2362ed","#267857","#7c3aec","#ffffff","#194bde","#cb942c"]},"sky":{"n":"Light Blue","d":0,"a":["#c2dffe","#d1e7fe","#abd4fd","#0b2340","#385579","#556e8b","#0061d7","#098066","#5f1ffe","#ffffff","#0355be","#d09200"],"b":["#c3d7ec","#d2e1f0","#b1cce8","#142841","#3e5572","#5a6e85","#1c64ca","#127059","#5d37ec","#ffffff","#1958b3","#cb942c"]},"pink":{"n":"Light Pink","d":0,"a":["#fec8da","#fed6e3","#feb5ce","#35121f","#7d4052","#885c6b","#d20660","#0e8069","#7b1cf3","#ffffff","#ad0353","#d09200"],"b":["#ebc7d3","#f0d5de","#e9b7c7","#381924","#764553","#835f6b","#c92b62","#0f6d5a","#7532e0","#ffffff","#a52154","#cb942c"]},"cream":{"n":"Cream","d":0,"a":["#f5ecd7","#f8f1e1","#ebdfc6","#2a2217","#62563f","#73674f","#035a9e","#0b7c37","#952a8d","#ffffff","#0e4e86","#b98309"],"b":["#ebe5d7","#f1ece1","#e1d9c8","#2e271e","#605644","#716754","#1a5b96","#257a3e","#8f3588","#ffffff","#1b4e7f","#b58529"]},"lavender":{"n":"Lavender","d":0,"a":["#e5dafd","#ece3fe","#d8c9fd","#1e1433","#554675","#665a82","#701af7","#037a64","#be007e","#ffffff","#5d23d3","#b98309"],"b":["#dcd5ed","#e5dff2","#d0c6e9","#221a35","#54486e","#655c7c","#6d34e6","#19715d","#b6267c","#ffffff","#5b33c5","#b58529"]},"sage":{"n":"Sage","d":0,"a":["#d1e7c4","#dcedd3","#bbdca8","#16241a","#415846","#5a6e5e","#0b6f3c","#026fa6","#9828a2","#ffffff","#066033","#9c7308"],"b":["#ceddc6","#dae6d4","#bbd2af","#1c2820","#455748","#5d6d60","#216d40","#1b6a9a","#93359b","#ffffff","#1b5e37","#997423"]},"lemonade":{"n":"Lemonade","d":0,"a":["#feed5e","#fef286","#f6e00d","#1c1a0b","#4d471c","#5e5830","#3c07d8","#0a7a55","#bc037b","#ffffff","#3015b3","#8a6a00"],"b":["#f0e58e","#f3eca6","#e7da71","#201f12","#4b4726","#5c5839","#3a26c8","#227655","#b42679","#ffffff","#2f25a6","#876b1c"]},"paper":{"n":"Paper","d":0,"a":["#f4f3f0","#ffffff","#e7e5e0","#161616","#525252","#6c6c6c","#1a1a1a","#076d42","#870ec1","#ffffff","#1a1a1a","#a67c00"],"b":["#ececea","#fafafa","#e0dedb","#1b1b1b","#525252","#6c6c6c","#212121","#1f6b45","#8228b6","#ffffff","#212121","#a37d23"]}};
 const KEYS = ['base','surf','surf2','text','mut','dim','pri','rev','jou','onp','ink','gold'];
 const ORDER = Object.keys(PAL);
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -325,12 +325,12 @@ function render(){
     c.firstElementChild.style.setProperty('--dot', v[6]);
   });
   $$('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.look === look));
-  // wide: Now on the left, Warmer on the right. Narrow: one phone that follows the toggle.
+  // wide: Now on the left, Softer on the right. Narrow: one phone that follows the toggle.
   const wide = matchMedia('(min-width:760px)').matches;
   paint($('[data-ph]', homeA), theme, 'a');
   $('[data-cap]', homeA).textContent = PAL[theme].n + ' · now';
   paint($('[data-ph]', homeB), theme, wide ? 'b' : look);
-  $('[data-cap]', homeB).textContent = PAL[theme].n + (wide || look === 'b' ? ' · warmer' : ' · now');
+  $('[data-cap]', homeB).textContent = PAL[theme].n + (wide || look === 'b' ? ' · softer' : ' · now');
   paint($('#obPhone'), theme, look);
   save();
 }

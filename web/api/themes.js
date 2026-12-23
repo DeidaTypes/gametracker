@@ -9,22 +9,22 @@ function theme(mode, base, surface, primary) {
 }
 
 export const THEMES = Object.freeze({
-  navy: theme('dark', '#060b38', '#101062', '#3381fe'),
-  black: theme('dark', '#000000', '#0f0f11', '#4b78fe'),
-  forest: theme('dark', '#001910', '#032a1c', '#0db37d'),
-  purple: theme('dark', '#190034', '#280252', '#7b4ffe'),
-  ocean: theme('dark', '#021a1e', '#002b33', '#0eb5c8'),
-  arcade: theme('dark', '#050421', '#100b44', '#fe4399'),
-  volt: theme('dark', '#0a1104', '#191f01', '#c6ff2e'),
-  cherry: theme('dark', '#220011', '#3a0120', '#ff5c8a'),
-  light: theme('light', '#edf2fd', '#ffffff', '#135cfe'),
-  sky: theme('light', '#c2dffe', '#d1e7fe', '#0061d7'),
-  pink: theme('light', '#fec8da', '#fed6e3', '#d20660'),
-  cream: theme('light', '#f5ecd7', '#f8f1e1', '#035a9e'),
-  lavender: theme('light', '#e5dafd', '#ece3fe', '#701af7'),
-  sage: theme('light', '#d1e7c4', '#dcedd3', '#0b6f3c'),
-  lemonade: theme('light', '#feed5e', '#fef286', '#3c07d8'),
-  paper: theme('light', '#f4f3f0', '#ffffff', '#1a1a1a'),
+  navy: theme('dark', '#080f2e', '#131b4c', '#3172da'),
+  black: theme('dark', '#040405', '#121214', '#456cdd'),
+  forest: theme('dark', '#061811', '#11271d', '#32a87a'),
+  purple: theme('dark', '#16072b', '#231240', '#7252e3'),
+  ocean: theme('dark', '#09191c', '#11282d', '#35abbb'),
+  arcade: theme('dark', '#05061a', '#101234', '#e94e91'),
+  volt: theme('dark', '#0b1007', '#191d0a', '#afdf3a'),
+  cherry: theme('dark', '#1d0410', '#300d1e', '#eb6185'),
+  light: theme('light', '#e7ebf2', '#fafafa', '#2362ed'),
+  sky: theme('light', '#c3d7ec', '#d2e1f0', '#1c64ca'),
+  pink: theme('light', '#ebc7d3', '#f0d5de', '#c92b62'),
+  cream: theme('light', '#ebe5d7', '#f1ece1', '#1a5b96'),
+  lavender: theme('light', '#dcd5ed', '#e5dff2', '#6d34e6'),
+  sage: theme('light', '#ceddc6', '#dae6d4', '#216d40'),
+  lemonade: theme('light', '#f0e58e', '#f3eca6', '#3a26c8'),
+  paper: theme('light', '#ececea', '#fafafa', '#212121'),
 })
 
 const TEXT = { dark: '#f0f3fa', light: '#1b1f2a' }

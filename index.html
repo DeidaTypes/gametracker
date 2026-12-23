@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta name="description" content="Track your video games, write reviews, and discover new titles. Your personal game library." />
-    <meta name="theme-color" content="#060b38" />
+    <meta name="theme-color" content="#080f2e" />
     <!-- The mascot and both wordmarks, ready on frame one: the opening splash uses them. -->
     <link rel="preload" as="image" href="/brand/checkpoint-splash-1x.png"
           imagesrcset="/brand/checkpoint-splash-1x.png 1x, /brand/checkpoint-splash-2x.png 2x, /brand/checkpoint-splash-3x.png 3x" />
@@ -16,8 +16,8 @@
          runs before theme.css, so it is the one exception to "no literal
          colors or curves". Every literal below says which token it equals. -->
     <style id="theme-boot">
-      /* The #060b38 fallback = LaunchBackground (navy); --boot-bg is the saved theme's base. */
-      html, body, #root { background-color: var(--boot-bg, #060b38); color-scheme: dark; }
+      /* The fallback is Navy's base; --boot-bg is the saved theme's base. */
+      html, body, #root { background-color: var(--boot-bg, #080f2e); color-scheme: dark; }
       html[data-app-theme="light"],
       html[data-app-theme="sky"],
       html[data-app-theme="pink"],
@@ -105,22 +105,22 @@
         // src/styles/themePreview.js (and --theme-base in theme.css). If they
         // drift, that theme changes color twice on open: here, then in theme.css.
         var BG = {
-          navy: '#060b38',
-          black: '#000000',
-          forest: '#001910',
-          purple: '#190034',
-          ocean: '#021a1e',
-          arcade: '#050421',
-          volt: '#0a1104',
-          cherry: '#220011',
-          light: '#edf2fd',
-          sky: '#c2dffe',
-          pink: '#fec8da',
-          cream: '#f5ecd7',
-          lavender: '#e5dafd',
-          sage: '#d1e7c4',
-          lemonade: '#feed5e',
-          paper: '#f4f3f0'
+          navy: '#080f2e',
+          black: '#040405',
+          forest: '#061811',
+          purple: '#16072b',
+          ocean: '#09191c',
+          arcade: '#05061a',
+          volt: '#0b1007',
+          cherry: '#1d0410',
+          light: '#e7ebf2',
+          sky: '#c3d7ec',
+          pink: '#ebc7d3',
+          cream: '#ebe5d7',
+          lavender: '#dcd5ed',
+          sage: '#ceddc6',
+          lemonade: '#f0e58e',
+          paper: '#ececea'
         }
         // The same eight ids as LaunchScreenCache.lightThemeIds. They get
         // the dark-ink wordmark; every other theme gets the light one.

@@ -19,9 +19,9 @@ html[data-look="bold"] {
   --card-edge-app: color-mix(in srgb, var(--accent) 30%, var(--border-subtle));
   --card-edge-review: color-mix(in srgb, var(--accent-review) 26%, var(--border-subtle));
   --card-edge-journal: color-mix(in srgb, var(--accent-journal) 28%, var(--border-subtle));
-  --glow-cta: 0 8px 22px color-mix(in srgb, var(--accent) 45%, transparent);
-  --glow-active: 0 4px 14px color-mix(in srgb, var(--accent) 50%, transparent);
-  --glow-dot: 0 0 8px color-mix(in srgb, var(--accent-review) 80%, transparent);
+  --glow-cta: 0 8px 22px color-mix(in srgb, var(--accent) 30%, transparent);
+  --glow-active: 0 4px 14px color-mix(in srgb, var(--accent) 34%, transparent);
+  --glow-dot: 0 0 8px color-mix(in srgb, var(--accent-review) 55%, transparent);
 }
 
 /* ── Shared: gradient CTAs ── */
