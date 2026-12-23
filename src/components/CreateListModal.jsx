@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useMotionPreference } from '../hooks/useMotionPreference'
 import { MOTION, EASE } from '../motion/xMotion'
 import { searchGames } from '../services/searchService'
-import { hapticSuccess } from '../utils/haptics'
+import { hapticLight, hapticSuccess } from '../utils/haptics'
 import CenteredModal from './CenteredModal'
 import { hideKeyboard } from '../services/keyboardInset'
 import EmptyState from './EmptyState'
@@ -18,6 +18,12 @@ const SEARCH_DEBOUNCE_MS = 300
 // A picked cover arrives (opacity 0 -> 1, scale .8 -> 1, popIn on the move
 // curve) and leaves (opacity -> 0, scale -> .8 on the leave curve while its
 // space closes). The 200 ms leave is MOTION.tabOut. Reduce Motion: fades only.
+// A tap on a result or a picked cover must not take focus from the search
+// field: on iOS that drops the keyboard, and the box slides with it.
+function holdFocus(e) {
+  e.preventDefault()
+}
+
 function pickedCoverMotion(reduced, animateIn) {
   const t = (ms, ease) => ({ duration: ms / 1000, ease })
   if (reduced) {
@@ -28,12 +34,13 @@ function pickedCoverMotion(reduced, animateIn) {
       exit: { opacity: 0, transition: fade },
     }
   }
+  // Arrives from below, growing into its place in the tray.
   return {
-    initial: animateIn ? { opacity: 0, transform: 'scale(0.8)' } : false,
-    animate: { opacity: 1, transform: 'scale(1)', transition: t(MOTION.popIn, EASE.move) },
+    initial: animateIn ? { opacity: 0, transform: 'translateY(12px) scale(0.5)' } : false,
+    animate: { opacity: 1, transform: 'translateY(0px) scale(1)', transition: t(360, EASE.move) },
     exit: {
       opacity: 0,
-      transform: 'scale(0.8)',
+      transform: 'translateY(0px) scale(0.6)',
       width: 0,
       marginRight: 0,
       transition: t(MOTION.tabOut, EASE.leave),
@@ -185,6 +192,7 @@ function CreateListModal({ isOpen, onClose, onCreate }) {
       removeGame(game)
     } else {
       enterIdsRef.current.add(game.id)
+      void hapticLight()
       setSelectedGames((prev) => [...prev, game])
     }
   }
@@ -256,7 +264,7 @@ function CreateListModal({ isOpen, onClose, onCreate }) {
       onClose={handleCancel}
       ariaLabel={step === 1 ? 'Create a list' : `Add games to ${trimmedName || 'list'}`}
       maxWidth={400}
-      className="clm-card"
+      className={`clm-card clm-card--s${step}`}
       // One fixed size for both steps, set for the space above the keyboard.
       // The keyboard only slides the box, and a tap inside it (adding a game)
       // no longer drops the keyboard. Before, the box hugged its contents and
@@ -343,16 +351,10 @@ function CreateListModal({ isOpen, onClose, onCreate }) {
             </button>
           </div>
 
-          <div className="clm-progress-dots" aria-hidden="true">
-            <span className="clm-dot" />
-            <span className="clm-dot clm-dot--active" />
-          </div>
-
-          <p className="clm-step2-subtitle">Building {trimmedName}</p>
-
-          {/* ── Pinned search input — stays fixed, visible above the keyboard ── */}
+          {/* ── Search — always visible above the keyboard. The spinner inside
+               the field is the only "searching" sign, so nothing below moves. ── */}
           <div className="clm-search-pinned">
-            <div className="clm-search-row">
+            <div className={`clm-search-row${isSearching ? ' clm-search-row--busy' : ''}`}>
               <svg
                 className="clm-search-icon"
                 width="16"
@@ -376,62 +378,52 @@ function CreateListModal({ isOpen, onClose, onCreate }) {
                 autoCapitalize="none"
                 spellCheck={false}
               />
+              <span className="clm-search-spin" aria-hidden="true" />
             </div>
           </div>
 
-          {/* ── Scrollable body ─────────────────────────────────────────────── */}
-          <div className="clm-body cm-scroll">
-            {/* Picked games — pinned horizontal strip, tap-to-remove */}
-            {/* Always here, at one height, so the first game added does not
-                push the results down. */}
-            {(
-              <div className="clm-selected-section">
-                <p className="clm-selected-label">
-                  In this list&thinsp;·&thinsp;{selectedGames.length}
-                </p>
-                <div className="clm-selected-strip" ref={stripRef}>
-                  {selectedGames.length === 0 && !stripClosing ? (
-                    <p className="clm-selected-empty">Games you add show up here</p>
-                  ) : null}
-                  <AnimatePresence initial={false} onExitComplete={() => setStripClosing(false)}>
-                    {selectedGames.map((game) => (
-                      <motion.div
-                        key={game.id}
-                        className="clm-selected-thumb"
-                        {...pickedCoverMotion(reduced, enterIdsRef.current.has(game.id))}
-                      >
-                        {game.image ? (
-                          <img
-                            src={game.image}
-                            alt={game.title}
-                            className="clm-selected-img"
-                            draggable={false}
-                          />
-                        ) : (
-                          <div className="clm-selected-img clm-selected-img--placeholder">
-                            {game.title?.charAt(0) || '?'}
-                          </div>
-                        )}
-                        <button
-                          type="button"
-                          className="clm-selected-remove"
-                          onClick={() => removeGame(game)}
-                          aria-label={`Remove ${game.title}`}
-                        >
-                          <span className="clm-selected-remove__badge" aria-hidden="true">
-                            <X size={12} strokeWidth={2.6} />
-                          </span>
-                        </button>
-                      </motion.div>
-                    ))}
-                  </AnimatePresence>
-                </div>
-              </div>
-            )}
+          {/* ── The tray — what is in the list so far. One fixed row, so the
+               first game added never pushes the results down. Tap a cover to
+               take it back out. ── */}
+          <div className="clm-tray">
+            <span className="clm-tray__label">Added</span>
+            <div className="clm-tray__strip" ref={stripRef}>
+              {selectedGames.length === 0 && !stripClosing ? (
+                <span className="clm-tray__empty">Nothing yet. Tap + on a game.</span>
+              ) : null}
+              <AnimatePresence initial={false} onExitComplete={() => setStripClosing(false)}>
+                {selectedGames.map((game) => (
+                  <motion.button
+                    key={game.id}
+                    type="button"
+                    className="clm-chip"
+                    onMouseDown={holdFocus}
+                    onClick={() => removeGame(game)}
+                    aria-label={`Remove ${game.title}`}
+                    {...pickedCoverMotion(reduced, enterIdsRef.current.has(game.id))}
+                  >
+                    {game.image ? (
+                      <img src={game.image} alt="" className="clm-chip__img" draggable={false} />
+                    ) : (
+                      <span className="clm-chip__img clm-chip__img--placeholder">
+                        {game.title?.charAt(0) || '?'}
+                      </span>
+                    )}
+                    <span className="clm-chip__x" aria-hidden="true">
+                      <X size={10} strokeWidth={3} />
+                    </span>
+                  </motion.button>
+                ))}
+              </AnimatePresence>
+            </div>
+          </div>
 
-            {/* Status lines. "Searching…" is not one of them: it takes the
-                place of the Results label below, so nothing moves while a
-                search runs. */}
+          {/* ── Scrollable results ──────────────────────────────────────────── */}
+          <div className="clm-body cm-scroll">
+            {/* Nothing typed yet: say what this space is for. */}
+            {searchTerm.trim() === '' && searchResults.length === 0 && !searchError ? (
+              <p className="clm-idle">Search for a game, then tap + to add it.</p>
+            ) : null}
             {searchError && (
               <p className="clm-status clm-status--error">{searchError}</p>
             )}
@@ -444,11 +436,8 @@ function CreateListModal({ isOpen, onClose, onCreate }) {
               )}
 
             {/* Results — row list: cover + title + year/dev + add/added toggle */}
-            {(searchResults.length > 0 || isSearching) && (
+            {searchResults.length > 0 && (
               <div className="clm-row-list-section">
-                <p className="clm-selected-label" aria-live="polite">
-                  {isSearching ? 'Searching…' : 'Results'}
-                </p>
                 <div className="clm-row-list" role="list">
                   {searchResults.map((game) => {
                     const isSelected = !!selectedGames.find((g) => g.id === game.id)
@@ -459,6 +448,7 @@ function CreateListModal({ isOpen, onClose, onCreate }) {
                         type="button"
                         role="listitem"
                         className="clm-row-item"
+                        onMouseDown={holdFocus}
                         onClick={() => toggleGame(game)}
                         aria-label={`${isSelected ? 'Remove' : 'Add'} ${game.title}`}
                         aria-pressed={isSelected}
