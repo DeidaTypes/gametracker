@@ -27,7 +27,7 @@ export const MOTION = {
   // tabIn and rises tabRise px. Reduce Motion: same fade, no rise.
   tabIn: 200,
   tabRise: 6,
-  tabLeave: 0,
+  tabLeave: 120, // the outgoing tab dissolving under the incoming one (--motion-tab-leave)
   segOut: 140,
   segIn: 240,
   segRise: 6,

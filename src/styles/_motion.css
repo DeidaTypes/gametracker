@@ -211,11 +211,10 @@
   content-visibility: hidden;
 }
 
-/* Tab switch: no overlap. The outgoing tab is hidden on the same frame the
-   incoming tab starts (--motion-tab-leave is 0ms, so it is a hide, not a
-   fade); the incoming tab fades in over --motion-tab-in and rises
-   --motion-tab-rise. Scoped to the live stack so a back-reveal snapshot cloned
-   mid-fade never replays it. */
+/* Tab switch: a short dissolve. The outgoing tab fades out over
+   --motion-tab-leave while the incoming tab fades in over --motion-tab-in and
+   rises --motion-tab-rise. Scoped to the live stack so a back-reveal snapshot
+   cloned mid-fade never replays it. */
 .route-stack > .route-layer--tab-in {
   animation:
     route-tab-fade-in var(--motion-tab-in) var(--ease-fade) both,
@@ -239,8 +238,17 @@
   animation-play-state: running;
 }
 
+/* The outgoing tab dissolves while the incoming one fades in over it. A
+   plain hide here left one empty frame between the two screens, which read
+   as a flash. It is fixed and inert for these few frames (.route-layer--exiting)
+   and is retired when the timer in startTabMotion fires. */
 .route-stack[data-tab-go] > .route-layer--tab-out {
-  visibility: hidden;
+  animation: route-tab-fade-out var(--motion-tab-leave) var(--ease-fade) both;
+}
+
+@keyframes route-tab-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; visibility: hidden; }
 }
 
 /* Starts a hair above zero: a fully transparent layer may not be painted
