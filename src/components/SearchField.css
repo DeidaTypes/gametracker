@@ -296,3 +296,14 @@ body[data-reduce-motion='true'] .sfield__clear {
 body[data-reduce-motion='true'] .sfield__drop {
   animation-duration: var(--motion-reduced-fade) !important;
 }
+
+/* The app-wide press rule sets `transform: scale(0.97)` on every button,
+   which replaces the transform that centres this one: it jumped under the
+   finger. Pressed, it keeps its place. */
+.search-field__clear.search-field__clear:not(:disabled):active {
+  transform: translateY(-50%) !important;
+}
+
+.sfield .sfield__clear.sfield__clear:not(:disabled):active {
+  transform: translateY(-50%) scale(1) !important;
+}

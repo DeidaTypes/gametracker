@@ -446,3 +446,10 @@ body[data-reduce-motion='true'] .settings-row--tappable[data-setting-highlight='
   transition: none !important;
   animation: none !important;
 }
+
+/* The app-wide press rule sets `transform: scale(0.97)` on every button,
+   which replaces the transform that centres this one: it jumped under the
+   finger. Pressed, it keeps its place. */
+.settings-search__clear.settings-search__clear:not(:disabled):active {
+  transform: translateY(-50%) !important;
+}

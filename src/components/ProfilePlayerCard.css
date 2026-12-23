@@ -192,6 +192,31 @@
   transform: translate(35%, 35%);
 }
 
+/* The app-wide press rule sets `transform: scale(0.97)` on every button,
+   which replaced the translate above: the badge jumped up and left under
+   the finger. The button keeps its place and the pill takes the press. */
+.ppc__level.ppc__level:not(:disabled):active {
+  transform: translate(35%, 35%) !important;
+}
+
+.ppc__level:not(:disabled):active .ppc__level-pill {
+  transform: scale(0.94);
+}
+
+.ppc__level-pill {
+  transition: transform 80ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ppc__level:not(:disabled):active .ppc__level-pill {
+    transform: none;
+  }
+}
+
+body[data-reduce-motion='true'] .ppc__level:not(:disabled):active .ppc__level-pill {
+  transform: none;
+}
+
 .ppc__level-pill {
   display: inline-flex;
   align-items: center;
