@@ -220,19 +220,33 @@
   animation:
     route-tab-fade-in var(--motion-tab-in) var(--ease-fade) both,
     route-tab-rise var(--motion-tab-in) var(--ease-move) both;
-}
-
-.route-stack > .route-layer--tab-out {
-  visibility: hidden;
+  animation-play-state: paused;
 }
 
 /* Reduce Motion: the same fade, no rise. */
 .route-stack > .route-layer--tab-in-reduced {
   animation: route-tab-fade-in var(--motion-tab-in) var(--ease-fade) both;
+  animation-play-state: paused;
 }
 
+/* DRAW FIRST, THEN FADE (App.jsx startTabMotion). Until the stack carries
+   data-tab-go the incoming tab is held at the fade's first frame, so its
+   layout and first paint happen out of sight, and the outgoing tab stays up.
+   Two frames later the attribute lands: the outgoing tab hides and the fade
+   runs, in full, on a layer that is already drawn. */
+.route-stack[data-tab-go] > .route-layer--tab-in,
+.route-stack[data-tab-go] > .route-layer--tab-in-reduced {
+  animation-play-state: running;
+}
+
+.route-stack[data-tab-go] > .route-layer--tab-out {
+  visibility: hidden;
+}
+
+/* Starts a hair above zero: a fully transparent layer may not be painted
+   ahead of time, which is the whole point of holding it. */
 @keyframes route-tab-fade-in {
-  from { opacity: 0; }
+  from { opacity: 0.01; }
   to { opacity: 1; }
 }
 

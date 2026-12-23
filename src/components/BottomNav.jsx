@@ -202,6 +202,8 @@ function BottomNav({ scrollHidden = false }) {
   const gestureRef = useRef(null)
   const clickGuardRef = useRef(0)
   const restIdxRef = useRef(-1)
+  // The pending "open this tab" frame (see goToTab).
+  const navFrameRef = useRef(0)
   // Where the bubble was last sent, so a settle is not restarted at a new speed.
   const bubbleKeyRef = useRef('')
 
@@ -331,6 +333,19 @@ function BottomNav({ scrollHidden = false }) {
       paintHot(idx)
     },
     [paintHot]
+  )
+
+  /** A tap on tab `idx`: light it and send the bubble there now, ahead of the
+   *  navigation (see goToTab). The route change that follows finds the bubble
+   *  already on its way and leaves the glide alone. */
+  const leadBubbleTo = useCallback(
+    (idx) => {
+      const slot = geoRef.current.slots[idx]
+      if (!slot) return
+      paintIdentity(idx)
+      placeBubble(slot.x, { ms: restIdxRef.current >= 0 ? MOTION.navPill : 0 })
+    },
+    [paintIdentity, placeBubble]
   )
 
   /** Put the bubble on the open tab. `ms` is the glide, 0 to jump. */
@@ -559,10 +574,25 @@ function BottomNav({ scrollHidden = false }) {
 
   /** Open a tab through the router, as a <Link> click does: a push, or a
    *  replace when the tab's path is exactly where we already are. */
+  //
+  // BUBBLE FIRST, THEN THE SCREEN. Opening a tab is the heaviest thing the
+  // app does on the main thread. Started in the same frame, the bubble's
+  // glide was swallowed by that work and it jumped. So every path here moves
+  // the bubble first and opens the tab two frames later: by then the glide
+  // is running on the compositor and stays smooth while the screen prepares.
   const goToTab = useCallback((item) => {
-    const { location: here, navigate: go } = latestRef.current
-    go(item.to, { replace: `${here.pathname}${here.search}${here.hash}` === item.to })
+    cancelAnimationFrame(navFrameRef.current)
+    const open = () => {
+      navFrameRef.current = 0
+      const { location: here, navigate: go } = latestRef.current
+      go(item.to, { replace: `${here.pathname}${here.search}${here.hash}` === item.to })
+    }
+    navFrameRef.current = requestAnimationFrame(() => {
+      navFrameRef.current = requestAnimationFrame(open)
+    })
   }, [])
+
+  useEffect(() => () => cancelAnimationFrame(navFrameRef.current), [])
 
   /** A tap on a tab, for the one case where the browser's own click does not
    *  deliver it: a press held long enough to become a scrub, released
@@ -830,6 +860,12 @@ function BottomNav({ scrollHidden = false }) {
                 return
               }
               hapticImpact('Light')
+              // A plain tap: bubble first, then the screen. A modified click
+              // (new tab on the web build) is left to the browser.
+              if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+              e.preventDefault()
+              leadBubbleTo(index)
+              goToTab(FIVE_ITEMS[index])
             }}
           >
             <span className="bottom-nav-icon-wrap">

@@ -412,6 +412,7 @@ function AnimatedRoutes({ location, navigationType, children, onEnterComplete, s
   const motionGen = useRef(0)
   const rafRef = useRef(0)
   const runTimerRef = useRef(0)
+  const stackRef = useRef(null)
   const layersRef = useRef(layers)
   layersRef.current = layers
   const keepTabsRef = useRef(keepTabs)
@@ -519,13 +520,45 @@ function AnimatedRoutes({ location, navigationType, children, onEnterComplete, s
 
   // Tab switch (hide, then fade in). Updates that would replace painted content wait for it
   // (runAfterSlide), so nothing moves under the fade.
-  const startTabMotion = () => {
+  //
+  // DRAW FIRST, THEN FADE. Showing a kept tab costs a layout and a full paint
+  // of that screen. When the fade started in the same frame, that work ate
+  // most of its 200ms and the switch read as a hard cut with the bubble
+  // jumping. So the incoming tab is first painted held at the fade's start
+  // (animation paused, see _motion.css) while the outgoing tab stays up; two
+  // frames later `data-tab-go` on the stack hides the outgoing one and lets the
+  // fade run on a layer that is already drawn. It is a DOM attribute, not
+  // state, so starting the fade never re-renders the stack. The timeout is
+  // only for a webview that never schedules that second frame.
+  const startTabMotion = (outgoingKey = null) => {
     cancelAnimationFrame(rafRef.current)
     clearTimeout(runTimerRef.current)
     const gen = ++motionGen.current
     setMotion({ gen, phase: 'tab', kind: 'tab' })
     endContentHold()
     beginContentHold()
+    stackRef.current?.removeAttribute('data-tab-go')
+    let gone = false
+    const go = () => {
+      if (gone) return
+      gone = true
+      cancelAnimationFrame(rafRef.current)
+      clearTimeout(runTimerRef.current)
+      if (motionGen.current !== gen) return
+      stackRef.current?.setAttribute('data-tab-go', '')
+      // The outgoing tab is retired from here, not from the tap: it has to
+      // stay on screen until the incoming one is drawn.
+      if (outgoingKey) {
+        exitTimersRef.current.set(
+          outgoingKey,
+          setTimeout(() => removeLayer(outgoingKey), MOTION.tabLeave + EXIT_SAFETY_BUFFER_MS)
+        )
+      }
+    }
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = requestAnimationFrame(go)
+    })
+    runTimerRef.current = setTimeout(go, 160)
     return gen
   }
 
@@ -567,17 +600,8 @@ function AnimatedRoutes({ location, navigationType, children, onEnterComplete, s
     if (toTab && (navigationType !== 'POP' || outgoingLayer?.tab)) {
       teardownBack()
       clearTimers()
-      const gen = startTabMotion()
       const outgoingKey = outgoingLayer?.key || null
-      if (outgoingKey) {
-        exitTimersRef.current.set(
-          outgoingKey,
-          setTimeout(
-            () => removeLayer(outgoingKey),
-            MOTION.tabLeave + EXIT_SAFETY_BUFFER_MS
-          )
-        )
-      }
+      const gen = startTabMotion(outgoingKey)
       setLayers((prev) => {
         const out = outgoingKey ? prev.find((l) => l.key === outgoingKey) : null
         const outgoing = out
@@ -743,7 +767,8 @@ function AnimatedRoutes({ location, navigationType, children, onEnterComplete, s
     const timer = setTimeout(() => {
       setMotion((m) => (m.gen === gen ? { gen, phase: 'idle', kind: null } : m))
       endContentHold()
-    }, MOTION.tabIn + EXIT_SAFETY_BUFFER_MS)
+    // tabIn, plus the two frames the fade waits for the first paint.
+    }, MOTION.tabIn + EXIT_SAFETY_BUFFER_MS + 60)
     return () => clearTimeout(timer)
   }, [motion.phase, motion.gen])
 
@@ -770,6 +795,7 @@ function AnimatedRoutes({ location, navigationType, children, onEnterComplete, s
 
   return (
     <div
+      ref={stackRef}
       className={[
         'route-stack',
         motion.phase === 'run' ? 'route-stack--run' : '',
