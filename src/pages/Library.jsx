@@ -185,6 +185,10 @@ function Library({ onBack = null }) {
   useEffect(() => {
     loadTrackerLists()
     const handleUpdate = () => {
+      // TEMP DIAG (remove): the Library hearing about a change.
+      try {
+        console.log('[diag] library heard', JSON.stringify({ backlog: getGamesFromList('want-to-play').length }))
+      } catch { /* diag only */ }
       loadTrackerLists()
       refreshLists().catch(() => {})
     }
