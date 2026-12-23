@@ -268,28 +268,48 @@ function FinishedRow({ item, isSelf, onOpen }) {
   )
 }
 
+// What this page last showed for each owner, kept for the session. Opening a
+// challenge unmounts the page; coming back repaints from here on the first
+// frame (no skeleton, no entrance) and then checks for changes quietly.
+const pageCache = new Map()
+
 function ChallengesPage() {
   const navigate = useNavigate()
   const { username, userId: paramUserId } = useParams()
   const { user: authUser } = useAuth()
   const thisYear = new Date().getFullYear()
 
-  const [routeUser, setRouteUser] = useState(null)
-  const [resolving, setResolving] = useState(true)
-  const [year, setYear] = useState(thisYear)
-  const [kind, setKind] = useState('all')
-  const [status, setStatus] = useState('loading')
-  const [data, setData] = useState(null)
-  const [yearOpen, setYearOpen] = useState(false)
-  const [startOpen, setStartOpen] = useState(false)
-  const entered = useRef(false)
-  const seq = useRef(0)
-
   const decodedUsername = decodeURIComponent(username || '')
   const decodedUserId = decodeURIComponent(paramUserId || '')
+  // Keyed by the viewer too, so one account never sees another's copy.
+  const cacheKey = `${authUser?.id || ''}|${decodedUserId}|${decodedUsername}`
+  const [seed] = useState(() => pageCache.get(cacheKey) || null)
+  const seedData = seed?.byYear?.[seed.year] || null
+
+  const [routeUser, setRouteUser] = useState(seed?.routeUser || null)
+  const [resolving, setResolving] = useState(!seed?.routeUser)
+  const [year, setYear] = useState(seed?.year || thisYear)
+  const [kind, setKind] = useState(seed?.kind || 'all')
+  const [status, setStatus] = useState(seedData ? 'ready' : 'loading')
+  const [data, setData] = useState(seedData)
+  const [yearOpen, setYearOpen] = useState(false)
+  const [startOpen, setStartOpen] = useState(false)
+  const entered = useRef(!!seedData)
+  const seq = useRef(0)
+  const lastOwner = useRef(seed?.routeUser?.id ?? null)
+  const keyRef = useRef(cacheKey)
+
+  const remember = useCallback((patch) => {
+    const prev = pageCache.get(keyRef.current) || { byYear: {} }
+    pageCache.set(keyRef.current, { ...prev, ...patch })
+  }, [])
 
   useEffect(() => {
     let alive = true
+    const known = keyRef.current === cacheKey ? pageCache.get(cacheKey)?.routeUser : null
+    keyRef.current = cacheKey
+    // Already know who this is: keep what is on screen.
+    if (known) return undefined
     setResolving(true)
     setRouteUser(null)
     async function resolve() {
@@ -319,7 +339,15 @@ function ChallengesPage() {
     }
     resolve()
     return () => { alive = false }
-  }, [decodedUsername, decodedUserId])
+  }, [decodedUsername, decodedUserId, cacheKey])
+
+  useEffect(() => {
+    if (routeUser?.id) remember({ routeUser })
+  }, [routeUser, remember])
+
+  useEffect(() => {
+    remember({ year, kind })
+  }, [year, kind, remember])
 
   const load = useCallback(async (userId, nextYear) => {
     const blank = {
@@ -341,12 +369,23 @@ function ChallengesPage() {
     const token = ++seq.current
     const res = await challengesYear(userId, nextYear)
     if (token !== seq.current) return
-    if (res.data) setData(res.data)
-    else setData((prev) => prev || blank)
+    if (res.data) {
+      setData(res.data)
+      const prev = pageCache.get(keyRef.current) || { byYear: {} }
+      pageCache.set(keyRef.current, {
+        ...prev,
+        byYear: { ...(prev.byYear || {}), [nextYear]: res.data },
+      })
+    } else setData((prev) => prev || blank)
     setStatus('ready')
   }, [])
 
   useEffect(() => {
+    // Only a real change of owner clears the page. On a return visit the
+    // owner is already known, so the remembered page stays up.
+    const id = routeUser?.id ?? null
+    if (lastOwner.current === id) return
+    lastOwner.current = id
     setData(null)
     setStatus('loading')
     setKind('all')
