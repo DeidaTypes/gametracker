@@ -1,10 +1,9 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { Gamepad2, Plus, X } from 'lucide-react'
 import { searchGames } from '../../services/searchService'
 import { getBestImageUrl } from '../../services/imageUtils'
 import { useMotionPreference } from '../../hooks/useMotionPreference'
-import { useKeyboardOpen } from '../../hooks/useKeyboardInset'
 import { hapticImpact } from '../../utils/haptics'
 import { MOTION, EASE } from '../../motion/xMotion'
 import SearchField from '../SearchField'
@@ -18,6 +17,11 @@ const SEARCH_DEBOUNCE_MS = 300
  * the last keystroke. Shared by the favorites step and the now-playing step.
  * A newer keystroke (or a clear) bumps the request id so a late response
  * cannot refill a field the user already emptied.
+ *
+ * The last results stay on screen while the next search runs (`loading`
+ * drives the spinner in the field), so typing never swaps the list for a
+ * "Searching…" panel and back. `searchedFor` is the term the results on
+ * screen belong to; it is empty until a search has come back.
  */
 export function useOnboardingGameSearch() {
   const inputRef = useRef(null)
@@ -25,6 +29,7 @@ export function useOnboardingGameSearch() {
   const reqRef = useRef(0)
   const [query, setQuery] = useState('')
   const [results, setResults] = useState([])
+  const [searchedFor, setSearchedFor] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
 
@@ -40,6 +45,7 @@ export function useOnboardingGameSearch() {
     if (!trimmed) {
       reqRef.current += 1
       setResults([])
+      setSearchedFor('')
       setLoading(false)
       setError(null)
       return
@@ -52,18 +58,49 @@ export function useOnboardingGameSearch() {
         const games = await searchGames(trimmed, 20)
         if (req !== reqRef.current) return
         setResults(Array.isArray(games) ? games : [])
+        setSearchedFor(trimmed)
       } catch (err) {
         if (req !== reqRef.current) return
         console.error('[Onboarding] search failed:', err)
         setError('Search failed — please try again.')
         setResults([])
+        setSearchedFor('')
       } finally {
         if (req === reqRef.current) setLoading(false)
       }
     }, SEARCH_DEBOUNCE_MS)
   }, [])
 
-  return { query, onQueryChange, results, loading, error, inputRef }
+  return { query, onQueryChange, results, searchedFor, loading, error, inputRef }
+}
+
+/**
+ * The title block above the search field, and how far the step slides up
+ * when the keyboard opens. The block is never unmounted: the step moves up
+ * by exactly its height (a transform, timed to the keyboard) while it fades,
+ * so the field ends up where the title was without anything snapping.
+ * Spread `shift` on the step root and `lead` on the block. The CSS is in
+ * src/pages/Onboarding.css (.ob-kb, .ob-lead).
+ */
+export function useLeadShift() {
+  const leadRef = useRef(null)
+  const [height, setHeight] = useState(0)
+
+  useLayoutEffect(() => {
+    const el = leadRef.current
+    if (!el) return undefined
+    const measure = () => setHeight(el.offsetHeight)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+
+  return {
+    lead: { ref: leadRef, className: 'ob-lead' },
+    shift: { style: { '--ob-lead-h': `${height}px` } },
+  }
 }
 
 /** Slim row the favorites write already stores: id, title, image, developer. */
@@ -87,6 +124,7 @@ function yearText(game) {
 
 export function ObCover({ game, className, px = 240 }) {
   const [failed, setFailed] = useState(false)
+  const [loaded, setLoaded] = useState(false)
   const url = failed ? null : getBestImageUrl(game, px)
   if (!url) {
     return (
@@ -101,6 +139,8 @@ export function ObCover({ game, className, px = 240 }) {
       alt=""
       className={className}
       draggable={false}
+      data-in={loaded ? '' : undefined}
+      onLoad={() => setLoaded(true)}
       onError={() => setFailed(true)}
     />
   )
@@ -112,8 +152,9 @@ export function ObCover({ game, className, px = 240 }) {
  */
 export default function FavoritesStep({ games, onChange }) {
   const { reduced } = useMotionPreference()
-  const keyboardOpen = useKeyboardOpen()
-  const { query, onQueryChange, results, loading, error, inputRef } = useOnboardingGameSearch()
+  const { lead, shift } = useLeadShift()
+  const { query, onQueryChange, results, searchedFor, loading, error, inputRef } =
+    useOnboardingGameSearch()
   const gamesRef = useRef(games)
   gamesRef.current = games
   const trimmed = query.trim()
@@ -158,41 +199,19 @@ export default function FavoritesStep({ games, onChange }) {
         transition: { duration: MOTION.reducedFade / 1000, ease: EASE.fade },
       }
     : {
-        initial: { scale: 0.9 },
-        animate: { scale: 1 },
-        transition: { duration: MOTION.popIn / 1000, ease: EASE.move },
+        // The cover rises into its slot from where the results were.
+        initial: { opacity: 0, y: 12, scale: 0.6 },
+        animate: { opacity: 1, y: 0, scale: 1 },
+        transition: { duration: 0.36, ease: EASE.move },
       }
 
-  return (
-    <div className="ob-fav">
-      {!keyboardOpen && (
-        <>
-          <h1 className="ob-title text-display-l">Your 4 favorites</h1>
-          <p className="ob-sub text-body">
-            The ones you&rsquo;d defend forever. They sit at the top of your profile.
-          </p>
-        </>
-      )}
-
-      <SearchField
-        onboarding
-        ref={inputRef}
-        value={query}
-        onChange={(event) => onQueryChange(event.target.value)}
-        onClear={() => onQueryChange('')}
-      >
-        {trimmed && loading && (
-          <div className="sfield__empty" role="status">Searching…</div>
-        )}
-        {trimmed && !loading && error && (
-          <div className="sfield__empty" role="alert">{error}</div>
-        )}
-        {trimmed && !loading && !error && results.length === 0 && (
-          <div className="sfield__empty" role="status">
-            No games named ‘{trimmed}’
-          </div>
-        )}
-        {trimmed && !loading && !error && results.map((game) => {
+  // What the list under the field shows. null keeps it closed: the first
+  // search of a term shows only the spinner in the field until it lands.
+  let drop = null
+  if (trimmed && error) {
+    drop = <div className="sfield__empty" role="alert">{error}</div>
+  } else if (trimmed && results.length > 0) {
+    drop = results.map((game) => {
           const taken = games.some((g) => sameGameId(g.id, game.id))
           const disabled = full || taken
           const sub = taken
@@ -232,7 +251,33 @@ export default function FavoritesStep({ games, onChange }) {
               </span>
             </button>
           )
-        })}
+    })
+  } else if (trimmed && !loading && searchedFor) {
+    drop = (
+      <div className="sfield__empty" role="status">
+        No games named ‘{trimmed}’
+      </div>
+    )
+  }
+
+  return (
+    <div className="ob-fav ob-kb" {...shift}>
+      <div {...lead}>
+        <h1 className="ob-title text-display-l">Your 4 favorites</h1>
+        <p className="ob-sub text-body">
+          The ones you&rsquo;d defend forever. They sit at the top of your profile.
+        </p>
+      </div>
+
+      <SearchField
+        onboarding
+        ref={inputRef}
+        value={query}
+        busy={Boolean(trimmed) && loading}
+        onChange={(event) => onQueryChange(event.target.value)}
+        onClear={() => onQueryChange('')}
+      >
+        {drop}
       </SearchField>
 
       <div className="ob-fav__slots" role="list" aria-label="Your 4 favorites">

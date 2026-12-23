@@ -10,11 +10,17 @@
 
 /* ── Page shell ─────────────────────────────────────── */
 
-/* Height comes from .kb-viewport-fit (src/styles/keyboard.css): the page is
-   a fixed shell locked to the viewport minus the keyboard, and the results
-   list inside it is the only thing that scrolls. Do not re-add a height or
-   min-height here — a 100dvh floor would win over the fit and push the
-   results back under the keyboard. */
+/* Height comes from .kb-viewport-ride (src/styles/keyboard.css): a fixed
+   full-height shell that never resizes for the keyboard. Nothing here may
+   change layout when the keyboard opens or closes, because a layout change
+   lands in one frame and reads as a jump. Instead, three things move as
+   transforms on the keyboard's own duration and curve:
+     .ob-foot   rides up so Continue sits just above the keyboard
+     .ob-kb     the step slides up by the height of its title block
+     .ob-lead   the title block fades as it goes
+   .ob-scroll only gains bottom padding (invisible) so its content can still
+   be scrolled clear, and the results list is capped to the room that is
+   left (see the end of this file). */
 .ob-page {
   display: flex;
   flex-direction: column;
@@ -127,10 +133,95 @@
   display: none;
 }
 
-/* --keyboard-safe-bottom is the home-indicator inset at rest. */
+body.keyboard-open .ob-scroll {
+  padding-bottom: calc(var(--keyboard-inset) + var(--space-12));
+}
+
+/* Continue rides the keyboard. The bottom padding always includes the
+   home-indicator inset; lifted, that inset slides behind the keyboard, so
+   the button rests 12pt above it. The fill hides step content that scrolls
+   behind the lifted foot. */
 .ob-foot {
   flex-shrink: 0;
-  padding: var(--space-12) var(--space-20) calc(var(--keyboard-safe-bottom) + var(--space-12));
+  position: relative;
+  z-index: 8;
+  padding: var(--space-12) var(--space-20)
+    calc(env(safe-area-inset-bottom, 0px) + var(--space-12));
+  background: var(--bg-base);
+  transform: translate3d(
+    0,
+    calc(-1 * max(0px, var(--keyboard-inset) - env(safe-area-inset-bottom, 0px))),
+    0
+  );
+  transition: transform var(--keyboard-anim-duration) var(--keyboard-anim-ease);
+}
+
+/* The fill carries on under the lifted foot, behind the keyboard's rounded
+   top corners, so step content never shows through them. */
+.ob-foot::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: var(--space-40);
+  background: inherit;
+  pointer-events: none;
+}
+
+/* A step with a search field. --ob-lead-h is the measured height of its
+   title block (useLeadShift in FavoritesStep.jsx). */
+.ob-kb {
+  transition: transform var(--keyboard-anim-duration) var(--keyboard-anim-ease);
+}
+
+body.keyboard-open .ob-kb {
+  transform: translate3d(0, calc(-1 * var(--ob-lead-h, 0px)), 0);
+}
+
+/* flow-root keeps the title's margins inside the block so the measured
+   height is the full distance the field has to travel. */
+.ob-lead {
+  display: flow-root;
+  transition: opacity 200ms var(--ease-fade) 60ms;
+}
+
+body.keyboard-open .ob-lead {
+  opacity: 0;
+  transition: opacity 120ms var(--ease-fade);
+}
+
+/* The results list ends above the lifted foot. 220px is everything else in
+   the column: header 57, field and its gaps 74, foot 76, and a 12pt gap.
+   --ob-drop-extra is the Home preview in the foot once a game is picked. */
+body.keyboard-open .ob-kb .sfield__drop {
+  max-height: max(
+    96px,
+    min(
+      280px,
+      calc(
+        100dvh - var(--keyboard-inset) - var(--safe-area-inset-top, 0px) - 220px -
+          var(--ob-drop-extra, 0px)
+      )
+    )
+  );
+}
+
+.ob-now--picked {
+  --ob-drop-extra: 86px;
+}
+
+/* Short screens: with the keyboard up there is no room for both the Home
+   preview and a usable results list, so the preview waits until the
+   keyboard is away. */
+@media (max-height: 760px) {
+  body.keyboard-open .ob-foot .ob-now__home {
+    display: none;
+  }
+
+  .ob-now--picked {
+    --ob-drop-extra: 0px;
+  }
 }
 
 /* Shared by the step components. */
@@ -186,6 +277,14 @@
     transition: none;
   }
 
+  .ob-foot,
+  .ob-kb,
+  .ob-lead,
+  body.keyboard-open .ob-lead {
+    transition-duration: 0.01ms;
+    transition-delay: 0s;
+  }
+
   .ob-cta-btn:active:not(:disabled) {
     transform: none;
   }
@@ -194,6 +293,13 @@
 body[data-reduce-motion='true'] .ob-dot,
 body[data-reduce-motion='true'] .ob-cta-btn {
   transition: none;
+}
+
+body[data-reduce-motion='true'] .ob-foot,
+body[data-reduce-motion='true'] .ob-kb,
+body[data-reduce-motion='true'] .ob-lead {
+  transition-duration: 0.01ms;
+  transition-delay: 0s;
 }
 
 body[data-reduce-motion='true'] .ob-cta-btn:active:not(:disabled) {

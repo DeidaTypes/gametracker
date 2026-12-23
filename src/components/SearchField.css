@@ -113,6 +113,40 @@
   z-index: 1;
 }
 
+.sfield__icon {
+  transition: opacity 160ms var(--ease-fade);
+}
+
+.sfield__spin {
+  position: absolute;
+  left: var(--space-16);
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 1px;
+  box-sizing: border-box;
+  border: 2px solid color-mix(in srgb, var(--text-primary) 18%, transparent);
+  border-top-color: var(--accent);
+  border-radius: var(--radius-full);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 1;
+  transition: opacity 160ms var(--ease-fade);
+}
+
+.sfield--busy .sfield__icon {
+  opacity: 0;
+}
+
+.sfield--busy .sfield__spin {
+  opacity: 1;
+  animation: sfield-spin 700ms linear infinite;
+}
+
+@keyframes sfield-spin {
+  to { transform: rotate(360deg); }
+}
+
 .sfield__input {
   display: block;
   width: 100%;
@@ -240,6 +274,15 @@
   background: var(--bg-surface-2);
 }
 
+/* A cover fades in when it has loaded, instead of popping into its row. */
+img.sfield__cover {
+  transition: opacity 180ms var(--ease-fade);
+}
+
+img.sfield__cover:not([data-in]) {
+  opacity: 0;
+}
+
 .sfield__cover.is-fallback {
   display: grid;
   place-items: center;
@@ -274,6 +317,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .sfield--busy .sfield__spin {
+    animation: none;
+  }
+
   .sfield__clear {
     transform: translateY(-50%);
     transition: opacity var(--motion-reduced-fade) var(--ease-fade);
@@ -291,6 +338,10 @@
 body[data-reduce-motion='true'] .sfield__clear {
   transform: translateY(-50%) !important;
   transition: opacity var(--motion-reduced-fade) var(--ease-fade) !important;
+}
+
+body[data-reduce-motion='true'] .sfield--busy .sfield__spin {
+  animation: none !important;
 }
 
 body[data-reduce-motion='true'] .sfield__drop {

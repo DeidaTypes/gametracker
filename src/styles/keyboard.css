@@ -442,6 +442,17 @@ body.keyboard-open {
   height: calc(100dvh - var(--keyboard-inset));
 }
 
+/* The same kind of page, done without resizing it: the shell stays the full
+   height and its own parts move out of the keyboard's way with transforms
+   (a pinned foot that rides up, content that slides), in step with the
+   keyboard. Use this when the snap of .kb-viewport-fit shows: there the
+   pinned bar jumps to its new place a beat before the keyboard arrives.
+   The page must reserve its own scroll room under the keyboard.
+   Onboarding (src/pages/Onboarding.css) is the reference. */
+.kb-viewport-ride {
+  height: 100dvh;
+}
+
 /* Animating a backdrop-filter'd layer forces a full-screen blur re-raster on
    every frame, which is the most expensive thing that can happen during the
    keyboard slide. Drop the blur for the duration of the transition; the dim
@@ -493,7 +504,7 @@ body.keyboard-open .main-content {
    the reserve has nothing to reveal — it only makes this scroller taller
    than its own viewport, which is exactly the "scrolling the parent" the
    fixed shell exists to avoid. */
-body.keyboard-open .main-content:has(.kb-viewport-fit) {
+body.keyboard-open .main-content:has(.kb-viewport-fit, .kb-viewport-ride) {
   padding-bottom: 0 !important;
 }
 

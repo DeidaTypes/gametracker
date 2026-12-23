@@ -85,8 +85,19 @@
   color: var(--text-primary);
 }
 
+/* Covers fade in as they load. */
+img.ob-now__img {
+  transition: opacity 200ms var(--ease-fade);
+}
+
+img.ob-now__img:not([data-in]) {
+  opacity: 0;
+}
+
+/* Sits in the frame's foot, above Continue (see Onboarding.jsx). 74px tall
+   plus the gap below: --ob-drop-extra in Onboarding.css must match. */
 .ob-now__home {
-  margin-top: var(--space-16);
+  margin-bottom: var(--space-12);
   border-radius: var(--radius-lg);
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);

@@ -22,7 +22,7 @@ import { showToast } from '../components/Toast'
 import ThemeStep from '../components/onboarding/ThemeStep'
 import PlatformStep from '../components/onboarding/PlatformStep'
 import FavoritesStep from '../components/onboarding/FavoritesStep'
-import PlayingStep from '../components/onboarding/PlayingStep'
+import PlayingStep, { PlayingHomePreview } from '../components/onboarding/PlayingStep'
 import PeopleStep from '../components/onboarding/PeopleStep'
 import { useMotionPreference } from '../hooks/useMotionPreference'
 import { hapticImpact } from '../utils/haptics'
@@ -412,6 +412,35 @@ export default function Onboarding() {
     else advance()
   }, [stepId, handlePlatformsContinue, handleFavoritesContinue, handlePlayingContinue, advance])
 
+  // Continue while the keyboard is up. The tap puts the keyboard away, and
+  // the foot rides down with it, so by the time the finger lifts the button
+  // is no longer under it and no click arrives. Take the tap from the
+  // press and release instead; the click, if one does come, is ignored.
+  const continueRef = useRef(handleContinue)
+  continueRef.current = handleContinue
+  const ctaTakenAtRef = useRef(0)
+  const handleCtaPointerDown = useCallback((event) => {
+    if (!document.body.classList.contains('keyboard-open')) return
+    const startX = event.clientX
+    const startY = event.clientY
+    const pointerId = event.pointerId
+    const done = (ev) => {
+      if (ev.pointerId !== pointerId) return
+      window.removeEventListener('pointerup', done, true)
+      window.removeEventListener('pointercancel', done, true)
+      if (ev.type !== 'pointerup') return
+      if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 12) return
+      ctaTakenAtRef.current = performance.now()
+      continueRef.current()
+    }
+    window.addEventListener('pointerup', done, true)
+    window.addEventListener('pointercancel', done, true)
+  }, [])
+  const handleCtaClick = useCallback(() => {
+    if (performance.now() - ctaTakenAtRef.current < 700) return
+    continueRef.current()
+  }, [])
+
   // ── Step transition ───────────────────────────────────────────────
   // Arrives 24px from the right and fades in; leaves 24px to the left and
   // fades out. Fade 260, move 340, both on the locked ease tokens. Reduce
@@ -432,10 +461,11 @@ export default function Onboarding() {
   }, [reduced])
 
   return (
-    // kb-viewport-fit: the page is a fixed shell (header / scroll region /
-    // Continue) that sizes to the space the keyboard leaves, so the foot
-    // stays above it. See src/styles/keyboard.css.
-    <div className="ob-page kb-viewport-fit" role="main">
+    // kb-viewport-ride: the page is a fixed full-height shell (header /
+    // scroll region / Continue). It does not resize for the keyboard: the
+    // foot rides up with it and the step slides its title away, both as
+    // transforms. See src/styles/keyboard.css and Onboarding.css.
+    <div className="ob-page kb-viewport-ride" role="main">
       {/* Screen-reader live region — announces each screen's title on mount */}
       <span
         ref={announceRef}
@@ -489,10 +519,12 @@ export default function Onboarding() {
               )}
             </div>
             <div className="ob-foot">
+              {stepId === 'playing' && <PlayingHomePreview game={playingGame} />}
               <button
                 type="button"
                 className="ob-cta-btn"
-                onClick={handleContinue}
+                onPointerDown={handleCtaPointerDown}
+                onClick={handleCtaClick}
                 disabled={submitting}
               >
                 {stepId === 'people' ? "Let's play" : 'Continue'}

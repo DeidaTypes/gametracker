@@ -123,7 +123,8 @@ const DefaultSearchField = forwardRef(function DefaultSearchField(
  * Onboarding pill. The clear control stays mounted so it can scale in when
  * there is text. Pointer-down is cancelled so the tap does not blur the
  * input. `children` is the dropdown, shown only while the query has text
- * and the user has not tapped outside the field.
+ * and the user has not tapped outside the field; pass null for "nothing to
+ * show yet". `busy` turns the magnifier into a spinner.
  */
 const OnboardingPill = forwardRef(function OnboardingPill(
   {
@@ -132,6 +133,7 @@ const OnboardingPill = forwardRef(function OnboardingPill(
     onClear,
     placeholder = 'Search games…',
     'aria-label': ariaLabel = 'Search games',
+    busy = false,
     children,
   },
   ref
@@ -171,10 +173,16 @@ const OnboardingPill = forwardRef(function OnboardingPill(
   }
 
   return (
-    <div ref={rootRef} className={'sfield' + (hasText ? ' sfield--has' : '')}>
+    <div
+      ref={rootRef}
+      className={'sfield' + (hasText ? ' sfield--has' : '') + (busy ? ' sfield--busy' : '')}
+    >
       <span className="sfield__icon" aria-hidden="true">
         <Search size={18} strokeWidth={1.8} />
       </span>
+      {/* A search in flight shows here, in the field, so the list under it
+          never has to swap to a "Searching…" panel and back. */}
+      <span className="sfield__spin" aria-hidden="true" />
       <input
         ref={setRefs}
         id={`${listId}-input`}
