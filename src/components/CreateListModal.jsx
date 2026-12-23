@@ -6,6 +6,7 @@ import { MOTION, EASE } from '../motion/xMotion'
 import { searchGames } from '../services/searchService'
 import { hapticSuccess } from '../utils/haptics'
 import CenteredModal from './CenteredModal'
+import { hideKeyboard } from '../services/keyboardInset'
 import EmptyState from './EmptyState'
 import { discardConfirm, useConfirmSheet } from './ConfirmSheet'
 import { ugcErrorMessage } from '../services/moderationService'
@@ -234,8 +235,14 @@ function CreateListModal({ isOpen, onClose, onCreate }) {
 
   /* ─── Cancel / discard ───────────────────────────────────────────────────── */
   const handleCancel = async () => {
-    if (hasAnyInput && !(await confirm(discardConfirm('list')))) return
+    if (hasAnyInput) {
+      // The discard sheet must not open underneath the keyboard.
+      void hideKeyboard()
+      if (!(await confirm(discardConfirm('list')))) return
+    }
     onClose()
+    // The keyboard goes down with the card, as it does for steady boxes.
+    void hideKeyboard()
   }
 
   /* ─── Keyboard: Enter on name field advances to step 2, doesn't submit ──── */
@@ -257,7 +264,12 @@ function CreateListModal({ isOpen, onClose, onCreate }) {
     >
       {step === 1 ? (
         /* ══════════════════════ STEP 1 — Identity ══════════════════════ */
-        <div className="clm-step1">
+        // data-kb-keep: a tap on Cancel, Next or the visibility pill must
+        // not drop the keyboard first. When it did, the card slid down with
+        // the keyboard, the button left the finger before the tap finished,
+        // and Cancel needed a second tap. Never put this on an input itself
+        // (keyboardInset.js matches it from the focused field upward).
+        <div className="clm-step1" data-kb-keep="">
           <p className="clm-eyebrow">New List</p>
 
           <div className={`clm-name-field${isNameValid ? ' clm-name-field--filled' : ''}`}>
