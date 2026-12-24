@@ -177,7 +177,7 @@ html[data-look="bold"] .game-detail .gd-pulse-card {
 }
 
 /* ReviewCardShell is shared with Search — page-scope only. */
-html[data-look="bold"] :is(.game-detail, .rd-page, .gra-page, .dra-page, .rc-page)
+html[data-look="bold"] :is(.game-detail, .gra-page, .dra-page)
   .review-card-shell {
   background: var(--card-tint-review);
   border-color: transparent;
@@ -188,17 +188,9 @@ html[data-look="bold"] :is(.game-detail, .rd-page, .gra-page, .dra-page, .rc-pag
 
 /* Shell + HomeReviewCard share one root — do not stack shell chrome with
    home-review-card’s own surface/border (per-type left bar included). */
-html[data-look="bold"] :is(.game-detail, .rd-page, .gra-page, .dra-page, .rc-page)
+html[data-look="bold"] :is(.game-detail, .gra-page, .dra-page)
   .review-card-shell.home-review-card {
   border-left-color: transparent;
-}
-
-/* Comments hero: Pulse card only (no ReviewCardShell). */
-html[data-look="bold"] .rc-page .pulse-card {
-  background: var(--card-tint-review);
-  box-shadow:
-    inset 0 0 0 1px var(--card-edge-review),
-    inset 0 1px 0 var(--card-sheen);
 }
 
 /* ── Achievements: headline, game lists, rare cards, collections ── */
@@ -238,10 +230,7 @@ html[data-look="bold"] .explore-page .review-card-shell {
     inset 0 1px 0 var(--card-sheen);
 }
 
-/* ── Q&A: question, answers, grouped lists ── */
-html[data-look="bold"] .qa-qcard,
-html[data-look="bold"] .qa-best,
-html[data-look="bold"] .qa-agroup,
+/* ── Q&A: grouped lists (the question screen has its own raised cards) ── */
 html[data-look="bold"] .qa-group {
   background: var(--card-tint-journal);
   border-color: var(--card-edge-journal);

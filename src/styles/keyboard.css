@@ -280,15 +280,19 @@ body.keyboard-open {
 .kb-composer-bar--seamless .composer__shell {
   min-height: 42px;
   padding: var(--space-8) var(--space-4) var(--space-8) var(--space-16);
-  background: var(--theme-surface);
-  border: 1px solid var(--theme-line);
+  background: var(--card-raised);
+  border: 1px solid color-mix(in srgb, var(--theme-text) 22%, transparent);
   border-radius: var(--radius-full);
-  box-shadow: var(--theme-shadow);
+  box-shadow: var(--card-raised-shadow);
   transition: border-color 200ms var(--ease-fade);
 }
 
 .kb-composer-bar--seamless .composer__shell:focus-within {
   border-color: color-mix(in srgb, var(--theme-primary) 55%, transparent);
+}
+
+.kb-composer-bar--seamless .composer__input::placeholder {
+  color: var(--theme-muted);
 }
 
 .kb-composer-bar--seamless .composer__send {
@@ -302,7 +306,7 @@ body.keyboard-open {
 /* Empty: quiet arrow. With text: filled circle. */
 .kb-composer-bar--seamless .composer__send:disabled {
   background: transparent;
-  color: var(--theme-dim);
+  color: var(--theme-muted);
 }
 
 /* Sending: the spinner rides inside the filled circle, like the arrow. */

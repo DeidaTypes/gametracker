@@ -129,6 +129,11 @@
   display: block;
 }
 
+/* The post at the top: a Pulse card, the full width of the comments under it. */
+.rc-review-wrap .pulse-card {
+  margin-inline: 0;
+}
+
 .rc-review-skel {
   display: flex;
   gap: var(--spacing-sm);

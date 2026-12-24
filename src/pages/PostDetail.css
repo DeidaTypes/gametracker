@@ -330,19 +330,22 @@ html[data-app-theme="paper"] .pd-hero__bg {
 
 .pd-replies__label {
   margin: 0;
-  padding: var(--space-16) var(--space-16) var(--space-8);
-  color: var(--text-tertiary);
-  font-size: var(--font-size-label);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  padding: var(--space-16) var(--page-padding) var(--space-8);
+  color: var(--text-primary);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-bold);
 }
 
+/* One raised card per reply, like every comment section (CommentThread.css). */
 .pd-rep {
   display: flex;
   gap: var(--space-12);
-  padding: var(--space-12) var(--space-16);
-  border-top: 1px solid var(--border-subtle);
+  margin: 0 var(--page-padding) var(--space-12);
+  padding: var(--space-16);
+  border: 1px solid var(--card-raised-edge);
+  border-radius: var(--radius-lg);
+  background: var(--card-raised);
+  box-shadow: var(--card-raised-shadow);
   /* Scrolled to after a send: clear of the reply bar. */
   scroll-margin-bottom: var(--comment-composer-clearance);
 }
@@ -385,8 +388,8 @@ html[data-app-theme="paper"] .pd-hero__bg {
   background: none;
   color: var(--text-primary);
   font: inherit;
-  font-size: 14.5px;
-  font-weight: var(--font-weight-semibold);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-bold);
   text-align: left;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -406,8 +409,10 @@ html[data-app-theme="paper"] .pd-hero__bg {
 .pd-rep__p {
   margin: var(--space-4) 0;
   color: var(--text-primary);
-  font-size: 15px;
-  line-height: 1.45;
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  font-size: 16px;
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  line-height: 22px;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
@@ -421,8 +426,8 @@ html[data-app-theme="paper"] .pd-hero__bg {
   display: flex;
   align-items: center;
   gap: var(--space-8);
-  color: var(--text-tertiary);
-  font-size: 12.5px;
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
 }
 
 .pd-rep__reply {
@@ -431,7 +436,7 @@ html[data-app-theme="paper"] .pd-hero__bg {
   padding: 0 var(--space-8);
   border: 0;
   background: none;
-  color: var(--text-secondary);
+  color: color-mix(in srgb, var(--text-primary) 80%, var(--text-secondary));
   font: inherit;
   font-weight: var(--font-weight-semibold);
   cursor: pointer;

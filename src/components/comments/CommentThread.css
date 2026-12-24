@@ -1,4 +1,6 @@
-/* Comments thread — docs/design/checkpoint_comments.html (.cm .sec .more .empty .cmp).
+/* Comments thread — docs/design/checkpoint_comments_raised.html, "New".
+   Each conversation (a comment and its replies) is one raised card, the same
+   surface as a Pulse card, so nothing lies directly on the theme's page color.
    Spacing is the 4px grid. Color is theme tokens only. */
 
 .cm-thread {
@@ -21,38 +23,94 @@
 .cm-sec span {
   font-size: var(--font-size-caption);
   font-weight: var(--font-weight-medium);
-  color: var(--theme-muted);
+  color: var(--theme-text);
+}
+
+.cm-thread__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.cm-top,
+.cm-skel {
+  border: 1px solid var(--card-raised-edge);
+  border-radius: var(--radius-lg);
+  background: var(--card-raised);
+  box-shadow: var(--card-raised-shadow);
 }
 
 .cm-top {
-  border-top: 1px solid var(--theme-line);
-}
-
-.cm-thread__list > .cm-top:first-child {
-  border-top: 0;
+  padding: var(--space-16) var(--space-16) var(--space-4);
 }
 
 .cm {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: var(--space-12);
-  padding: var(--space-12) 0;
 }
 
 .cm--reply {
+  margin-top: var(--space-8);
   margin-left: var(--space-48);
-  border-top: 0;
-  padding-top: var(--space-4);
+}
+
+/* The line that ties replies to their comment: down from the photo above, and
+   round into each reply. 17px is the middle of the 36px photo, less half the
+   2px line. */
+.cm-top:has(.cm--reply) > .cm:not(.cm--reply)::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--space-40) + var(--space-4));
+  bottom: 0;
+  left: 17px; /* stylelint-disable-line declaration-property-value-disallowed-list */
+  width: 2px;
+  background: var(--card-raised-edge);
+}
+
+.cm--reply::after {
+  content: '';
+  position: absolute;
+  top: calc(-1 * var(--space-8));
+  left: -31px; /* stylelint-disable-line declaration-property-value-disallowed-list */
+  width: 21px;
+  height: calc(var(--space-20) + var(--space-4));
+  box-sizing: border-box;
+  border: solid var(--card-raised-edge);
+  border-width: 0 0 2px 2px;
+  border-bottom-left-radius: var(--radius-md);
+  pointer-events: none;
+}
+
+.cm--reply:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: var(--space-4);
+  bottom: 0;
+  left: -31px; /* stylelint-disable-line declaration-property-value-disallowed-list */
+  width: 2px;
+  background: var(--card-raised-edge);
 }
 
 .cm__avatar {
+  position: relative;
   flex: none;
+  min-width: 0;
+  min-height: 0;
   padding: 0;
   border: 0;
   background: none;
   cursor: pointer;
   border-radius: var(--radius-full);
   -webkit-tap-highlight-color: transparent;
+}
+
+/* 44px tap area round a 36px photo. */
+.cm__avatar::after {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--space-4));
 }
 
 .cm__avatar:disabled {
@@ -88,13 +146,17 @@
   line-height: 20px;
 }
 
+/* 20px of layout, 44px to tap: the header is one line, not a 44px band. */
 .cm__name {
   min-width: 0;
+  height: 44px;
+  margin-block: calc(-1 * var(--space-12));
   padding: 0;
   border: 0;
   background: none;
   font: inherit;
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-bold);
+  line-height: 44px;
   color: var(--theme-text);
   text-align: left;
   overflow: hidden;
@@ -114,8 +176,8 @@
   font-weight: var(--font-weight-semibold);
   letter-spacing: 0;
   text-transform: none;
-  color: var(--theme-primary-ink);
-  background: color-mix(in srgb, var(--theme-primary) 14%, transparent);
+  color: var(--theme-on-primary);
+  background: var(--theme-primary);
   border-radius: var(--radius-full);
   padding: 0 var(--space-8);
   line-height: 18px;
@@ -124,14 +186,13 @@
 .cm__time {
   flex: none;
   color: var(--theme-muted);
-  font-size: 14px;
+  font-size: var(--font-size-caption);
   font-weight: var(--font-weight-normal);
 }
 
 .cm__mo {
   flex: none;
-  margin-left: auto;
-  margin-right: calc(-1 * var(--space-12));
+  margin: calc(-1 * var(--space-12)) calc(-1 * var(--space-12)) calc(-1 * var(--space-12)) auto;
   width: 44px;
   height: 44px;
   min-width: 44px;
@@ -147,11 +208,13 @@
 }
 
 .cm__text {
-  margin: var(--space-4) 0 0;
+  margin: var(--space-2) 0 0;
   font-family: var(--font-body);
-  font-size: var(--font-size-body);
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  font-size: 16px;
   font-weight: var(--font-weight-normal);
-  line-height: 20px;
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  line-height: 22px;
   color: var(--theme-text);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -199,8 +262,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  margin: 0 0 calc(-1 * var(--space-8)) calc(-1 * var(--space-8));
-  color: var(--theme-muted);
+  margin: calc(-1 * var(--space-4)) 0 0 calc(-1 * var(--space-12));
+  color: color-mix(in srgb, var(--theme-text) 80%, var(--theme-muted));
   font-family: var(--font-body);
   font-size: var(--font-size-caption);
   font-weight: var(--font-weight-semibold);
@@ -242,7 +305,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--theme-muted);
+  color: inherit;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -307,7 +370,8 @@
   justify-content: center;
   gap: var(--space-8);
   min-height: 96px;
-  padding: var(--space-12) 0;
+  margin-top: var(--space-16);
+  padding: var(--space-16);
 }
 
 .cm-skel__line {
@@ -329,6 +393,12 @@
   width: 32px;
   height: 32px;
   flex: none;
+}
+
+/* Centred on a one-line field, and still at its foot when the field grows. */
+.cm-cmp__row > .cm-cmp__me {
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list */
+  margin-bottom: 9px;
 }
 
 .cm-cmp__row .composer__shell {

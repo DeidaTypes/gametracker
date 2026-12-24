@@ -821,9 +821,9 @@ body[data-reduce-motion='true'] .qa-swap-in {
   gap: var(--space-12);
   padding: var(--space-16);
   border-radius: var(--radius-lg);
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-sm);
+  background: var(--card-raised);
+  border: 1px solid var(--card-raised-edge);
+  box-shadow: var(--card-raised-shadow);
 }
 
 .qa-qcard__title {
@@ -1093,12 +1093,10 @@ a.qa-person__who .qa-person__you {
 }
 
 .qa-adiv__label {
-  font-size: var(--font-size-label);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: var(--letter-spacing-label);
-  line-height: var(--line-height-label);
-  text-transform: uppercase;
-  color: var(--text-tertiary);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-bold);
+  line-height: 20px;
+  color: var(--text-primary);
   white-space: nowrap;
 }
 
@@ -1176,11 +1174,11 @@ a.qa-person__who .qa-person__you {
 .qa-best {
   padding: var(--space-16);
   border-radius: var(--radius-lg);
-  background: var(--bg-surface);
+  background: var(--card-raised);
   border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
   box-shadow:
     0 0 0 var(--space-4) color-mix(in srgb, var(--accent) 8%, transparent),
-    var(--shadow-sm);
+    var(--card-raised-shadow);
   display: flex;
   flex-direction: column;
   gap: var(--space-12);
@@ -1209,17 +1207,11 @@ a.qa-person__who .qa-person__you {
   font-weight: var(--font-weight-bold);
 }
 
-/* Other answers: one grouped card, hairlines between rows. */
+/* Other answers: one raised card each, like every comment section. */
 .qa-agroup {
-  border-radius: var(--radius-lg);
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  overflow: hidden;
-  overflow: clip;
-}
-
-.qa-agroup > * + * {
-  border-top: 0.5px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
 }
 
 .qa-ans {
@@ -1227,6 +1219,24 @@ a.qa-person__who .qa-person__you {
   flex-direction: column;
   gap: var(--space-12);
   padding: var(--space-16);
+  border: 1px solid var(--card-raised-edge);
+  border-radius: var(--radius-lg);
+  background: var(--card-raised);
+  box-shadow: var(--card-raised-shadow);
+}
+
+/* What people wrote reads in full ink, not the theme's gray. */
+.qa-qcard .qa-prose,
+.qa-ans .qa-prose,
+.qa-best .qa-prose {
+  color: var(--text-primary);
+}
+
+/* On a raised card the buttons are quiet fills, not boxes of the page color. */
+.qa-ans .qa-act-btn:not(.qa-act-btn--text, .qa-act-btn--on, .qa-act-btn--acc),
+.qa-best .qa-act-btn:not(.qa-act-btn--text, .qa-act-btn--on, .qa-act-btn--acc) {
+  background: var(--card-field);
+  border-color: transparent;
 }
 
 .qa-acts {
@@ -1320,7 +1330,7 @@ a.qa-person__who .qa-person__you {
 button.qa-dock-shell {
   font-family: inherit;
   font-size: var(--font-size-body);
-  color: var(--theme-dim);
+  color: var(--theme-muted);
   text-align: left;
   cursor: pointer;
 }
@@ -1335,7 +1345,7 @@ button.qa-dock-shell {
 
 .qa-dock-shell .composer__send {
   /* Decorative: stays quiet like an empty field's arrow, never fills. */
-  color: var(--theme-dim);
+  color: var(--theme-muted);
 }
 
 body[data-reduce-motion='true'] .qa-screen--question .skeleton {

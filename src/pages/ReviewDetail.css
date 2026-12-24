@@ -123,6 +123,13 @@
   margin: 0 auto;
 }
 
+/* The review: the same raised surface as the comments under it. */
+.rd-review-wrap .review-card-shell {
+  background: var(--card-raised);
+  border-color: var(--card-raised-edge);
+  box-shadow: var(--card-raised-shadow);
+}
+
 /* Extra clearance when the composer rises with the keyboard is added globally
    on `.main-content` in src/styles/keyboard.css; the resting padding above
    already covers the composer's own height. */
