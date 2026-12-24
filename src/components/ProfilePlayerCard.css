@@ -333,7 +333,9 @@ body[data-reduce-motion='true'] .ppc__level:not(:disabled):active .ppc__level-pi
   color: var(--text-tertiary);
 }
 
-/* Visitor header keeps this line's height while Since / taste match load. */
+/* The line keeps its height while Since / taste match load, so the header
+   never grows after the page has landed. */
+.ppc__meta--own,
 .ppc__meta--slot {
   min-height: 1.35em;
 }

@@ -27,7 +27,7 @@ import {
   schedulePrimedReveal,
   teardownBack,
 } from './components/backTransition'
-import { beginContentHold, endContentHold, MOTION, MOTION_MS } from './motion/xMotion'
+import { beginContentHold, endContentHold, extendContentHold, MOTION, MOTION_MS } from './motion/xMotion'
 import { useMotionPreference } from './hooks/useMotionPreference'
 import { markScrollJump, useNavHideOnScroll } from './hooks/useNavHideOnScroll'
 import TopNav from './components/TopNav'
@@ -412,6 +412,8 @@ function AnimatedRoutes({ location, navigationType, children, onEnterComplete, s
   const motionGen = useRef(0)
   const rafRef = useRef(0)
   const runTimerRef = useRef(0)
+  // End of a tab switch (see startTabMotion).
+  const landTimerRef = useRef(0)
   const stackRef = useRef(null)
   const layersRef = useRef(layers)
   layersRef.current = layers
@@ -533,6 +535,7 @@ function AnimatedRoutes({ location, navigationType, children, onEnterComplete, s
   const startTabMotion = (outgoingKey = null) => {
     cancelAnimationFrame(rafRef.current)
     clearTimeout(runTimerRef.current)
+    clearTimeout(landTimerRef.current)
     const gen = ++motionGen.current
     setMotion({ gen, phase: 'tab', kind: 'tab' })
     endContentHold()
@@ -546,14 +549,20 @@ function AnimatedRoutes({ location, navigationType, children, onEnterComplete, s
       clearTimeout(runTimerRef.current)
       if (motionGen.current !== gen) return
       stackRef.current?.setAttribute('data-tab-go', '')
-      // The outgoing tab is retired from here, not from the tap: it has to
-      // stay on screen until the incoming one is drawn.
+      extendContentHold()
+      // THE LANDING. Everything that ends a tab switch is timed from here, the
+      // moment the fade really starts, not from the tap: timed from the tap, a
+      // screen that was slow to draw had the end of its fade cut off and its
+      // held updates dropped on top. And nothing is torn down until the fade is
+      // over, so its last frames have the main thread to themselves.
+      const landMs = MOTION.tabIn + EXIT_SAFETY_BUFFER_MS
       if (outgoingKey) {
-        exitTimersRef.current.set(
-          outgoingKey,
-          setTimeout(() => removeLayer(outgoingKey), MOTION.tabLeave + EXIT_SAFETY_BUFFER_MS)
-        )
+        exitTimersRef.current.set(outgoingKey, setTimeout(() => removeLayer(outgoingKey), landMs))
       }
+      landTimerRef.current = setTimeout(() => {
+        setMotion((m) => (m.gen === gen ? { gen, phase: 'idle', kind: null } : m))
+        if (motionGen.current === gen) endContentHold()
+      }, landMs)
     }
     rafRef.current = requestAnimationFrame(() => {
       rafRef.current = requestAnimationFrame(go)
@@ -762,22 +771,12 @@ function AnimatedRoutes({ location, navigationType, children, onEnterComplete, s
   }, [motion.phase, motion.gen, motion.kind])
 
   useEffect(() => {
-    if (motion.phase !== 'tab') return undefined
-    const gen = motion.gen
-    const timer = setTimeout(() => {
-      setMotion((m) => (m.gen === gen ? { gen, phase: 'idle', kind: null } : m))
-      endContentHold()
-    // tabIn, plus the two frames the fade waits for the first paint.
-    }, MOTION.tabIn + EXIT_SAFETY_BUFFER_MS + 60)
-    return () => clearTimeout(timer)
-  }, [motion.phase, motion.gen])
-
-  useEffect(() => {
     const timers = exitTimersRef.current
     return () => {
       timers.forEach((t) => clearTimeout(t))
       cancelAnimationFrame(rafRef.current)
       clearTimeout(runTimerRef.current)
+      clearTimeout(landTimerRef.current)
       teardownBack()
       endContentHold()
     }

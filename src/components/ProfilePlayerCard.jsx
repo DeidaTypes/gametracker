@@ -417,19 +417,17 @@ export default function ProfilePlayerCard({
             </div>
 
             {isOwnProfile ? (
-              (joinedYear != null || tasteMatch) && (
-                <p className="ppc__meta">
-                  {joinedYear != null && (
-                    <span className="ppc__since">Since {joinedYear}</span>
-                  )}
-                  {joinedYear != null && tasteMatch && (
-                    <span className="ppc__meta-sep" aria-hidden="true">
-                      {' · '}
-                    </span>
-                  )}
-                  {tasteMatch && <span className="ppc__match">{tasteMatch}</span>}
-                </p>
-              )
+              <p className="ppc__meta ppc__meta--own">
+                <FadeIn ready={joinedYear != null}>
+                  <span className="ppc__since">Since {joinedYear}</span>
+                </FadeIn>
+                {joinedYear != null && tasteMatch && (
+                  <span className="ppc__meta-sep" aria-hidden="true">
+                    {' · '}
+                  </span>
+                )}
+                {tasteMatch && <span className="ppc__match">{tasteMatch}</span>}
+              </p>
             ) : (
               <p className="ppc__meta ppc__meta--slot">
                 <FadeIn ready={joinedYear != null}>

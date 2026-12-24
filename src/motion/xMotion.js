@@ -257,6 +257,18 @@ export function beginContentHold() {
   }, MOTION_MS + 80)
 }
 
+/**
+ * Restart the hold's clock. A tab fade starts only once the incoming screen is
+ * drawn; when that draw is slow the clock from the tap would run out, and
+ * release every held update, in the middle of the fade.
+ */
+export function extendContentHold() {
+  if (!holding) return
+  clearTimeout(holdTimer)
+  holding = false
+  beginContentHold()
+}
+
 export function endContentHold() {
   if (holdTimer) {
     clearTimeout(holdTimer)

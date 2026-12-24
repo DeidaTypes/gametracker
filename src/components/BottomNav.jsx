@@ -34,10 +34,11 @@ export const TAB_RESELECT_EVENT = 'gt:tabReselect'
  * BottomNav.css.
  *
  * Press and slide ("scrub"): press the bar and either move more than 8 px
- * sideways or hold for 170 ms, and the bubble becomes a clear glass lens (the
+ * sideways or hold for 280 ms, and the bubble becomes a clear glass lens (the
  * gradient is hidden, never animated) that sits exactly under the finger: its
  * transform is written straight from pointermove inside requestAnimationFrame,
- * with no transition and no React state per move. The nearest tab is computed
+ * with no transition and no React state per move (it starts on the open tab, so
+ * the first CATCH_UP_MS close that distance instead of jumping it). The nearest tab is computed
  * from the bubble's centre, and that one answer lights the icon and fires the
  * Light haptic tick, so neither can disagree with where the bubble is. Nothing
  * navigates until release; releasing settles the bubble on that tab, shows its
@@ -62,6 +63,8 @@ export const TAB_RESELECT_EVENT = 'gt:tabReselect'
  *     Reduced-motion users get no lift and no glide: it jumps.
  *   - The icon under the bubble carries `data-hot`, set from here (not React
  *     props) so it moves in the same frame as the bubble.
+ *   - A press answers on touch-down: `data-press` on the tab under the finger
+ *     (the icon eases in), taken off on release, cancel or once it scrubs.
  *   - Haptics go through utils/haptics.js (Light, only when selection
  *     changes; re-tapping the open tab is silent).
  */
@@ -163,8 +166,11 @@ function inboxHasNew(data) {
 // ---- Press-and-slide thresholds (checkpoint_glass_nav) ----
 /** Horizontal travel that turns a press into a scrub. */
 const SCRUB_SLOP_PX = 8
-/** Held this long without moving, a press becomes a scrub too. */
-const SCRUB_HOLD_MS = 170
+/** Held this long without moving, a press becomes a scrub too. Longer than an
+ *  unhurried tap, which can take 200 ms and has to stay a tap. */
+const SCRUB_HOLD_MS = 280
+/** The lens catching up with the finger when a scrub starts away from it. */
+const CATCH_UP_MS = 180
 /** The lifted bubble: one uniform scale, eased down at the ends so it never
  *  leaves the bar. */
 const LIFT = 1.05
@@ -450,20 +456,32 @@ function BottomNav({ scrollHidden = false }) {
     }
   }, [])
 
+  /** The icon under the finger eases in while it is down (-1: let go). */
+  const paintPress = useCallback((idx) => {
+    linkRefs.current.forEach((el, i) => {
+      if (!el) return
+      if (i === idx) el.setAttribute('data-press', 'true')
+      else el.removeAttribute('data-press')
+    })
+  }, [])
+
   /** Remove the gesture's window listeners and forget it. */
   const endGesture = useCallback(
     (g) => {
       clearTimeout(g.timer)
       teardownScrub(g)
+      paintPress(-1)
       g.unlisten?.()
       if (gestureRef.current === g) gestureRef.current = null
     },
-    [teardownScrub]
+    [paintPress, teardownScrub]
   )
 
+  const drawScrubRef = useRef(null)
   /** Draw one frame of the scrub from the pointer's latest x: the bubble's left
    *  edge follows it 1:1, clamped to the first and last slot. The nearest tab
-   *  comes from the bubble's centre, and it alone lights the icon and ticks. */
+   *  comes from that place, and it alone lights the icon and ticks. While the
+   *  lens is still catching up it is drawn short of the finger, frame by frame. */
   const drawScrub = useCallback(
     (g) => {
       g.raf = 0
@@ -476,6 +494,16 @@ function BottomNav({ scrollHidden = false }) {
       const idx = nearestIdx(x + w / 2)
       // Reduce Motion: no lift or glide, the bubble sits on the tab it is over.
       if (latestRef.current.reduced) x = slots[idx].x
+      else if (g.catchFrom != null) {
+        const t = Math.min(1, (performance.now() - g.catchT0) / CATCH_UP_MS)
+        const left = (1 - t) ** 3
+        if (t < 1) {
+          x += (g.catchFrom - x) * left
+          g.raf = requestAnimationFrame(() => drawScrubRef.current(g))
+        } else {
+          g.catchFrom = null
+        }
+      }
       placeBubble(x, { lift: true })
       paintHot(idx)
       if (idx !== g.idx) {
@@ -486,6 +514,8 @@ function BottomNav({ scrollHidden = false }) {
     },
     [localX, nearestIdx, paintHot, placeBubble]
   )
+
+  drawScrubRef.current = drawScrub
 
   /** A pointer move: draw on the next frame (once, however many moves land). */
   const scrubTo = useCallback(
@@ -514,6 +544,7 @@ function BottomNav({ scrollHidden = false }) {
       g.on = false
       g.dead = true
       teardownScrub(g)
+      paintPress(-1)
       setScrubbing(false)
       if (wasOn) {
         paintIdentity(L.activeIdx)
@@ -523,7 +554,7 @@ function BottomNav({ scrollHidden = false }) {
       if (fingerDown) clickGuardRef.current = Infinity
       else endGesture(g)
     },
-    [endGesture, paintIdentity, placeAtRest, teardownScrub]
+    [endGesture, paintIdentity, paintPress, placeAtRest, teardownScrub]
   )
 
   // The bar hid while the finger was down: its lift must not click a tab.
@@ -558,6 +589,13 @@ function BottomNav({ scrollHidden = false }) {
       } catch {
         /* pointer already gone; the release below still ends the gesture */
       }
+      paintPress(-1)
+      // The lens sets out from wherever the bubble is now.
+      const bubble = bubbleRef.current
+      if (bubble?.getAttribute('data-shown') === 'true' && !L.reduced) {
+        g.catchFrom = new DOMMatrixReadOnly(getComputedStyle(bubble).transform).m41
+        g.catchT0 = performance.now()
+      }
       // With no open tab the bubble is hidden: show it for the lens.
       bubbleRef.current?.setAttribute('data-shown', 'true')
       setScrubbing(true)
@@ -569,7 +607,7 @@ function BottomNav({ scrollHidden = false }) {
       // First frame now, so the lens and the lit icon appear together.
       drawScrub(g)
     },
-    [cancelActive, cancelScrub, drawScrub]
+    [cancelActive, cancelScrub, drawScrub, paintPress]
   )
 
   /** Open a tab through the router, as a <Link> click does: a push, or a
@@ -673,8 +711,11 @@ function BottomNav({ scrollHidden = false }) {
         timer: 0,
         raf: 0,
         unlisten: null,
+        catchFrom: null,
+        catchT0: 0,
       }
       g.idx = g.startIdx
+      paintPress(g.startIdx)
       g.timer = setTimeout(() => {
         if (!g.on && !g.dead && !g.abandoned) beginScrub(g)
       }, SCRUB_HOLD_MS)
@@ -691,6 +732,7 @@ function BottomNav({ scrollHidden = false }) {
           else if (Math.abs(dy) > SCRUB_SLOP_PX && Math.abs(dy) > Math.abs(dx)) {
             // A vertical swipe is not ours: no scrub, and no tap when it ends.
             g.abandoned = true
+            paintPress(-1)
             clearTimeout(g.timer)
           }
           return
@@ -735,6 +777,7 @@ function BottomNav({ scrollHidden = false }) {
       flushScrub,
       localX,
       nearestIdx,
+      paintPress,
       releaseScrub,
       scrubTo,
       teardownScrub,
@@ -823,7 +866,9 @@ function BottomNav({ scrollHidden = false }) {
         data-shown={activeId ? 'true' : 'false'}
         aria-hidden="true"
       >
-        <span className="bottom-nav-bubble__fill" />
+        {FIVE_ITEMS.map(({ id }) => (
+          <span key={id} className="bottom-nav-bubble__fill" data-fill={id} />
+        ))}
         <span className="bottom-nav-bubble__lens" />
       </span>
       {FIVE_ITEMS.map(({ id, to, label, Icon }, index) => {

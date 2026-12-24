@@ -18,6 +18,11 @@ import React, { useEffect, useRef, useState } from 'react'
  * Items remount (not just repaint) when they scroll back into range —
  * any transient in-card UI state (an expanded "Read more", an open
  * kebab menu) resets, which is an accepted trade-off of recycling.
+ *
+ * Only scrolling recycles. A screen that is put away (another tab, a page
+ * pushed over it) also stops intersecting, but its items stay as they were:
+ * emptying them meant the feed rebuilt itself, covers and all, in the middle
+ * of the fade that brings the tab back.
  */
 function WindowedListItem({ children, rootMargin = '1200px 0px', className }) {
   const containerRef = useRef(null)
@@ -32,7 +37,7 @@ function WindowedListItem({ children, rootMargin = '1200px 0px', className }) {
       ([entry]) => {
         if (entry.isIntersecting) {
           setInView(true)
-        } else {
+        } else if (!el.closest('.route-layer--kept, .route-layer--exiting')) {
           const height = el.getBoundingClientRect().height
           if (height > 0) lastHeightRef.current = height
           setInView(false)

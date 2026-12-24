@@ -220,6 +220,7 @@ body[data-reduce-motion='true'].nav-pill-return .bottom-nav {
   -webkit-user-select: none;
   user-select: none;
   -webkit-user-drag: none;
+  transition: color var(--motion-nav-ink-wait) var(--ease-linear);
 }
 
 .bottom-nav-item:hover {
@@ -233,7 +234,7 @@ body[data-reduce-motion='true'].nav-pill-return .bottom-nav {
    never takes a touch. Hidden while no tab is open.
    - __fill  the per-screen gradient: the bubble at rest.
    - __lens  clear glass: the bubble while sliding.
-   The two crossfade by opacity only; no gradient is ever animated. */
+   Everything crossfades by opacity only; no gradient is ever animated. */
 .bottom-nav-bubble {
   position: absolute;
   top: 0;
@@ -260,7 +261,11 @@ body[data-reduce-motion='true'].nav-pill-return .bottom-nav {
   transition: opacity var(--motion-nav-lens) var(--ease-linear);
 }
 
+/* A fill that is leaving waits for the one arriving, so the bubble stays solid
+   while its colour changes. */
 .bottom-nav-bubble__fill {
+  opacity: 0;
+  transition-delay: var(--motion-nav-ink);
   background: var(--grad-brand);
   box-shadow: var(--nav-bubble-inset), 0 4px 14px var(--nav-bubble-glow, var(--glow-nav-home));
 }
@@ -273,58 +278,53 @@ body[data-reduce-motion='true'].nav-pill-return .bottom-nav {
   box-shadow: var(--nav-lens-edge);
 }
 
-/* Sliding: clear glass, no gradient and no gloss. */
-.bottom-nav--scrub .bottom-nav-bubble__fill {
-  opacity: 0;
-}
-
 .bottom-nav--scrub .bottom-nav-bubble__lens {
   opacity: 1;
 }
 
 /* ---- Per-screen bubble identity ----
-   Bar chrome is untouched; only the bubble's fill and glow differ, following
-   the tab it rests on (data-tab never changes while a scrub is active; a
-   release settles it on the target tab first). Falls back to
-   --grad-brand if a future tab is added without its own --grad-nav-* token. */
-.bottom-nav-bubble[data-tab='home'] {
+   Bar chrome is untouched; only the bubble's fill and glow differ. There is
+   one fill per tab, stacked, and data-tab (the tab the bubble rests on or is
+   heading to) shows its own: the colours dissolve into each other on the way
+   instead of switching in one frame. */
+.bottom-nav-bubble__fill[data-fill='home'] {
   --nav-bubble-glow: var(--glow-nav-home);
-}
-
-.bottom-nav-bubble[data-tab='home'] .bottom-nav-bubble__fill {
   background: var(--grad-nav-home);
 }
 
-.bottom-nav-bubble[data-tab='discover'] {
+.bottom-nav-bubble__fill[data-fill='discover'] {
   --nav-bubble-glow: var(--glow-nav-discover);
-}
-
-.bottom-nav-bubble[data-tab='discover'] .bottom-nav-bubble__fill {
   background: var(--grad-nav-discover);
 }
 
-.bottom-nav-bubble[data-tab='library'] {
+.bottom-nav-bubble__fill[data-fill='library'] {
   --nav-bubble-glow: var(--glow-nav-library);
-}
-
-.bottom-nav-bubble[data-tab='library'] .bottom-nav-bubble__fill {
   background: var(--grad-nav-library);
 }
 
-.bottom-nav-bubble[data-tab='profile'] {
+.bottom-nav-bubble__fill[data-fill='profile'] {
   --nav-bubble-glow: var(--glow-nav-profile);
-}
-
-.bottom-nav-bubble[data-tab='profile'] .bottom-nav-bubble__fill {
   background: var(--grad-nav-profile);
 }
 
-.bottom-nav-bubble[data-tab='qa'] {
+.bottom-nav-bubble__fill[data-fill='qa'] {
   --nav-bubble-glow: var(--glow-nav-qa);
+  background: var(--grad-nav-qa);
 }
 
-.bottom-nav-bubble[data-tab='qa'] .bottom-nav-bubble__fill {
-  background: var(--grad-nav-qa);
+.bottom-nav-bubble[data-tab='home'] > [data-fill='home'],
+.bottom-nav-bubble[data-tab='discover'] > [data-fill='discover'],
+.bottom-nav-bubble[data-tab='library'] > [data-fill='library'],
+.bottom-nav-bubble[data-tab='profile'] > [data-fill='profile'],
+.bottom-nav-bubble[data-tab='qa'] > [data-fill='qa'] {
+  opacity: 1;
+  transition-delay: 0s;
+}
+
+/* Sliding: clear glass, no gradient and no gloss. */
+.bottom-nav--scrub .bottom-nav-bubble[data-tab] > .bottom-nav-bubble__fill {
+  opacity: 0;
+  transition-delay: 0s;
 }
 
 /* Icon wrap stays above the bubble so it visually rides on top of the
@@ -354,18 +354,29 @@ body[data-reduce-motion='true'].nav-pill-return .bottom-nav {
   /* Inherit color from .bottom-nav-item so :hover / [data-hot] swaps
      just work without per-state overrides. */
   color: currentColor;
-  /* No color or opacity transition: the ink must always match the bubble. */
-  transition: transform var(--motion-seg-out) var(--ease-move);
+  transition: transform var(--motion-nav-pill) var(--ease-move);
+}
+
+/* Touch-down: the icon under the finger eases in, and eases back out as the
+   bubble arrives. No tint and no overshoot. */
+.bottom-nav-item[data-press] .bottom-nav-icon,
+.bottom-nav-item[data-hot][data-press] .bottom-nav-icon {
+  transform: scale(0.86);
+  transition-duration: var(--motion-nav-press);
 }
 
 /* Ink. data-hot is set by BottomNav.jsx on the one icon under the bubble: the
-   open tab at rest, the tab under the lens while sliding. Every change is
-   instant (no transition), so no frame has the wrong icon lit.
+   open tab at rest, the tab under the lens while sliding. On a tap the ink
+   turns as the bubble passes: the icon it leaves at once, the icon it is
+   heading for a moment later. Turned at the tap, that icon went dark on the
+   dark bar and vanished until the bubble arrived. While sliding every change
+   is instant, because the lens is already there.
    At rest the open tab's icon is ink on gradient, like every other gradient
    surface, so it reads in every theme. */
 .bottom-nav-item[data-hot],
 .bottom-nav-item[data-hot]:hover {
   color: var(--theme-on-grad);
+  transition: color var(--motion-nav-ink) var(--ease-linear) var(--motion-nav-ink-wait);
 }
 
 .bottom-nav-item[data-hot] .bottom-nav-icon {
@@ -379,6 +390,7 @@ body[data-reduce-motion='true'].nav-pill-return .bottom-nav {
 .bottom-nav--scrub .bottom-nav-item[data-hot],
 .bottom-nav--scrub .bottom-nav-item[data-hot]:hover {
   color: var(--text-primary);
+  transition: none;
 }
 
 .bottom-nav--scrub .bottom-nav-icon {
@@ -430,7 +442,9 @@ body[data-reduce-motion='true'].nav-pill-return .bottom-nav {
     transition: none;
   }
 
-  /* No icon lift. */
+  /* No icon lift, no press. */
+  .bottom-nav-item[data-press] .bottom-nav-icon,
+  .bottom-nav-item[data-hot][data-press] .bottom-nav-icon,
   .bottom-nav-item[data-hot] .bottom-nav-icon {
     transform: none;
   }
@@ -451,10 +465,11 @@ body[data-reduce-motion='true'] .bottom-nav-icon-wrap.is-tab-nudge {
 
 /* In-app Reduce motion mirrors the OS setting above. */
 body[data-reduce-motion='true']
-  :is(.bottom-nav-bubble, .bottom-nav-bubble__fill, .bottom-nav-bubble__lens, .bottom-nav-icon) {
+  :is(.bottom-nav-item, .bottom-nav-bubble, .bottom-nav-bubble__fill, .bottom-nav-bubble__lens, .bottom-nav-icon) {
   transition: none;
 }
 
-body[data-reduce-motion='true'] .bottom-nav-item[data-hot] .bottom-nav-icon {
+body[data-reduce-motion='true'] .bottom-nav-item[data-hot] .bottom-nav-icon,
+body[data-reduce-motion='true'] .bottom-nav-item[data-press] .bottom-nav-icon {
   transform: none;
 }

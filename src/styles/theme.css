@@ -725,6 +725,11 @@ body[data-larger-text='true'] {
   --motion-nav-pill: 220ms;
   /* The bubble's gradient <-> clear lens crossfade (opacity only). */
   --motion-nav-lens: 120ms;
+  /* A tap on the bar: the icon easing in under the finger, and the ink turning
+     as the bubble passes (the icon it reaches waits for it). */
+  --motion-nav-press: 90ms;
+  --motion-nav-ink: 90ms;
+  --motion-nav-ink-wait: 45ms;
   --ease-linear: linear;
   /* --motion-tab-out is a generic 200ms leave reused by modals, pills and
      FABs: it is NOT the tab switch. */
