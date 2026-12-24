@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkpoint comments: now and new</title>
+<meta name="claude:search" content="A design mockup for the Checkpoint game-tracking app comparing its comments screen as it is now with a proposed version where each conversation sits on its own raised card. Buttons switch between the five places comments appear (Pulse post, review, list, post, question) and between app themes. Hearts can be tapped.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap">
+<style>
+/* The page stays neutral grey so the only color on it is the app theme being judged. */
+:root{color-scheme:light dark;--pg:light-dark(#e9e9ea,#17181a);--ink0:light-dark(#17181a,#ededee);--mu0:light-dark(#5d5f64,#a2a4a9);--ln:light-dark(#cfd0d3,#33353a);--pc:light-dark(#f6f6f7,#212327)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--pg);color:var(--ink0);font:16px/1.5 'DM Sans',system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent;cursor:pointer}
+:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.wrap{max-width:960px;margin:0 auto;padding:22px 16px 60px}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.1;letter-spacing:-.02em;margin:0 0 6px}
+.lede{margin:0;color:var(--mu0);max-width:62ch}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Comments that stand off the page</h1>
+<p class="lede">The same change in every comment section. “Now” follows the Pulse post in your recording. Names, games and comments are made up.</p>
+<style>
+.ctl{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
+.seg{display:flex;gap:2px;padding:3px;border-radius:999px;background:var(--pc);border:1px solid var(--ln);max-width:100%;overflow-x:auto;scrollbar-width:none}
+.seg::-webkit-scrollbar{display:none}
+.seg button{border:0;background:none;flex:none;min-height:38px;padding:0 13px;border-radius:999px;font-size:14px;font-weight:600;color:var(--mu0);white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--ink0);color:var(--pg)}
+#ver{display:none}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,393px));gap:32px;justify-content:center;margin-top:22px;align-items:start}
+.col h2{font-size:18px;margin:0 0 10px}
+@media (max-width:760px){#ver{display:flex;position:sticky;top:8px;z-index:9;margin:12px 0 16px;box-shadow:0 6px 18px rgba(0,0,0,.18)}#ver button{flex:1}.cols{display:block;margin-top:0}.col{display:none;max-width:393px;margin:0 auto}.col.on{display:block}.col h2{display:none}}
+</style>
+<div class="ctl">
+<div class="seg" id="where" role="group" aria-label="Where"><button data-v="pulse" aria-pressed="true">Pulse post</button><button data-v="review" aria-pressed="false">Review</button><button data-v="list" aria-pressed="false">List</button><button data-v="post" aria-pressed="false">Post</button><button data-v="qa" aria-pressed="false">Question</button></div>
+<div class="seg" id="theme" role="group" aria-label="Theme"><button data-v="forest" aria-pressed="true">Dark Green</button><button data-v="pink" aria-pressed="false">Pink</button><button data-v="navy" aria-pressed="false">Navy</button><button data-v="light" aria-pressed="false">Light</button><button data-v="lemonade" aria-pressed="false">Lemonade</button><button data-v="black" aria-pressed="false">Black</button></div>
+</div>
+<div class="seg" id="ver" role="group" aria-label="Version"><button data-v="now" aria-pressed="false">Now</button><button data-v="new" aria-pressed="true">New</button></div>
+<style>
+.ph{--line:color-mix(in srgb,var(--text) 13%,transparent);--field:color-mix(in srgb,var(--text) 8%,transparent);border-radius:40px;background:var(--base);color:var(--text);border:1px solid var(--ln);box-shadow:0 16px 40px rgba(0,0,0,.18);overflow:clip;font-size:15px;line-height:20px;position:relative}
+.ph svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.sb{display:flex;justify-content:space-between;align-items:center;padding:16px 30px 0;font-size:15px;font-weight:600}.sb u{width:84px;height:24px;border-radius:14px;background:#000}
+.hd{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;justify-items:center;padding:10px 12px;font-weight:600}
+.bd{padding:12px 16px 20px;display:grid;gap:12px}
+.cv{display:block;border-radius:8px;overflow:hidden;aspect-ratio:3/4}.cv svg{display:block;width:100%;height:100%}
+.av{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:700;color:#fff}.av.s{width:28px;height:28px;font-size:12px}.av.x{width:24px;height:24px;font-size:11px}
+.card{border-radius:16px;background:var(--lift);border:1px solid var(--line);box-shadow:var(--sdw)}
+.hero{padding:14px}.hero .m{display:flex;align-items:center;gap:7px;color:var(--mut)}.hero .m b{color:var(--text)}.hero .m time{margin-left:auto;font-size:13px}
+.hero .g{display:grid;grid-template-columns:64px 1fr;gap:12px}.hero h3{margin:5px 0 2px;font-size:17px;line-height:22px}.hero p{margin:4px 0 0;color:var(--mut)}
+.run{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:10px}
+.st{color:#d9a32f;letter-spacing:2px;font-size:14px}
+.sec{display:flex;justify-content:space-between;font-weight:700;padding:8px 2px 0}.sec span{font-weight:600}
+.r{display:flex;align-items:center;border:0;background:none;padding:0}
+/* now: everything lies on the page color */
+.now .hero{background:color-mix(in srgb,var(--rev) 9%,var(--surf));box-shadow:none;border-color:color-mix(in srgb,var(--rev) 26%,transparent);margin:0 16px}
+.now .sec span,.now .cm time,.now .a,.now .mo{color:var(--mut)}
+.now .cm{display:flex;gap:12px;padding:12px 0}.now .cm.re{margin-left:48px;padding-top:4px}
+.now .conv+.conv{border-top:1px solid color-mix(in srgb,var(--text) 9%,transparent)}
+.now .cm>div{flex:1}.now .h{display:flex;gap:8px;align-items:center}.now .h time{font-size:14px;font-weight:400}.now .mo{margin-left:auto}
+.now .cm p{margin:10px 0 0}.now .a{display:flex;gap:24px;font-size:13px;font-weight:600;margin-top:14px;align-items:center}
+.now .bdg{font-size:11px;color:var(--ink);background:color-mix(in srgb,var(--pri) 14%,transparent);border-radius:99px;padding:0 8px;line-height:18px}
+.now .conv{gap:0}.now .bd{gap:0}
+/* new: one raised card per conversation */
+.new .conv{padding:14px 14px 6px}
+.new .cm{display:grid;grid-template-columns:36px 1fr;gap:0 12px;position:relative}
+.new .cm.re{grid-template-columns:28px 1fr;margin-left:48px;margin-top:4px}
+.new .h{display:flex;gap:8px;align-items:center;min-height:20px}.new .h b{font-weight:700}.new .h time{color:var(--mut);font-size:13px}
+.new .mo{margin-left:auto;color:var(--mut)}
+.new .cm p{margin:2px 0 0;font-size:16px;line-height:22px}
+.new .a{display:flex;gap:18px;align-items:center;font-size:13px;font-weight:600;min-height:36px;color:color-mix(in srgb,var(--text) 78%,var(--mut))}
+.new .has::before{content:'';position:absolute;left:17px;top:42px;bottom:-4px;width:2px;border-radius:2px;background:var(--line)}
+.new .re::after{content:'';position:absolute;left:-31px;top:-6px;width:22px;height:20px;border:2px solid var(--line);border-width:0 0 2px 2px;border-bottom-left-radius:12px}
+.new .bdg{font-size:11px;font-weight:700;color:var(--onp);background:var(--pri);border-radius:99px;padding:0 8px;line-height:18px}
+.new .best{border-color:color-mix(in srgb,var(--rev) 55%,transparent)}
+.bl{display:flex;gap:6px;align-items:center;font-size:13px;font-weight:700;color:var(--rev);margin-bottom:10px}
+.a button{gap:5px}.a button[aria-pressed=true]{color:var(--pri)}.a button[aria-pressed=true] svg{fill:currentColor}
+.bar{position:sticky;bottom:0;z-index:3;display:flex;gap:12px;align-items:center;padding:10px 16px 22px;background:var(--base)}
+.bar::before{content:'';position:absolute;inset:-24px 0 auto;height:24px;background:linear-gradient(transparent,var(--base))}
+.bar .f{flex:1;display:flex;justify-content:space-between;align-items:center;height:44px;border-radius:22px;padding:0 14px 0 16px;color:var(--mut)}
+.now .bar .f{background:var(--surf);border:1px solid color-mix(in srgb,var(--text) 9%,transparent);color:var(--dim)}
+.new .bar .f{background:var(--lift);border:1px solid color-mix(in srgb,var(--text) 22%,transparent);box-shadow:var(--sdw)}
+</style>
+<div class="cols" id="cols"><section class="col" data-o="now"><h2>Now</h2><div class="ph now"></div></section><section class="col on" data-o="new"><h2>New</h2><div class="ph new"></div></section></div>
+</div>
+<script>
+{
+const T={"forest": {"base": "#061811", "surf": "#11271d", "text": "#e8eeea", "mut": "#9db8a9", "dim": "#6b8175", "pri": "#32a87a", "ink": "#44d69d", "rev": "#bad03d", "jou": "#ab91eb", "onp": "#04130c", "lift": "color-mix(in srgb,#e8eeea 6%,#11271d)", "sdw": "0 8px 20px rgba(0,0,0,.3)"}, "pink": {"base": "#ebc7d3", "surf": "#f0d5de", "text": "#381924", "mut": "#764553", "dim": "#835f6b", "pri": "#c92b62", "ink": "#a52154", "rev": "#0f6d5a", "jou": "#7532e0", "onp": "#ffffff", "lift": "color-mix(in srgb,#fff 55%,#f0d5de)", "sdw": "0 1px 2px color-mix(in srgb,#381924 8%,transparent),0 8px 20px color-mix(in srgb,#381924 10%,transparent)"}, "navy": {"base": "#080f2e", "surf": "#131b4c", "text": "#eaecf0", "mut": "#99aacf", "dim": "#6e798e", "pri": "#3172da", "ink": "#89afed", "rev": "#43d396", "jou": "#b88bea", "onp": "#ffffff", "lift": "color-mix(in srgb,#eaecf0 6%,#131b4c)", "sdw": "0 8px 20px rgba(0,0,0,.3)"}, "light": {"base": "#e7ebf2", "surf": "#fafafa", "text": "#171d2a", "mut": "#505b70", "dim": "#787e8c", "pri": "#2362ed", "ink": "#194bde", "rev": "#267857", "jou": "#7c3aec", "onp": "#ffffff", "lift": "color-mix(in srgb,#fff 55%,#fafafa)", "sdw": "0 1px 2px color-mix(in srgb,#171d2a 8%,transparent),0 8px 20px color-mix(in srgb,#171d2a 10%,transparent)"}, "lemonade": {"base": "#f0e58e", "surf": "#f3eca6", "text": "#201f12", "mut": "#4b4726", "dim": "#5c5839", "pri": "#3a26c8", "ink": "#2f25a6", "rev": "#227655", "jou": "#b42679", "onp": "#ffffff", "lift": "color-mix(in srgb,#fff 55%,#f3eca6)", "sdw": "0 1px 2px color-mix(in srgb,#201f12 8%,transparent),0 8px 20px color-mix(in srgb,#201f12 10%,transparent)"}, "black": {"base": "#040405", "surf": "#121214", "text": "#eeeeef", "mut": "#a5a5ad", "dim": "#717177", "pri": "#456cdd", "ink": "#8da5ea", "rev": "#40d397", "jou": "#b68bea", "onp": "#ffffff", "lift": "color-mix(in srgb,#eeeeef 6%,#121214)", "sdw": "0 8px 20px rgba(0,0,0,.3)"}};
+const S={where:'pulse',theme:'forest',liked:{}};
+const I={back:'<path d="m15 5-7 7 7 7"/>',dots:'<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',heart:'<path d="M12 20S4 15 4 9.200A4.200 4.200 0 0 1 12 7.500 4.200 4.200 0 0 1 20 9.200C20 15 12 20 12 20Z"/>',smile:'<circle cx="12" cy="12" r="9"/><path d="M8.500 14.500a4.500 4.500 0 0 0 7 0M9 9.500h.01M15 9.500h.01"/>',up:'<path d="M12 19V5m-6 6 6-6 6 6"/>',check:'<path d="m5 13 4 4L19 7"/>'};
+const i=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+const C={
+fox:['#f2a65a','#7a2f3a','<circle cx="60" cy="52" r="26" fill="#ffe0a8"/><path d="M0 110q30-26 60-8t60-10v68H0Z" fill="#4c1d2c"/><path d="M38 118 44 88l10 10h12l10-10 6 30-22 18Z" fill="#fff1dc"/><path d="m52 112 3 3m13-3-3 3" stroke="#4c1d2c" stroke-width="3"/>','COPPER FOX'],
+night:['#16244f','#0a0f26','<circle cx="86" cy="42" r="15" fill="#f4e6b0"/><path d="M0 160V96h16V74h18v34h12V62h20v40h12V84h20v24h22v52Z" fill="#060a1c"/><path d="M50 72h3m6 0h3m-12 12h3m6 0h3M22 86h3m-3 12h3m62-4h3" stroke="#ffd36b" stroke-width="4"/>','NIGHT COURIER'],
+hat:['#4fc0d0','#1c6f92','<path d="M0 120q60-40 120 0v40H0Z" fill="#f3c74f"/><path d="M28 92q32 18 64 0l-14-8q-2-32-18-32T42 84Z" fill="#d93a3f"/><path d="M42 82q18 8 36 0" stroke="#fff" stroke-width="5" fill="none"/>','HAT KINGDOM'],
+brick:['#f0d14b','#d77f1f','<path d="M20 78h36v22H20Zm44 0h36v22H64ZM42 104h36v22H42Zm-32 26h46v22H10Zm54 0h46v22H64Z" fill="#b3262c"/><path d="M26 72h8v6h-8Zm16 0h8v6h-8Zm28 0h8v6h-8Zm16 0h8v6h-8Z" fill="#d6454a"/>','BRICK LEGION'],
+sig:['#26352f','#0c1412','<path d="M60 58v96M60 70 40 154m20-84 20 84M50 112h20M46 130h28" stroke="#b9c9bf" stroke-width="3"/><path d="M46 56a14 14 0 0 1 28 0M36 56a24 24 0 0 1 48 0" stroke="#79e08a" stroke-width="3" fill="none"/>','QUIET SIGNAL'],
+tide:['#7ec7c1','#133a5c','<circle cx="60" cy="58" r="20" fill="#fdf3d8"/><path d="M0 96q20-16 40 0t40 0 40 0v64H0Z" fill="#1d6a86"/><path d="M0 116q20-16 40 0t40 0 40 0v44H0Z" fill="#0d2f4d"/><path d="M52 98h20l-4 9H56Zm8-24v22l12-3Z" fill="#fff"/>','HOLLOW TIDE'],
+crown:['#6b4a9c','#22123f','<path d="m0 130 34-52 22 30 22-42 42 64v30H0Z" fill="#180b30"/><path d="m40 70 4-26 10 12 6-18 6 18 10-12 4 26Z" fill="#f1c550"/>','CROWN OF SALT'],
+star:['#d44f7c','#2b1140','<circle cx="38" cy="50" r="20" fill="#f7a8a0"/><path d="M8 58q30 6 60-16" stroke="#fff" stroke-width="3" fill="none"/><path d="m84 66 10 34-10-6-10 6Z" fill="#fff"/><path d="M80 106q4 22 8 0Z" fill="#ffcf5c"/>','EMBER CIRCUIT']};
+
+let gid=0;
+const cv=k=>{const[c,d,s,t]=C[k],g='g'+gid++;return `<span class="cv"><svg viewBox="0 0 120 160" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${t}"><defs><linearGradient id="${g}" x2="0" y2="1"><stop stop-color="${c}"/><stop offset="1" stop-color="${d}"/></linearGradient></defs><rect width="120" height="160" fill="url(#${g})"/>${s}<rect width="120" height="24" fill="rgba(0,0,0,.32)"/><text x="60" y="16.500" text-anchor="middle" font-family="DM Sans,sans-serif" font-weight="700" font-size="11.500" fill="#fff">${t}</text></svg></span>`};
+
+const AV={theantifail:'#8a5a34',marlowe:'#2f6fb5',gully:'#7a49b8',novawren:'#25786a',you:'#4a87d8'};
+const av=(n,c='')=>`<span class="av ${c}" style="background:${AV[n]}">${n[0].toUpperCase()}</span>`;
+const top=(u,v,t)=>`<div class="m">${av(u,'x')}<b>${u}</b><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${v}</span><time>${t}</time></div>`;
+const W={
+pulse:{t:'Comments',ph:'Add a comment…',by:'theantifail',hero:`${top('theantifail','finished 3 games','1d')}<div class="run">${['fox','night','hat'].map(cv).join('')}</div>`,
+ c:[['c1','gully','9m','Copper Fox, easily. The last boss kept me up until three.',4,[['c2','theantifail','8m','Same. I went in under-leveled and regretted it.',1]]],['c3','novawren','6m','Night Courier is so underrated.',2,[]],['c4','you','just now','Hat Kingdom for me.',0,[]]]},
+review:{t:'Review',ph:'Add a comment…',by:'marlowe',hero:`<div class="g">${cv('crown')}<div>${top('marlowe','reviewed','4h')}<h3>Crown of Salt</h3><div class="st">★★★★</div></div></div><p>Slow start, then it does not let go. The last act is the best thing I played this year.</p>`,
+ c:[['r1','novawren','3h','Not for me, honestly. I bounced off the second act.',0,[['r2','marlowe','2h','Give it one more hour. It turns right after the harbor.',3]]],['r3','gully','2h','The boat chapter sold me.',5,[]]]},
+list:{t:'Fav RPGs',ph:'Add a comment…',by:'theantifail',hero:`<div class="g">${cv('tide')}<div>${top('theantifail','made a list','1d')}<h3>Fav RPGs</h3><p>3 games</p></div></div>`,
+ c:[['l1','marlowe','5h','No Quiet Signal?',2,[['l2','theantifail','4h','It is on the shelf. Next one, promise.',0]]],['l3','gully','1h','Crown of Salt at three is brave.',1,[]]]},
+post:{t:'Post',ph:'Add a reply',by:'gully',lab:'Replies',hero:`${top('gully','posted','2h')}<h3>100 hours in, and it finally clicked</h3><p>I bounced off this twice. What changed was ignoring the main quest entirely.</p>`,
+ c:[['p1','novawren','1h','This is exactly how I got into it too.',3,[]],['p2','marlowe','40m','Which region did you start in the third time?',0,[['p3','gully','31m','The marsh. Nobody tells you to go there first.',2]]]]},
+qa:{t:'Question',ph:'Write an answer…',by:'novawren',lab:'Answers',hero:`${top('novawren','asked about Hollow Tide','3h')}<h3>How do I beat the lighthouse keeper?</h3><p>He heals every time I get him to half.</p>`,
+ c:[['q1','gully','2h','Break the lamp before the fight. He can only heal while it is lit.',12,[['q2','novawren','1h','That did it. Thank you!',2]],1],['q3','marlowe','1h','Fire arrows also work if you missed the lamp.',4,[]]]}};
+const cm=(c,by,re,has)=>{const[id,u,t,x,n]=c,on=!!S.liked[id],k=n+(on?1:0);return `<article class="cm${re?' re':''}${has?' has':''}">${av(u,re?'s':'')}<div><div class="h"><b>${u==='you'?'jaxplays':u}</b>${u===by?'<span class="bdg">Author</span>':''}<time>${t}</time><span class="mo">${i('dots')}</span></div><p>${x}</p><div class="a"><button class="r" type="button" data-like="${id}" aria-pressed="${on}" aria-label="Like">${i('heart')}${k||''}</button>${re?'':'<span>Reply</span>'}<span class="r">${i('smile')}</span></div></div></article>`};
+const conv=(c,by,v)=>`<div class="conv${v==='new'?' card':''}${c[6]&&v==='new'?' best':''}">${c[6]?`<div class="bl" style="${v==='now'?'padding-top:12px':''}">${i('check')}Best answer</div>`:''}${cm(c,by,0,c[5].length)}${c[5].map(r=>cm(r,by,1)).join('')}</div>`;
+const phone=v=>{const w=W[S.where],n=w.c.reduce((a,c)=>a+1+c[5].length,0);return `<div class="sb"><span>2:51</span><u></u><span>5G</span></div><div class="hd">${i('back')}<span>${w.t}</span>${i('dots')}</div><div class="bd"><div class="card hero">${w.hero}</div><div class="sec">${w.lab||'Comments'}<span>${n}</span></div>${w.c.map(c=>conv(c,w.by,v)).join('')}</div><div class="bar">${av('you')}<div class="f"><span>${w.ph}</span>${i('up')}</div></div>`};
+const cols=[...document.querySelectorAll('.col')];
+const paint=()=>cols.forEach(c=>{const p=c.querySelector('.ph');for(const[k,v]of Object.entries(T[S.theme]))p.style.setProperty('--'+k,v);p.innerHTML=phone(c.dataset.o)});
+const press=(g,b)=>g.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+for(const n of['where','theme'])document.getElementById(n).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S[n]=b.dataset.v;press(e.currentTarget,b);paint()});
+document.getElementById('ver').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;press(e.currentTarget,b);cols.forEach(c=>c.classList.toggle('on',c.dataset.o===b.dataset.v))});
+document.getElementById('cols').addEventListener('click',e=>{const b=e.target.closest('[data-like]');if(!b)return;S.liked[b.dataset.like]=!S.liked[b.dataset.like];paint()});
+paint();
+}
+</script>
+</body>
+</html>
