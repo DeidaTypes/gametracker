@@ -69,7 +69,8 @@
   background: var(--card-raised-edge);
 }
 
-.cm--reply::after {
+.cm--reply::after,
+.cm-more::before {
   content: '';
   position: absolute;
   top: calc(-1 * var(--space-8));
@@ -83,7 +84,10 @@
   pointer-events: none;
 }
 
-.cm--reply:not(:last-child)::before {
+/* On to whatever comes next, the control and an opened fold included. */
+.cm--reply:not(:last-child)::before,
+.cm-fold:not(:last-child) > .cm--reply:last-child::before,
+.cm-more:not(:last-child)::after {
   content: '';
   position: absolute;
   top: var(--space-4);
@@ -316,9 +320,9 @@
 }
 
 .cm-more {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: var(--space-8);
   margin-left: var(--space-48);
   min-height: 44px;
   padding: var(--space-8) 0;
@@ -327,16 +331,15 @@
   font-family: var(--font-body);
   font-size: var(--font-size-caption);
   font-weight: var(--font-weight-semibold);
-  color: var(--theme-muted);
+  color: var(--theme-text);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 
+/* No gap above it, so its line starts at its own top and meets its middle. */
 .cm-more::before {
-  content: '';
-  width: var(--space-24);
-  height: 1px;
-  background: var(--theme-line);
+  top: 0;
+  height: 23px;
 }
 
 .cm-empty {

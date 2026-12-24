@@ -909,6 +909,7 @@ function ReviewDetail() {
         <CommentThread
           comments={comments}
           authorId={review?.user_id || null}
+          viewerId={user?.id || null}
           likeStates={likeStates}
           capabilities={capabilities}
           loading={commentsLoading}

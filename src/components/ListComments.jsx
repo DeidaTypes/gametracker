@@ -391,6 +391,7 @@ export default function ListComments({ listId, currentUserId, isOwner, onUnsentC
       <CommentThread
         comments={comments}
         authorId={ownerId || (isOwner ? currentUserId : null)}
+        viewerId={currentUserId || null}
         likeStates={likeStates}
         capabilities={capabilities}
         loading={loading}

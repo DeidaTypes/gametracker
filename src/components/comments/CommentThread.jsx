@@ -12,9 +12,16 @@ import './CommentThread.css'
  * fetching, likes, the ⋯ sheet, and where a profile tap goes.
  *
  * `comments` is a flat list. A row with `parent_comment_id` is a reply
- * (one level). More than one reply shows the oldest and a
- * "View N more replies" control that expands in place and stays open.
+ * (one level). Up to three replies show as they are. Past that the first
+ * three show and "See N more replies" unfolds the rest in place.
+ *
+ * A reply the viewer has just sent never lands inside the fold: it, and
+ * whatever is said after it, shows below the control (`viewerId`).
  */
+
+const REPLIES_SHOWN = 3
+// Slack for a server clock that is a little behind the phone's.
+const JUST_SENT_SLACK_MS = 60000
 
 function timeAgo(timestamp) {
   if (!timestamp) return ''
@@ -68,16 +75,29 @@ function groupComments(rows) {
 }
 
 function moreLabel(n) {
-  return n === 1 ? 'View 1 more reply' : `View ${n} more replies`
+  return n === 1 ? 'See 1 more reply' : `See ${n} more replies`
 }
 
-function Fold({ children }) {
+/** First replies, the folded ones, and the live end of the conversation. */
+function splitReplies(replies, viewerId, since) {
+  const shown = replies.slice(0, REPLIES_SHOWN)
+  const rest = replies.slice(REPLIES_SHOWN)
+  const mine = viewerId
+    ? rest.findIndex((r) => r.user_id === viewerId && new Date(r.created_at).getTime() >= since)
+    : -1
+  if (mine < 0) return { shown, folded: rest, live: [] }
+  return { shown, folded: rest.slice(0, mine), live: rest.slice(mine) }
+}
+
+/** Opens from the height of the control it replaces, so nothing below it jumps. */
+function Fold({ from, children }) {
   const { reduced } = useMotionPreference()
   const [clip, setClip] = useState(!reduced)
   if (reduced) return children
   return (
     <motion.div
-      initial={{ height: 0, opacity: 0 }}
+      className="cm-fold"
+      initial={{ height: from, opacity: 0 }}
       animate={{ height: 'auto', opacity: 1 }}
       transition={{ duration: MOTION.popIn / 1000, ease: EASE.move }}
       style={{ overflow: clip ? 'hidden' : 'visible' }}
@@ -223,6 +243,7 @@ function CommentRow({
 function CommentThread({
   comments,
   authorId,
+  viewerId,
   likeStates,
   capabilities,
   loading,
@@ -234,19 +255,16 @@ function CommentThread({
   renderReactions,
 }) {
   const threaded = groupComments(comments)
-  const [openIds, setOpenIds] = useState(() => new Set())
+  // Comment id → height of the control that was tapped to open it.
+  const [openIds, setOpenIds] = useState(() => new Map())
+  const [since] = useState(() => Date.now() - JUST_SENT_SLACK_MS)
   // Only a thread that had its skeleton on screen fades in over it.
   const hadSkeletonRef = useRef(false)
   if (loading) hadSkeletonRef.current = true
   const threadClass = hadSkeletonRef.current ? 'cm-thread cm-thread--in' : 'cm-thread'
 
-  const expand = (id) => {
-    setOpenIds((prev) => {
-      if (prev.has(id)) return prev
-      const next = new Set(prev)
-      next.add(id)
-      return next
-    })
+  const expand = (id, height) => {
+    setOpenIds((prev) => (prev.has(id) ? prev : new Map(prev).set(id, height)))
   }
 
   if (loading) {
@@ -283,8 +301,7 @@ function CommentThread({
       </h2>
       <div className="cm-thread__list">
         {threaded.map((c) => {
-          const replies = c.replies || []
-          const extra = replies.slice(1)
+          const { shown, folded, live } = splitReplies(c.replies || [], viewerId, since)
           const open = openIds.has(c.id)
           const rowProps = {
             authorId,
@@ -296,6 +313,15 @@ function CommentThread({
             renderBody,
             renderReactions,
           }
+          const renderReply = (r) => (
+            <CommentRow
+              key={r.id}
+              comment={r}
+              isReply
+              likeState={likeStates?.get(r.id)}
+              {...rowProps}
+            />
+          )
           return (
             <div key={c.id} className="cm-top">
               <CommentRow
@@ -304,36 +330,20 @@ function CommentThread({
                 likeState={likeStates?.get(c.id)}
                 {...rowProps}
               />
-              {replies[0] && (
-                <CommentRow
-                  comment={replies[0]}
-                  isReply
-                  likeState={likeStates?.get(replies[0].id)}
-                  {...rowProps}
-                />
-              )}
-              {extra.length > 0 && !open && (
+              {shown.map(renderReply)}
+              {folded.length > 0 && !open && (
                 <button
                   type="button"
                   className="cm-more"
-                  onClick={() => expand(c.id)}
+                  onClick={(e) => expand(c.id, e.currentTarget.offsetHeight)}
                 >
-                  {moreLabel(extra.length)}
+                  {moreLabel(folded.length)}
                 </button>
               )}
-              {extra.length > 0 && open && (
-                <Fold>
-                  {extra.map((r) => (
-                    <CommentRow
-                      key={r.id}
-                      comment={r}
-                      isReply
-                      likeState={likeStates?.get(r.id)}
-                      {...rowProps}
-                    />
-                  ))}
-                </Fold>
+              {folded.length > 0 && open && (
+                <Fold from={openIds.get(c.id)}>{folded.map(renderReply)}</Fold>
               )}
+              {live.map(renderReply)}
             </div>
           )
         })}
