@@ -16,7 +16,6 @@
   border-radius: var(--radius-lg);
   background: var(--card-raised);
   box-shadow: var(--card-raised-shadow);
-  transition: transform var(--motion-reduced-fade) var(--ease-move);
 }
 
 /* Cards that sit directly next to each other (Profile posts, GamePosts).
@@ -25,11 +24,7 @@
   margin-top: var(--space-8);
 }
 
-.pulse-card:has(.pulse-card__tap:active) {
-  transform: scale(0.985);
-}
-
-/* The body button, stretched over the whole card. */
+/* The card's open space: one button stretched under everything else. */
 .pulse-card__tap {
   position: absolute;
   inset: 0;
@@ -50,7 +45,72 @@
   outline-offset: -2px;
 }
 
-/* Controls sit above the body button, so a tap on them never opens the card. */
+/* Nothing on a card moves or shrinks under the finger: the app-wide press
+   shrink reads as a bounce on something this wide. */
+.pulse-card .pulse-card__tap:not(:disabled):active,
+.pulse-card .pulse-card__link:not(:disabled):active,
+.pulse-card .pulse-talk__line:not(:disabled):active,
+.pulse-card .pulse-reply__count:not(:disabled):active {
+  transform: none;
+  filter: none;
+}
+
+/* Art, title and excerpt open their own page. The button adds nothing to look at. */
+.pulse-card__link {
+  position: relative;
+  z-index: 2;
+  display: block;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pulse-card__link--art {
+  flex: none;
+}
+
+/* Only as wide as its words; the rest of the line is open space. */
+.pulse-card__link--title {
+  align-self: flex-start;
+}
+
+.pulse-card__link:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 2px;
+}
+
+/* The gaps between controls belong to the open space under them. */
+.pulse-card__meta,
+.pulse-card__foot,
+.pulse-card__run,
+.pulse-card .home-review-card__actions,
+.pulse-card .home-review-card__action-slot,
+.pulse-talk,
+.pulse-talk__clip,
+.pulse-reply {
+  pointer-events: none;
+}
+
+.pulse-card__meta > button,
+.pulse-card__run > button,
+.pulse-talk__line,
+.pulse-reply__box,
+.pulse-card .home-review-card__fb {
+  pointer-events: auto;
+}
+
+/* Controls sit above the open space, so a tap on them never opens the comments. */
 .pulse-card__who,
 .pulse-card__verb-btn,
 .pulse-card__foot,
@@ -172,6 +232,7 @@
 /* ── Uniform card: cover left, text right ── */
 .pulse-card__art {
   position: relative;
+  display: block;
   flex: none;
   width: 64px;
   height: 85px;
@@ -315,6 +376,7 @@
 /* List made: fan of covers inside the shared 64×85 box. */
 .pulse-card__fan {
   position: relative;
+  display: block;
   flex: none;
   width: 64px;
   height: 85px;
@@ -761,21 +823,3 @@ body[data-reduce-motion='true'] .pulse-card .home-review-card__actions--talk .ho
 }
 
 /* The poll's styles live with the component: src/components/posts/PostPoll.css. */
-
-@media (prefers-reduced-motion: reduce) {
-  .pulse-card {
-    transition: none;
-  }
-
-  .pulse-card:has(.pulse-card__tap:active) {
-    transform: none;
-  }
-}
-
-body[data-reduce-motion='true'] .pulse-card {
-  transition: none;
-}
-
-body[data-reduce-motion='true'] .pulse-card:has(.pulse-card__tap:active) {
-  transform: none;
-}

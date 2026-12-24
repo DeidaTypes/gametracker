@@ -295,12 +295,25 @@ function tapIsInteractive(target) {
   )
 }
 
+// When a tap last put the keyboard away.
+let dismissedAt = 0
+
+/**
+ * True for the click that belongs to a tap which has just put the keyboard
+ * away. A surface that covers a whole card uses it so that "tap outside to
+ * stop typing" is not also "open this card".
+ */
+export function tapJustDismissedKeyboard() {
+  return dismissedAt > 0 && performance.now() - dismissedAt < 700
+}
+
 function initKeyboardTapDismiss() {
   document.addEventListener(
     'pointerdown',
     (e) => {
       if (!isKeyboardOpen()) return
       if (tapKeepsKeyboard(e.target)) return
+      dismissedAt = performance.now()
       hideKeyboard()
       // Interactive controls keep their click. Everything else is
       // swallowed so backdrop / sheet dismiss handlers do not also

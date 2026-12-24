@@ -31,6 +31,7 @@ import { warmCommentThread } from '../../services/commentThread'
 import { isMutuallyBlocked } from '../../services/blockService'
 import PulseReply from './PulseReply'
 import { sendPulseComment } from '../../services/pulseReplyService'
+import { tapJustDismissedKeyboard } from '../../services/keyboardInset'
 import './PulsePosts.css'
 
 const LAZY_IMG = { loading: 'lazy', decoding: 'async' }
@@ -305,8 +306,39 @@ function PulseCard({ finished = false, children }) {
   return <article className={`pulse-card${finished ? ' pulse-card--finished' : ''}`}>{children}</article>
 }
 
-function CardTap({ label, onClick }) {
-  return <button type="button" className="pulse-card__tap" aria-label={label} onClick={onClick} />
+/** All the open space on a card. It opens the comments. */
+function CardTap({ label = 'Open comments', onClick, onWarm }) {
+  return (
+    <button
+      type="button"
+      className="pulse-card__tap"
+      aria-label={label}
+      onPointerDown={onWarm}
+      onClick={(e) => {
+        // That tap was "stop typing", not "open this".
+        if (tapJustDismissedKeyboard()) return
+        onClick(e)
+      }}
+    />
+  )
+}
+
+/** Art, a title or an excerpt that opens its own page, above the card's open space. */
+function CardLink({ className, label, onClick, children }) {
+  if (!onClick) return children
+  return (
+    <button
+      type="button"
+      className={`pulse-card__link ${className || ''}`}
+      aria-label={label}
+      onClick={(e) => {
+        e.stopPropagation()
+        onClick(e)
+      }}
+    >
+      {children}
+    </button>
+  )
 }
 
 function MetaLine({
@@ -394,6 +426,9 @@ function CardCoverFallback({ coverPriority }) {
 function CoverCard({
   finished = false,
   tap,
+  onThing,
+  thingLabel,
+  onExcerpt,
   art,
   meta,
   title,
@@ -406,13 +441,25 @@ function CoverCard({
   return (
     <PulseCard finished={finished}>
       {tap}
-      {art}
+      {art && (
+        <CardLink className="pulse-card__link--art" label={thingLabel} onClick={onThing}>
+          {art}
+        </CardLink>
+      )}
       <div className="pulse-card__text">
         {meta}
-        {title && <p className="pulse-card__title">{title}</p>}
+        {title && (
+          <CardLink className="pulse-card__link--title" onClick={onThing}>
+            <p className="pulse-card__title">{title}</p>
+          </CardLink>
+        )}
         {detail}
         {belowDetail}
-        {excerpt}
+        {excerpt && (
+          <CardLink className="pulse-card__link--exc" onClick={onExcerpt}>
+            {excerpt}
+          </CardLink>
+        )}
         {quiet && actions}
       </div>
       {!quiet && actions}
@@ -434,9 +481,16 @@ function CardStars({ rating }) {
   )
 }
 
-function gameTap(navigate, game) {
-  if (!game) return null
-  return <CardTap label={`Open ${game.title || 'game'}`} onClick={(e) => goGame(navigate, game, e)} />
+/** The card's taps: open space to the comments, art and title to the game. Neither on the comments page. */
+function gameTaps({ quiet, navigate, item, game, onComments }) {
+  const onThing = game && !quiet ? (e) => goGame(navigate, game, e) : undefined
+  return {
+    tap: quiet ? null : (
+      <CardTap onClick={onComments} onWarm={() => warmCommentThread(pulseTalkKey(item))} />
+    ),
+    onThing,
+    thingLabel: game ? `Open ${game.title || 'game'}` : undefined,
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -451,7 +505,7 @@ function FinishedPost({ entry, coverPriority, navigate }) {
   return (
     <CoverCard
       finished
-      tap={quiet ? null : gameTap(navigate, item.game)}
+      {...gameTaps({ quiet, navigate, item, game: item.game, onComments })}
       art={<CardCover game={item.game} foil coverPriority={coverPriority} />}
       meta={
         <MetaLine navigate={navigate} author={item.author} name={actorLabel(item)} verb="finished" when={when} />
@@ -476,7 +530,7 @@ function RatedPost({ entry, coverPriority, navigate }) {
   const { quiet, onComments } = useCommentOpener(navigate, `/reviews/${item.id}/comments`, { prompt, item })
   return (
     <CoverCard
-      tap={quiet ? null : gameTap(navigate, item.game)}
+      {...gameTaps({ quiet, navigate, item, game: item.game, onComments })}
       art={<CardCover game={item.game} coverPriority={coverPriority} />}
       meta={
         <MetaLine
@@ -503,7 +557,7 @@ function ClusterPost({ entry, coverPriority, navigate }) {
   const { quiet, onComments } = useCommentOpener(navigate, `/activity/${lead.id}/comments`, { prompt, item: lead })
   return (
     <CoverCard
-      tap={quiet ? null : gameTap(navigate, lead.game)}
+      {...gameTaps({ quiet, navigate, item: lead, game: lead.game, onComments })}
       art={<CardCover game={lead.game} coverPriority={coverPriority} />}
       meta={
         <MetaLine
@@ -533,7 +587,7 @@ function StartedPost({ entry, coverPriority, navigate }) {
   const { quiet, onComments } = useCommentOpener(navigate, `/activity/${item.id}/comments`, { prompt, item })
   return (
     <CoverCard
-      tap={quiet ? null : gameTap(navigate, item.game)}
+      {...gameTaps({ quiet, navigate, item, game: item.game, onComments })}
       art={<CardCover game={item.game} coverPriority={coverPriority} />}
       meta={<MetaLine navigate={navigate} author={item.author} name={actorLabel(item)} verb="started" when={when} />}
       title={item.game?.title}
@@ -551,7 +605,7 @@ function SessionsPost({ entry, coverPriority, navigate }) {
   const { quiet, onComments } = useCommentOpener(navigate, `/activity/${item.id}/comments`, { prompt, item })
   return (
     <CoverCard
-      tap={quiet ? null : gameTap(navigate, item.game)}
+      {...gameTaps({ quiet, navigate, item, game: item.game, onComments })}
       art={<CardCover game={item.game} coverPriority={coverPriority} />}
       meta={
         <MetaLine
@@ -595,24 +649,11 @@ function CompactPost({ entry, coverPriority, navigate }) {
   if (isListed && item.listKind === 'added' && item.game && item.listName) subline = item.listName
   else if (item.type === 'played') subline = formatDuration(item.durationSeconds)
 
-  let tap = null
-  if (!quiet && isListed && item.listId) {
-    tap = (
-      <CardTap
-        label={`Open ${item.listName || 'list'}`}
-        onClick={(e) => {
-          e.stopPropagation()
-          navigate(`/list/${item.listId}`)
-        }}
-      />
-    )
-  } else if (!quiet) {
-    tap = gameTap(navigate, item.game)
-  }
+  const taps = gameTaps({ quiet, navigate, item, game: item.game, onComments })
 
   return (
     <CoverCard
-      tap={title ? tap : null}
+      {...taps}
       art={<CardCover game={item.game} coverPriority={coverPriority} />}
       meta={
         <MetaLine
@@ -689,16 +730,12 @@ function ListPost({ entry, preview, gameCount, coverPriority, navigate }) {
   return (
     <CoverCard
       tap={
-        !quiet && item.listId ? (
-          <CardTap
-            label={`Open ${listName || 'list'}`}
-            onClick={(e) => {
-              e.stopPropagation()
-              navigate(`/list/${item.listId}`)
-            }}
-          />
-        ) : null
+        quiet ? null : (
+          <CardTap onClick={onComments} onWarm={() => warmCommentThread(pulseTalkKey(item))} />
+        )
       }
+      onThing={item.listId && !quiet ? () => navigate(`/list/${item.listId}`) : undefined}
+      thingLabel={`Open ${listName || 'list'}`}
       art={showStack ? <ListCover list={preview} coverPriority={coverPriority} late={late} /> : null}
       meta={
         <MetaLine
@@ -769,7 +806,7 @@ function RunPost({ entry, coverPriority, navigate }) {
   const when = formatActivityDate(item.createdAt, { pulse: true })
   const name = actorLabel(item)
   // The whole run goes along: "Which one should I play first?" needs its covers.
-  const { onComments } = useCommentOpener(navigate, `/activity/${item.id}/comments`, { prompt, item, run: entry })
+  const { quiet, onComments } = useCommentOpener(navigate, `/activity/${item.id}/comments`, { prompt, item, run: entry })
   const openActivity = (e) => {
     e.stopPropagation()
     goUserActivity(navigate, item.author)
@@ -777,6 +814,7 @@ function RunPost({ entry, coverPriority, navigate }) {
 
   return (
     <CoverCard
+      tap={gameTaps({ quiet, navigate, item, onComments }).tap}
       meta={
         <MetaLine
           navigate={navigate}
@@ -928,17 +966,8 @@ function ReviewPost({ entry, coverPriority, navigate }) {
 
   return (
     <CoverCard
-      tap={
-        quiet ? null : (
-          <CardTap
-            label={`Open review: ${item.game?.title || 'game'}`}
-            onClick={(e) => {
-              e?.stopPropagation?.()
-              navigate(`/review/${item.id}`)
-            }}
-          />
-        )
-      }
+      {...gameTaps({ quiet, navigate, item, game: item.game, onComments })}
+      onExcerpt={blurred || quiet ? undefined : () => navigate(`/review/${item.id}`)}
       art={
         item.game ? (
           <CardCover game={item.game} coverPriority={coverPriority} />
