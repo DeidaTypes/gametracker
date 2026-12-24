@@ -262,6 +262,10 @@ function tapKeepsKeyboard(target) {
     return true
   }
 
+  // A button that turns into a field on this tap (the Pulse reply bar): typing
+  // moves there, so the keyboard must not start going down first.
+  if (target.closest('[data-kb-field]')) return true
+
   const active = document.activeElement
   if (!isTypable(active)) return false
 

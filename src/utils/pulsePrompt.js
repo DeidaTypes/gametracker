@@ -10,6 +10,21 @@
 
 const DEFAULT_PROMPT = 'Say something'
 
+// Finished games: asked of someone who has already played them. Several, because
+// these posts often sit one after another.
+const FINISHED_RUN = [
+  'Which one was your favorite?',
+  'Which one would you play again?',
+  'Which one surprised you?',
+]
+
+/** The same post always gets the same question. */
+function pick(list, seed) {
+  let n = 0
+  for (const ch of String(seed ?? '')) n = (n * 31 + ch.charCodeAt(0)) >>> 0
+  return list[n % list.length]
+}
+
 function starsLabel(rating) {
   const n = Number(rating)
   if (!Number.isFinite(n) || n <= 0) return null
@@ -44,12 +59,13 @@ export function pulsePrompt(entry) {
     case 'cluster':
       return 'Worth playing?'
     case 'finishedRun':
-      return own ? 'Say which one stood out' : 'Which one should I play first?'
+      return own ? 'Say which one stood out' : pick(FINISHED_RUN, item.id)
     case 'started':
       return own ? 'Say how it’s going' : 'Got a tip for the start?'
     case 'sessions':
       return own ? 'Say how it’s going' : 'How’s it going so far?'
     case 'startedRun':
+      return own ? 'Ask which one is worth it' : 'Which one is worth sticking with?'
     case 'backlogRun':
       return own ? 'Ask which one to play first' : 'Which one should they play first?'
     case 'list':

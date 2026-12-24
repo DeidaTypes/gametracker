@@ -29,6 +29,8 @@ import { pulsePrompt } from '../../utils/pulsePrompt'
 import { getPulseTalk, pulseTalkKey, subscribePulseTalk } from '../../services/pulseTalk'
 import { warmCommentThread } from '../../services/commentThread'
 import { isMutuallyBlocked } from '../../services/blockService'
+import PulseReply from './PulseReply'
+import { sendPulseComment } from '../../services/pulseReplyService'
 import './PulsePosts.css'
 
 const LAZY_IMG = { loading: 'lazy', decoding: 'async' }
@@ -52,13 +54,15 @@ function usePulseQuiet() {
  */
 function useCommentOpener(navigate, path, carry) {
   const quiet = usePulseQuiet()
-  const onComments = (e) => {
+  // `posted`: what sendPulseComment hands over once a comment written on the card
+  // is saved, so that page opens on it.
+  const onComments = (e, posted) => {
     e?.stopPropagation?.()
     if (quiet) {
       quiet.onComment?.()
       return
     }
-    navigate(path, carry ? { state: carry } : undefined)
+    navigate(path, carry ? { state: { ...carry, ...posted } } : undefined)
   }
   return { quiet, onComments }
 }
@@ -201,37 +205,40 @@ function TalkLine({ latest, count, onOpen, onWarm }) {
   )
 }
 
-/** A button drawn as a field. It opens the comments; it never raises the keyboard here. */
-function ReplyBar({ prompt, count, showCount, onOpen, onWarm }) {
-  return (
-    <button
-      type="button"
-      className="pulse-talk__say"
-      onPointerDown={onWarm}
-      onClick={onOpen}
-      aria-label={count > 0 ? `${prompt} ${count} comments` : prompt}
-    >
-      <span className="pulse-talk__prompt">{prompt}</span>
-      {showCount && count > 0 && <span className="pulse-talk__count">{count}</span>}
-    </button>
-  )
-}
-
 /**
  * The card's foot. `spoiler`: the post is marked as a spoiler, so its comments
  * may be one too and the line is left out (the count shows on the bar instead).
+ * `inline` false: a post answered on its own page (a question, a list), so the
+ * bar opens that instead of taking the text here.
  */
-function PulseFoot({ item, prompt, count, spoiler = false, onOpen, ...actions }) {
+function PulseFoot({ item, prompt, count, spoiler = false, inline = true, onOpen, ...actions }) {
   const talk = usePulseTalk(item)
   const shown = talk?.latest && !spoiler && !isMutuallyBlocked(talk.latest.userId) ? talk.latest : null
   const onWarm = () => warmCommentThread(pulseTalkKey(item))
+  const onSend = async (text, { beforeOpen }) => {
+    const result = await sendPulseComment(item, text)
+    if (result.error) return result
+    await beforeOpen()
+    onOpen(null, result.posted)
+    return null
+  }
   const total = count ?? talk?.count ?? item.commentCount ?? 0
   return (
     <div className="pulse-card__foot">
       <TalkLine latest={shown} count={total} onOpen={onOpen} onWarm={onWarm} />
       <ActionRow
         layout="talk"
-        lead={<ReplyBar prompt={prompt} count={total} showCount={!shown} onOpen={onOpen} onWarm={onWarm} />}
+        lead={
+          <PulseReply
+            id={pulseTalkKey(item) || item.id}
+            prompt={prompt}
+            count={total}
+            showCount={!shown}
+            onOpen={onOpen}
+            onWarm={onWarm}
+            onSend={inline ? onSend : undefined}
+          />
+        }
         {...actions}
       />
     </div>
@@ -246,6 +253,7 @@ function PulseActions({
   heartReadOnly = false,
   showBacklog = false,
   spoiler = false,
+  inline = true,
 }) {
   const quiet = usePulseQuiet()
   const activity = useActivityHeart(item)
@@ -279,7 +287,7 @@ function PulseActions({
       <ActionRow layout="pulse" commentCount={item.commentCount ?? 0} onComment={onComments} {...actions} />
     )
   }
-  return <PulseFoot item={item} prompt={prompt} spoiler={spoiler} onOpen={onComments} {...actions} />
+  return <PulseFoot item={item} prompt={prompt} spoiler={spoiler} inline={inline} onOpen={onComments} {...actions} />
 }
 
 /* ------------------------------------------------------------------ */
@@ -619,7 +627,7 @@ function CompactPost({ entry, coverPriority, navigate }) {
       title={title}
       detail={subline ? <DetailLine>{subline}</DetailLine> : null}
       actions={
-        <PulseActions item={item} prompt={prompt} onComments={onComments} showBacklog={Boolean(item.game) && !isListed} spoiler={isListed} />
+        <PulseActions item={item} prompt={prompt} onComments={onComments} showBacklog={Boolean(item.game) && !isListed} spoiler={isListed} inline={!isListed} />
       }
     />
   )
@@ -844,7 +852,7 @@ function QaPost({ entry, coverPriority, navigate }) {
       meta={<MetaLine navigate={navigate} author={item.author} name={actor} verb={verbText} tone="journal" when={when} />}
       title={title}
       detail={<DetailLine>{qaDetailLine(item)}</DetailLine>}
-      actions={<PulseActions item={item} prompt={prompt} onComments={onComments} showBacklog={Boolean(item.game)} />}
+      actions={<PulseActions item={item} prompt={prompt} onComments={onComments} showBacklog={Boolean(item.game)} inline={false} />}
     />
   )
 }
@@ -1004,9 +1012,9 @@ function PostPost({ entry, coverPriority, navigate }) {
   const verb = poll && !hasText ? 'started a poll' : 'posted'
   const blurred = post.isSpoiler && !item.isOwn && hasText
 
-  const openPost = () => {
+  const openPost = (posted) => {
     if (quiet) return
-    navigate(`/post/${item.id}`, { state: { prompt, post } })
+    navigate(`/post/${item.id}`, { state: { prompt, post, ...posted } })
   }
 
   const onHeart = async (e) => {
@@ -1025,13 +1033,13 @@ function PostPost({ entry, coverPriority, navigate }) {
     }
   }
 
-  const onReplies = (e) => {
+  const onReplies = (e, posted) => {
     e?.stopPropagation?.()
     if (quiet) {
       quiet.onComment?.()
       return
     }
-    openPost()
+    openPost(posted)
   }
 
   const gameStub = post.gameTitle
@@ -1040,7 +1048,7 @@ function PostPost({ entry, coverPriority, navigate }) {
 
   return (
     <CoverCard
-      tap={quiet ? null : <CardTap label={`Open post: ${post.title}`} onClick={openPost} />}
+      tap={quiet ? null : <CardTap label={`Open post: ${post.title}`} onClick={() => openPost()} />}
       art={gameStub ? <CardCover game={gameStub} coverPriority={coverPriority} /> : null}
       meta={
         <MetaLine

@@ -197,6 +197,9 @@ function ReplyRow({ reply, onReply, onMore, bindPress, navigate }) {
   )
 }
 
+// Replies already scrolled to once (route state survives going away and back).
+const revealedIds = new Set()
+
 export default function PostDetail() {
   const { id: postId } = useParams()
   const navigate = useNavigate()
@@ -212,7 +215,10 @@ export default function PostDetail() {
   // Opened from a Pulse card: the post it already had is the first frame here.
   // Not when the card only held the start of a long one; that would grow.
   const { state: routeState } = useLocation()
-  const carriedPrompt = typeof routeState?.prompt === 'string' ? routeState.prompt : null
+  // A reply written on the card itself comes with the thread it landed in.
+  const postedId = routeState?.postedId ?? null
+  const carriedReplies = Array.isArray(routeState?.replies) ? routeState.replies : null
+  const carriedPrompt = !postedId && typeof routeState?.prompt === 'string' ? routeState.prompt : null
   const carriedRef = useRef(null)
   const carriedPost = routeState?.post
   carriedRef.current =
@@ -221,13 +227,13 @@ export default function PostDetail() {
       : null
   const firstView = () =>
     carriedRef.current
-      ? { status: 'ready', post: carriedRef.current, replies: [], code: null }
+      ? { status: 'ready', post: carriedRef.current, replies: carriedReplies || [], code: null }
       : { status: 'loading', post: null, replies: [], code: null }
 
   // status: 'loading' | 'ready' | 'missing' | 'error'
   const [view, setView] = useState(firstView)
   const reqRef = useRef(0)
-  const repliesReadRef = useRef(false)
+  const repliesReadRef = useRef(!!carriedReplies)
   // A deleted post is on its way out: nothing reloads it into "isn't available".
   const leavingRef = useRef(false)
 
@@ -268,7 +274,7 @@ export default function PostDetail() {
 
   useEffect(() => {
     leavingRef.current = false
-    repliesReadRef.current = false
+    repliesReadRef.current = !!(carriedRef.current && carriedReplies)
     setView(firstView())
     load({ quiet: !!carriedRef.current })
     return () => {
@@ -309,7 +315,7 @@ export default function PostDetail() {
           text: talkPreview(newest.body),
         }
       : null
-    setPulseTalk([[`post:${postId}`, { count: replies.length, latest }]])
+    runAfterSlide(() => setPulseTalk([[`post:${postId}`, { count: replies.length, latest }]]))
   }, [replies, postId])
 
   // The poll, heart and reply count live in postService's shared state, so
@@ -447,6 +453,12 @@ export default function PostDetail() {
 
   // The reply that was just sent: scrolled to once it has rendered.
   const [scrollToId, setScrollToId] = useState(null)
+  const postedShown = !!postedId && replies.some((reply) => reply.id === postedId)
+  useEffect(() => {
+    if (!postedShown || revealedIds.has(postedId)) return
+    revealedIds.add(postedId)
+    runAfterSlide(() => setScrollToId(postedId))
+  }, [postedShown, postedId])
   useEffect(() => {
     if (!scrollToId) return undefined
     const frame = window.requestAnimationFrame(() => {

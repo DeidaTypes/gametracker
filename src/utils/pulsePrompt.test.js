@@ -10,6 +10,17 @@ describe('pulsePrompt', () => {
     assert.equal(pulsePrompt({ kind: 'review', item: item({ rating: 4.5 }) }), 'Agree with 4.5 stars?')
     assert.equal(pulsePrompt({ kind: 'rated', item: item({ rating: 1 }) }), 'Agree with 1 star?')
   })
+  it('never asks what to play next about finished games', () => {
+    const seen = new Set()
+    for (let i = 0; i < 60; i += 1) {
+      const entry = { kind: 'finishedRun', items: [item({ id: `run-${i}` }), item()] }
+      const text = pulsePrompt(entry)
+      assert.equal(text, pulsePrompt(entry))
+      assert.doesNotMatch(text, /first|next|should/i)
+      seen.add(text)
+    }
+    assert.equal(seen.size, 3)
+  })
   it('never prints a missing rating', () => {
     for (const rating of [null, undefined, 0, 'x']) {
       assert.equal(pulsePrompt({ kind: 'review', item: item({ rating }) }), 'What did you think of it?')
@@ -25,7 +36,6 @@ describe('pulsePrompt', () => {
     }
   })
   it('reads grouped entries and never throws', () => {
-    assert.equal(pulsePrompt({ kind: 'finishedRun', items: [item(), item()] }), 'Which one should I play first?')
     assert.equal(pulsePrompt(null), 'Say something')
     assert.equal(pulsePrompt({ kind: 'new-kind', item: item() }), 'Say something')
     assert.equal(pulsePrompt({ kind: 'list' }), 'Say something')

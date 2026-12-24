@@ -60,6 +60,7 @@ import { APP_RESUMED_EVENT, isLongAbsence } from '../hooks/useAppResume'
 import { subscribeWithRecovery } from '../services/realtimeRecovery'
 import { whenKeyboardSettled } from '../services/keyboardInset'
 import { scrollAboveComposer } from '../utils/scrollAboveComposer'
+import { runAfterSlide } from '../motion/xMotion'
 import { removePulseFeedItem } from '../hooks/useHomeFeed'
 import { useHideNav } from '../hooks/useHideNav'
 import { useComposerLift } from '../hooks/useComposerLift'
@@ -67,6 +68,10 @@ import { useAutoGrowTextarea } from '../hooks/useAutoGrowTextarea'
 import { ugcErrorMessage } from '../services/moderationService'
 import '../components/forms/forms.css'
 import './ReviewComments.css'
+
+// Comments already scrolled to once. Route state survives a trip to a profile
+// and back; the scroll should not happen again.
+const revealedIds = new Set()
 
 /* ============================================================
    Helpers
@@ -171,7 +176,10 @@ function ReviewComments() {
   const { state: routeState } = useLocation()
   const carried = String(routeState?.item?.id) === String(targetId) ? routeState.item : null
   const carriedRun = carried && String(routeState?.run?.items?.[0]?.id) === String(targetId) ? routeState.run : null
-  const carriedPrompt = typeof routeState?.prompt === 'string' ? routeState.prompt : null
+  // A comment written on the card itself: open on it. The question has been
+  // answered, so the bar goes back to its plain wording.
+  const postedId = routeState?.postedId ?? null
+  const carriedPrompt = !postedId && typeof routeState?.prompt === 'string' ? routeState.prompt : null
 
   // This screen always has a comment composer (pinned or disabled while
   // signed out) — the bottom nav is hidden for the whole lifetime of the
@@ -196,7 +204,7 @@ function ReviewComments() {
   const threadLoading = !!targetId && thread === undefined && !threadError
   const reviewLoading = threadLoading && !carried
   // The feed already said nobody has commented: go straight to the empty state.
-  const commentsLoading = threadLoading && !(carried && !(getPulseTalk(pulseTalkKey(carried))?.count > 0))
+  const commentsLoading = threadLoading && !(carried && !postedId && !(getPulseTalk(pulseTalkKey(carried))?.count > 0))
   const reviewMissing = !!thread?.missing || (!!threadError && thread === undefined)
 
   // Bumped on app resume so the realtime effect below tears down the dead
@@ -343,6 +351,17 @@ function ReviewComments() {
     }
   }, [targetId, targetType, resumeKey, mutateThread])
 
+  const postedShown = !!postedId && comments.some((c) => c.id === postedId)
+  useEffect(() => {
+    if (!postedShown || revealedIds.has(postedId)) return
+    revealedIds.add(postedId)
+    // After the slide, and only as far as it takes to see it.
+    runAfterSlide(() => {
+      const el = document.querySelector(`[data-comment-id="${CSS.escape(String(postedId))}"]`)
+      if (el) scrollAboveComposer(el)
+    })
+  }, [postedShown, postedId])
+
   /* ── Tell the Pulse card ──────────────────────────────────────
      What this page shows is what the card shows on the way back: the count
      and the newest comment, including one just written, edited or deleted.
@@ -354,7 +373,9 @@ function ReviewComments() {
     const rows = thread.comments || []
     if (rows.length) hadCommentsRef.current = true
     else if (!hadCommentsRef.current) return
-    setPulseTalk([[`${targetType}:${targetId}`, { count: rows.length, latest: latestTalk(rows) }]])
+    // Not while this page is still sliding over that card.
+    const talk = { count: rows.length, latest: latestTalk(rows) }
+    runAfterSlide(() => setPulseTalk([[`${targetType}:${targetId}`, talk]]))
   }, [thread, targetId, targetType])
 
   /* ── Threaded view model ────────────────────────────────────── */
