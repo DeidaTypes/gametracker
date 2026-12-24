@@ -350,3 +350,16 @@
 body[data-reduce-motion='true'] .cm__spoiler {
   transition: none;
 }
+
+/* ── The thread, over the skeleton it replaces ── */
+@media (prefers-reduced-motion: no-preference) {
+  body:not([data-reduce-motion='true']) .cm-thread--in {
+    animation: cm-thread-in 260ms var(--ease-fade) backwards;
+  }
+}
+
+@keyframes cm-thread-in {
+  from {
+    opacity: 0;
+  }
+}

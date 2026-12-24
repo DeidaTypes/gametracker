@@ -149,3 +149,32 @@ describe('pulseDayBuckets', () => {
     assert.deepEqual(pulseDayBuckets([skewed, review(1)], NOW).map((b) => b.key), ['today'])
   })
 })
+
+describe('groupRuns: finishedRun', () => {
+  const finished = (author, hoursAgo, extra = {}, kind = 'finished') => ({
+    ...started(author, hoursAgo, { type: 'finished', ...extra }),
+    kind,
+  })
+
+  it('folds unrated finishes, yours included', () => {
+    const out = groupRuns([finished('A', 1), finished('A', 2), finished('me', 3, {}, 'own'), finished('me', 4, {}, 'own')])
+    assert.deepEqual(out.map((e) => [e.kind, e.items.length]), [['finishedRun', 2], ['finishedRun', 2]])
+  })
+
+  it('leaves a rated finish on its own card', () => {
+    const out = groupRuns([finished('A', 1), finished('A', 2, { rating: 4 }), finished('A', 3)])
+    assert.deepEqual(out.map((e) => e.kind), ['finished', 'finished', 'finished'])
+  })
+
+  it('never hides a finish people commented on, but lets it lead', () => {
+    const lead = groupRuns([finished('A', 1, { commentCount: 2 }), finished('A', 2)])
+    assert.equal(lead.length, 1)
+    const joiner = groupRuns([finished('A', 1), finished('A', 2, { commentCount: 2 }), finished('A', 3)])
+    assert.deepEqual(joiner.map((e) => e.kind), ['finished', 'finishedRun'])
+  })
+
+  it('does not mix with starts', () => {
+    const out = groupRuns([finished('A', 1), started('A', 2)])
+    assert.deepEqual(out.map((e) => e.kind), ['finished', 'started'])
+  })
+})

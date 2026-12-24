@@ -5,7 +5,7 @@ import React, {
   useRef,
   useState,
 } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   LuChevronLeft,
   LuCopy,
@@ -29,15 +29,13 @@ import { showToast } from '../components/Toast'
 import { supabase } from '../services/supabase'
 import { shouldShowCount } from '../utils/formatSocialCount'
 import { extractQuote } from '../utils/extractQuote'
-import { deleteReview, getReviewById } from '../services/reviewService'
+import { deleteReview } from '../services/reviewService'
+import { loadCommentThread } from '../services/commentThread'
 import {
-  getActivityEventForCard,
   homeFeedItemFromReviewRow,
   shapePulseFeedEntries,
 } from '../services/communityService'
 import {
-  getCommentsForReview,
-  getCommentsForActivityEvent,
   postComment,
   updateComment,
   deleteComment,
@@ -49,6 +47,7 @@ import { deleteActivityEvent } from '../services/activityEventsService'
 import { shareCard } from '../services/share'
 import { hapticImpact, hapticSuccess } from '../utils/haptics'
 import { useCachedResource } from '../hooks/useCachedResource'
+import { getPulseTalk, latestTalk, pulseTalkKey, setPulseTalk } from '../services/pulseTalk'
 import {
   MAX_PINS,
   getPinnedReviewIds,
@@ -167,6 +166,13 @@ function ReviewComments() {
   const navigate = useNavigate()
   const { user, profile } = useAuth()
 
+  // Opened from a Pulse card: the card that was tapped and the question on its
+  // reply bar come along, so the first frame here is that card, not a skeleton.
+  const { state: routeState } = useLocation()
+  const carried = String(routeState?.item?.id) === String(targetId) ? routeState.item : null
+  const carriedRun = carried && String(routeState?.run?.items?.[0]?.id) === String(targetId) ? routeState.run : null
+  const carriedPrompt = typeof routeState?.prompt === 'string' ? routeState.prompt : null
+
   // This screen always has a comment composer (pinned or disabled while
   // signed out) — the bottom nav is hidden for the whole lifetime of the
   // screen, not just while the composer is focused, and restored on
@@ -174,17 +180,10 @@ function ReviewComments() {
   useHideNav()
 
   const threadKey = targetId ? `comments:${targetType}:${targetId}` : null
-  const loadThreadResource = useCallback(async () => {
-    const header =
-      targetType === 'review'
-        ? await getReviewById(targetId)
-        : await getActivityEventForCard(targetId)
-    const rows =
-      targetType === 'review'
-        ? await getCommentsForReview(targetId)
-        : await getCommentsForActivityEvent(targetId)
-    return { header: header || null, comments: rows || [], missing: !header }
-  }, [targetId, targetType])
+  const loadThreadResource = useCallback(
+    () => loadCommentThread(targetType, targetId),
+    [targetId, targetType]
+  )
   const {
     data: thread,
     error: threadError,
@@ -194,8 +193,10 @@ function ReviewComments() {
   const review = targetType === 'review' && thread && !thread.missing ? thread.header : null
   const activityItem = targetType === 'activity' && thread && !thread.missing ? thread.header : null
   const comments = thread?.comments ?? []
-  const reviewLoading = !!targetId && thread === undefined && !threadError
-  const commentsLoading = reviewLoading
+  const threadLoading = !!targetId && thread === undefined && !threadError
+  const reviewLoading = threadLoading && !carried
+  // The feed already said nobody has commented: go straight to the empty state.
+  const commentsLoading = threadLoading && !(carried && !(getPulseTalk(pulseTalkKey(carried))?.count > 0))
   const reviewMissing = !!thread?.missing || (!!threadError && thread === undefined)
 
   // Bumped on app resume so the realtime effect below tears down the dead
@@ -342,6 +343,20 @@ function ReviewComments() {
     }
   }, [targetId, targetType, resumeKey, mutateThread])
 
+  /* ── Tell the Pulse card ──────────────────────────────────────
+     What this page shows is what the card shows on the way back: the count
+     and the newest comment, including one just written, edited or deleted.
+     A failed read arrives as an empty list, so an empty thread only counts
+     once this page has shown at least one comment. */
+  const hadCommentsRef = useRef(false)
+  useEffect(() => {
+    if (!thread || thread.missing || !targetId) return
+    const rows = thread.comments || []
+    if (rows.length) hadCommentsRef.current = true
+    else if (!hadCommentsRef.current) return
+    setPulseTalk([[`${targetType}:${targetId}`, { count: rows.length, latest: latestTalk(rows) }]])
+  }, [thread, targetId, targetType])
+
   /* ── Threaded view model ────────────────────────────────────── */
 
   const commentCount = comments.length
@@ -391,11 +406,14 @@ function ReviewComments() {
     [activityItem, commentCount]
   )
 
-  const headerItem = targetType === 'review' ? reviewFeedItem : activityFeedItem
+  const headerItem =
+    (targetType === 'review' ? reviewFeedItem : activityFeedItem) || (threadLoading ? carried : null)
   const pulseEntry = useMemo(() => {
     if (!headerItem) return null
+    // Opened from a run: keep the run, with this post's live count on its lead.
+    if (carriedRun) return { ...carriedRun, items: [headerItem, ...carriedRun.items.slice(1)] }
     return shapePulseFeedEntries([headerItem])[0] || null
-  }, [headerItem])
+  }, [headerItem, carriedRun])
 
   const postAuthorId = targetType === 'review'
     ? review?.user_id || null
@@ -1053,7 +1071,7 @@ function ReviewComments() {
         onKeyDown={(e) => {
           if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') handleSubmit(e)
         }}
-        placeholder={isAuthed ? 'Add a comment…' : 'Sign in to leave a comment'}
+        placeholder={isAuthed ? carriedPrompt || 'Add a comment…' : 'Sign in to leave a comment'}
         disabled={!isAuthed}
         posting={posting}
         editing={!!editingComment}

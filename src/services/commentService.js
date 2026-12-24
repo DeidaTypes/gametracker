@@ -2,6 +2,7 @@ import { supabase } from './supabase'
 import { applyBlockFilter } from './blockService'
 import { getFlaggedContentIds } from './reportService'
 import { dedupeInFlight, mutateSWR, mutateSWRByPrefix } from './swrCache'
+import { talkFromRow } from './pulseTalk'
 
 /**
  * Comment Service — Supabase-backed.
@@ -242,6 +243,53 @@ export async function getCommentCountsForEvents(activityEventIds) {
     counts.set(row.activity_event_id, (counts.get(row.activity_event_id) || 0) + 1)
   }
   return counts
+}
+
+/**
+ * The newest comment on each of a page of Pulse posts, for the line on the
+ * card. One query per target type; a post with no comment is left out. Reads
+ * the newest LATEST_ROWS rows, so a thread that fills all of them by itself
+ * can leave a quieter one without its line. Soft-fails to an empty Map.
+ *
+ * @param {'review_id'|'activity_event_id'} column
+ * @param {string[]} ids
+ * @returns {Promise<Map<string, object>>} id -> pulseTalk's latest shape
+ */
+const LATEST_ROWS = 200
+
+export async function getLatestComments(column, ids) {
+  const latest = new Map()
+  if (!ids?.length) return latest
+  try {
+    const [flaggedIds, result] = await Promise.all([
+      getFlaggedContentIds('comment'),
+      applyBlockFilter(
+        supabase
+          .from('review_comments')
+          .select(
+            `id, ${column}, user_id, body, created_at,` +
+              ' users!review_comments_user_id_fkey(id, username, display_name, avatar_url)'
+          )
+          .in(column, ids)
+          .order('created_at', { ascending: false })
+          .limit(LATEST_ROWS),
+        'user_id'
+      ),
+    ])
+    const { data, error } = result
+    if (error) {
+      console.error('[comments] getLatestComments failed:', error.message)
+      return latest
+    }
+    for (const row of data || []) {
+      if (latest.has(row[column]) || flaggedIds.has(row.id)) continue
+      const talk = talkFromRow(row)
+      if (talk) latest.set(row[column], talk)
+    }
+  } catch (err) {
+    console.error('[comments] getLatestComments crashed:', err)
+  }
+  return latest
 }
 
 /* ============================================================

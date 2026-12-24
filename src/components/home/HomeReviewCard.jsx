@@ -194,6 +194,10 @@ function ExpandableBody({ text, onClick }) {
  * replies, Backlog. Flat buttons, icon + count, each a 44px tap area. A count
  * of zero shows the icon alone.
  *
+ * `layout="talk"` is the Pulse card's foot: `lead` (the reply bar) takes the
+ * comment button's place, with the heart and Backlog beside it. Those two sit
+ * in slots of a set width, so a count arriving never moves the bar.
+ *
  * `backlogGame` (null on your own posts) adds the Backlog button;
  * `backlogSaveTarget` is { type, id } for its count. The same row, with the
  * same classes, sits inside the review card and every Pulse box.
@@ -208,6 +212,7 @@ export function ActionRow({
   backlogGame,
   backlogSaveTarget = null,
   layout = 'default',
+  lead = null,
 }) {
   const { reduced } = useMotionPreference()
 
@@ -326,6 +331,16 @@ export function ActionRow({
   const backlogControl = backlogGame ? (
     <BacklogPill game={backlogGame} saveTarget={backlogSaveTarget} />
   ) : null
+
+  if (layout === 'talk') {
+    return (
+      <div className="home-review-card__actions home-review-card__actions--talk">
+        {lead}
+        <div className="home-review-card__action-slot">{likeControl}</div>
+        <div className="home-review-card__action-slot">{backlogControl}</div>
+      </div>
+    )
+  }
 
   const actionsClass =
     layout === 'pulse'

@@ -63,14 +63,14 @@ function computeSubline({ items, scope, lastSeenAt }) {
 }
 
 /**
- * FeedSkeleton — three slim Pulse cards (PulsePosts.css): the same shell
- * and padding, the 46x61 cover, meta line, title and action row.
+ * FeedSkeleton — three Pulse cards (PulsePosts.css): the same shell and
+ * padding, the 64x85 cover, meta line, title and reply bar.
  */
 function FeedSkeleton() {
   return (
     <div className="pulse-feed__skeleton" aria-hidden="true">
       {Array.from({ length: 3 }, (_, i) => (
-        <div key={i} className="pulse-card pulse-card--slim pulse-feed__skeleton-card">
+        <div key={i} className="pulse-card pulse-feed__skeleton-card">
           <span className="skeleton pulse-feed__skeleton-cover" />
           <span className="pulse-feed__skeleton-text">
             <span className="pulse-feed__skeleton-meta">
@@ -78,11 +78,8 @@ function FeedSkeleton() {
               <span className="skeleton pulse-feed__skeleton-line pulse-feed__skeleton-line--short" />
             </span>
             <span className="skeleton pulse-feed__skeleton-line" />
-            <span className="pulse-feed__skeleton-acts">
-              <span className="skeleton pulse-feed__skeleton-pill" />
-              <span className="skeleton pulse-feed__skeleton-pill" />
-            </span>
           </span>
+          <span className="skeleton pulse-feed__skeleton-say" />
         </div>
       ))}
     </div>
@@ -99,6 +96,8 @@ function pulseEntryKey(entry) {
       return `sessions-${entry.items[0].id}`
     case 'startedRun':
       return `startedrun-${entry.items[0].id}`
+    case 'finishedRun':
+      return `finishedrun-${entry.items[0].id}`
     case 'backlogRun':
       return `backlogrun-${entry.items[0].id}`
     case 'post':
@@ -223,8 +222,8 @@ const HomePulseFeed = forwardRef(function HomePulseFeed(_props, ref) {
   //
   // Posts and polls ride in `items` as type 'post'. The shaper treats any type
   // it does not know as a lone 'compact' row, so those rows are re-tagged here
-  // as kind 'post' for PulsePost (the order is untouched). Runs of starts and of
-  // Backlog adds are already folded by shapePulseFeedEntries (pulseShape.groupRuns).
+  // as kind 'post' for PulsePost (the order is untouched). Runs of starts,
+  // finishes and Backlog adds are already folded by shapePulseFeedEntries (pulseShape.groupRuns).
   const displayList = useMemo(
     () =>
       shapePulseFeedEntries(items).map((entry) =>

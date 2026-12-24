@@ -1,5 +1,6 @@
 import { supabase } from './supabase'
 import { coverUrl, imageIdFromCoverUrl } from './igdbImage'
+import { setPulseTalk, talkFromRow } from './pulseTalk'
 
 /**
  * Posts and polls (supabase/migrations/20261203160000_posts_and_polls.sql).
@@ -206,24 +207,57 @@ export async function getPost(id) {
   }
 }
 
+/**
+ * The newest reply on each post that has any, put in pulseTalk before the
+ * cards paint. Never throws: without it a card simply has no comment line.
+ */
+async function loadLatestReplies(posts) {
+  const ids = posts.filter((post) => post.replyCount > 0).map((post) => post.id)
+  const latest = new Map()
+  if (ids.length) {
+    const { data, error } = await supabase
+      .from('post_replies')
+      .select(
+        'id, post_id, user_id, body, created_at,' +
+          ' users!post_replies_user_id_fkey(id, username, display_name, avatar_url)'
+      )
+      .in('post_id', ids)
+      .is('removed_at', null)
+      .order('created_at', { ascending: false })
+      .limit(200)
+    if (error) console.error('[posts] loadLatestReplies failed:', error.message)
+    for (const row of data || []) {
+      if (latest.has(row.post_id)) continue
+      const talk = talkFromRow(row)
+      if (talk) latest.set(row.post_id, talk)
+    }
+  }
+  setPulseTalk(
+    posts.map((post) => [`post:${post.id}`, { count: post.replyCount, latest: latest.get(post.id) }])
+  )
+  return posts
+}
+
 export async function postsPulse({ limit = 10, before = null } = {}) {
-  return toPostList(await callRpc('posts_pulse', { p_limit: limit, p_before: before }))
+  return loadLatestReplies(
+    toPostList(await callRpc('posts_pulse', { p_limit: limit, p_before: before }))
+  )
 }
 
 export async function postsForGame(igdbGameId, { limit = 20, before = null } = {}) {
-  return toPostList(await callRpc('posts_for_game', {
+  return loadLatestReplies(toPostList(await callRpc('posts_for_game', {
     p_igdb_game_id: Number(igdbGameId),
     p_limit: limit,
     p_before: before,
-  }))
+  })))
 }
 
 export async function postsForUser(userId, { limit = 20, before = null } = {}) {
-  return toPostList(await callRpc('posts_for_user', {
+  return loadLatestReplies(toPostList(await callRpc('posts_for_user', {
     p_user_id: userId,
     p_limit: limit,
     p_before: before,
-  }))
+  })))
 }
 
 export async function postsGameSummary(igdbGameId) {

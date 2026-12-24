@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkpoint Home: three Pulse options</title>
+<meta name="claude:search" content="A design mockup of the Checkpoint game-tracking app's Home screen. Three phones show the same Home top and the same posts with three different Pulse feeds: solid raised cards, cards with a reply bar, and one lead post above a compact day sheet. Buttons switch the app theme and between a quiet and a busy feed; likes, saves and the poll can be tapped.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap">
+<style>
+/* The page stays neutral grey so the only color on it is the app theme being judged. */
+:root{color-scheme:light dark;--pg:light-dark(#e9e9ea,#17181a);--ink:light-dark(#17181a,#ededee);--mut:light-dark(#5d5f64,#a2a4a9);--ln:light-dark(#cfd0d3,#33353a);--pc:light-dark(#f6f6f7,#212327)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--pg);color:var(--ink);font:16px/1.5 'DM Sans',system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent;cursor:pointer}
+:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:22px 16px 60px}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.1;letter-spacing:-.02em;margin:0 0 6px}
+.lede{margin:0;color:var(--mut);max-width:64ch}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Three ways to fix the Pulse</h1>
+<p class="lede">Now Playing, the streak and Challenges are the same in all three. Only the Pulse changes. Games, names and numbers are made up.</p>
+
+<style>
+.ctl{position:sticky;top:0;z-index:30;background:var(--pg);margin:14px -16px 18px;padding:10px 16px;border-bottom:1px solid var(--ln);display:flex;flex-wrap:wrap;gap:8px 18px}
+.seg{display:flex;gap:2px;padding:3px;border-radius:999px;background:var(--pc);border:1px solid var(--ln)}
+.seg button{border:0;background:none;min-height:38px;padding:0 13px;border-radius:999px;font-size:14px;font-weight:600;color:var(--mut);white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--pg)}
+#opt{display:none}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;align-items:start}
+.col h2{font-size:20px;line-height:1.2;margin:0 0 4px;letter-spacing:-.01em}
+.col>p{margin:0 0 14px;color:var(--mut);font-size:15px;line-height:1.45;min-height:88px}
+.pick{font-size:13px;font-weight:600;border:1px solid currentColor;border-radius:4px;padding:1px 7px;margin-left:6px;vertical-align:2px}
+@media (max-width:900px){.ctl{position:static;border:0;margin-bottom:0;padding-bottom:0}#opt{display:flex;position:sticky;top:8px;z-index:30;margin:10px 0 18px;box-shadow:0 6px 18px rgba(0,0,0,.18)}#opt button{flex:1}.cols{display:block}.col{display:none;max-width:400px;margin:0 auto}.col.on{display:block}.col>p{min-height:0}.seg button{padding:0 11px}}
+</style>
+<div class="ctl">
+  <div class="seg" id="feed" role="group" aria-label="Feed"><button data-v="quiet" aria-pressed="true">Quiet week</button><button data-v="busy" aria-pressed="false">Busy week</button></div>
+  <div class="seg" id="theme" role="group" aria-label="Theme"><button data-v="pink" aria-pressed="true">Pink</button><button data-v="navy" aria-pressed="false">Navy</button><button data-v="light" aria-pressed="false">Light</button><button data-v="black" aria-pressed="false">Black</button></div>
+</div>
+<div class="seg" id="opt" role="group" aria-label="Option"><button data-v="a" aria-pressed="false">A</button><button data-v="b" aria-pressed="true">B</button><button data-v="c" aria-pressed="false">C</button></div>
+
+<style>
+/* ---- phone and the untouched top of Home ---- */
+.ph{border-radius:40px;background:var(--base);color:var(--text);border:1px solid var(--ln);box-shadow:0 16px 40px rgba(0,0,0,.18);overflow:clip;position:relative;font-size:15px;line-height:20px}
+.ph::before{content:'';position:absolute;inset:0 0 auto;height:420px;background:radial-gradient(circle at 12% 12%,color-mix(in srgb,var(--pri) 20%,transparent),transparent 55%),radial-gradient(circle at 88% 14%,color-mix(in srgb,var(--jou) 18%,transparent),transparent 52%);pointer-events:none}
+.ph>*{position:relative}
+.ph svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.sb{display:flex;justify-content:space-between;align-items:center;padding:16px 30px 0;font-size:15px;font-weight:600}
+.sb i{width:84px;height:24px;border-radius:14px;background:#000}
+.hd{display:flex;align-items:center;gap:22px;padding:24px 18px 20px;color:var(--pri)}
+.hd b{flex:1;font-size:18px;color:var(--text)}
+.top{margin:0 16px;border-radius:16px;background:var(--surf);border:1px solid color-mix(in srgb,var(--pri) 34%,var(--line))}
+.np{padding:14px;display:grid;grid-template-columns:62px 1fr;gap:12px;align-items:center}
+.np .cv{height:62px;aspect-ratio:auto;border-radius:10px}
+.k{font-size:11px;font-weight:600;letter-spacing:.06em;color:var(--pri)}
+.np b{display:block;font-size:18px;line-height:24px}
+.np small,.ss{font-size:13px;color:var(--mut2)}
+.lg{grid-column:1/-1;display:flex;gap:9px}
+.lg span{flex:1;height:42px;border-radius:12px;display:flex;gap:8px;align-items:center;justify-content:center;color:var(--onp);font-weight:600;background:linear-gradient(90deg,var(--pri),var(--rev))}
+.lg i{width:42px;border-radius:12px;background:color-mix(in srgb,var(--text) 8%,transparent);display:grid;place-items:center;font-style:normal}
+.stk{border-top:1px solid var(--line);padding:11px;text-align:center}
+.stk div{display:flex;justify-content:center;align-items:center;gap:6px;font-size:18px;font-weight:700}
+.stk u{width:8px;height:8px;border-radius:9px;background:color-mix(in srgb,var(--text) 16%,transparent)}
+.stk u.y{background:var(--rev)}
+.sh{display:flex;justify-content:space-between;align-items:baseline;padding:26px 18px 12px}
+.sh b{font-size:18px;line-height:24px}.sh span{font-size:13px;font-weight:600;color:var(--prii)}
+.rail{display:flex;gap:12px;padding:0 16px 4px;overflow:hidden}
+.ch{flex:none;width:248px;padding:14px;border-radius:16px;background:var(--surf);border:1px solid var(--line);box-shadow:0 4px 14px rgba(0,0,0,.05)}
+.ch__t{display:grid;grid-template-columns:60px 1fr;gap:12px}
+.ch__t b{display:block;font-size:17px;line-height:22px;margin:4px 0 12px}
+.ch__f{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:13px;color:var(--mut2)}
+.ch__f em{margin-left:auto;font-style:normal;font-weight:600}
+.ch--n{width:180px;background:none;border-style:dashed;box-shadow:none;display:grid;place-content:center;justify-items:center;text-align:center;font-size:13px;gap:6px}
+.ch--n i{width:40px;height:40px;border-radius:50%;background:color-mix(in srgb,var(--pri) 18%,transparent);color:var(--prii);display:grid;place-items:center}
+.cv{display:block;width:100%;aspect-ratio:3/4;border-radius:8px;overflow:hidden;background:#333}
+.cv svg{display:block;width:100%;height:100%}
+.av{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff}
+.av--s{width:20px;height:20px;font-size:10px}
+/* nav + fab ride the bottom like the app */
+.dock{position:sticky;bottom:14px;z-index:5;margin:18px 0 18px;pointer-events:none}
+.fab{position:absolute;right:16px;bottom:64px;width:50px;height:50px;border-radius:50%;display:grid;place-items:center;color:var(--onp);background:linear-gradient(120deg,var(--pri),var(--rev));box-shadow:0 6px 16px rgba(0,0,0,.2)}
+.nav{width:78%;height:54px;margin:0 auto;border-radius:27px;padding:0 6px;display:grid;grid-template-columns:repeat(5,1fr);align-items:center;justify-items:center;background:color-mix(in srgb,var(--surf) 90%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.18);color:var(--mut2)}
+.nav span{display:grid;place-items:center}
+.nav span:first-child{width:54px;height:42px;border-radius:21px;display:grid;place-items:center;color:var(--onp);background:linear-gradient(120deg,var(--pri),var(--rev))}
+
+/* ---- Pulse, shared ---- */
+.pl{padding:0 16px;display:grid;gap:12px}
+.day{font-size:13px;font-weight:600;color:var(--mut2);padding:2px 2px 0}
+.sub{margin:-10px 18px 12px;font-size:13px;color:var(--mut2)}
+.cd{border-radius:16px;background:var(--lift);border:1px solid var(--edge);box-shadow:var(--sdw);overflow:hidden}
+.bd{padding:14px;display:grid;grid-template-columns:64px 1fr;gap:12px}
+.mt{display:flex;align-items:center;gap:7px;white-space:nowrap;color:var(--mut2)}
+.mt b{color:var(--text)}.mt em{font-style:normal;font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.mt time{margin-left:auto;font-size:13px}
+.v-status{color:var(--prii)}.v-opinion{color:var(--revi)}.v-journal{color:var(--joui)}
+.ti{font-size:17px;line-height:22px;font-weight:700;margin-top:5px}
+.dt{color:var(--mut2);font-size:14px;margin-top:2px}
+.st{display:flex;gap:2px;align-items:center;margin-top:4px;color:var(--gold);font-size:14px;font-weight:600}
+.st svg{width:15px;height:15px}.st span{color:var(--mut2);margin-left:6px;font-weight:500}
+.ex{margin:6px 0 0;font-size:15px;line-height:20px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.fan{position:relative;height:85px}
+.fan .cv{position:absolute;width:42px;top:10px;box-shadow:0 3px 8px rgba(0,0,0,.25);border-radius:6px}
+.fan .cv:nth-child(1){left:0;transform:scale(.86)}.fan .cv:nth-child(2){right:0;transform:scale(.86)}.fan .cv:nth-child(3){left:9px;width:46px;z-index:1}
+.run{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin-top:10px}
+.bt{border:0;background:none;padding:0;display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600;color:var(--text);min-height:40px}
+.bt[aria-pressed=true]{color:var(--pri)}.ph .bt[aria-pressed=true] svg.i{fill:currentColor}
+.poll{display:grid;gap:6px;margin-top:10px}
+.poll button{position:relative;border:0;border-radius:10px;min-height:40px;padding:0 12px;text-align:left;font-size:14px;font-weight:600;display:flex;justify-content:space-between;align-items:center;background:color-mix(in srgb,var(--text) 7%,transparent);overflow:hidden}
+.poll button::before{content:'';position:absolute;inset:0;transform-origin:left;transform:scaleX(var(--w,0));background:color-mix(in srgb,var(--jou) 26%,transparent);transition:transform .5s cubic-bezier(.32,.72,0,1)}
+.poll span{position:relative}.poll .p{opacity:0;transition:opacity .3s}
+.poll.v .p{opacity:1}.poll .me{box-shadow:inset 0 0 0 1.5px var(--jou)}
+/* A: buttons read as buttons */
+.act{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--edge)}
+.act .bt{justify-content:center;min-height:46px}
+.act .bt+.bt{border-left:1px solid var(--edge)}
+/* B: the reply bar */
+.say{display:flex;align-items:center;gap:14px;padding:0 14px 12px}
+.say__f{flex:1;min-height:40px;border:0;border-radius:20px;padding:0 14px;text-align:left;font-size:14px;background:color-mix(in srgb,var(--text) 8%,transparent);color:var(--mut2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.last{display:flex;gap:8px;align-items:center;padding:0 14px 10px;font-size:14px}
+.last p{margin:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:1}
+.last a{color:var(--prii);font-weight:600;font-size:13px;white-space:nowrap}
+/* C: one lead, then a sheet */
+.ld{background:linear-gradient(160deg,color-mix(in srgb,var(--lt) 20%,var(--lift)),var(--lift) 70%);border-color:color-mix(in srgb,var(--lt) 32%,var(--edge))}
+.ld .bd{grid-template-columns:84px 1fr;padding:16px}
+.ld .fan{height:112px}.ld .fan .cv{width:54px;top:14px}.ld .fan .cv:nth-child(3){left:12px;width:60px;top:12px}
+.ld .ti{font-size:20px;line-height:25px}
+.sheet .rw{display:grid;grid-template-columns:48px 1fr;gap:12px;padding:12px 14px 0}
+.sheet .rw+.rw .in{border-top:1px solid var(--edge);margin-top:-12px;padding-top:12px}
+.sheet .cv{border-radius:6px}.sheet .rw>.av{width:36px;height:36px;font-size:15px;justify-self:center}
+.fan--s{height:64px}.fan--s .cv{width:32px}.fan--s .cv:nth-child(3){width:34px;left:7px}
+.ln{color:var(--text)}.ln em{font-style:normal;color:var(--mut2)}
+.mini{display:flex;gap:24px}.mini .bt svg.i{width:18px;height:18px}.mini .bt{font-size:13px;color:var(--mut2);min-width:40px}
+</style>
+<div class="cols" id="cols">
+  <section class="col" data-o="a"><h2>A. Raised cards</h2><p>The smallest change. Same posts, but the cover blur is gone and each card is solid with a clear edge. The three buttons get a full row.</p><div class="ph"></div></section>
+  <section class="col on" data-o="b"><h2>B. Join in <span class="pick">My pick</span></h2><p>A's cards, plus a reply bar on every post with a question that fits it. When people have replied, the latest one shows on the card.</p><div class="ph"></div></section>
+  <section class="col" data-o="c"><h2>C. One lead, then the rest</h2><p>The post most worth answering goes first and larger. Everything else sits in one compact sheet, based on the Day sheets you approved Dec 12.</p><div class="ph"></div></section>
+</div>
+</div>
+
+<script>
+{
+const T={
+pink:{base:'#ebc7d3',surf:'#f0d5de',text:'#381924',mut2:'#764553',pri:'#c92b62',prii:'#a52154',rev:'#0f6d5a',revi:'#1b5d4d',jou:'#7532e0',joui:'#6633c5',gold:'#a87410',onp:'#fff',line:'rgba(120,30,60,.16)',lift:'#f9ecf0',edge:'rgba(120,30,60,.2)',sdw:'0 1px 2px rgba(60,10,30,.08),0 8px 20px rgba(60,10,30,.12)'},
+navy:{base:'#080f2e',surf:'#131b4c',text:'#eaecf0',mut2:'#99aacf',pri:'#3172da',prii:'#89afed',rev:'#1f9a6b',revi:'#43d396',jou:'#b88bea',joui:'#b88bea',gold:'#e3ae3b',onp:'#fff',line:'rgba(148,168,212,.14)',lift:'#1d2760',edge:'rgba(148,168,212,.24)',sdw:'0 8px 20px rgba(0,0,0,.35)'},
+light:{base:'#e7ebf2',surf:'#fafafa',text:'#171d2a',mut2:'#505b70',pri:'#2362ed',prii:'#194bde',rev:'#267857',revi:'#267857',jou:'#7c3aec',joui:'#6a2bd6',gold:'#a87410',onp:'#fff',line:'rgba(23,29,42,.1)',lift:'#fdfdfe',edge:'rgba(23,29,42,.15)',sdw:'0 1px 2px rgba(20,30,60,.06),0 8px 20px rgba(20,30,60,.1)'},
+black:{base:'#040405',surf:'#121214',text:'#eeeeef',mut2:'#a5a5ad',pri:'#456cdd',prii:'#8da5ea',rev:'#1f9a6b',revi:'#40d397',jou:'#b68bea',joui:'#b68bea',gold:'#e5bd56',onp:'#fff',line:'rgba(255,255,255,.1)',lift:'#1d1d21',edge:'rgba(255,255,255,.17)',sdw:'none'}};
+const S={theme:'pink',feed:'quiet',liked:{},saved:{},vote:null};
+const I={search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/>',bell:'<path d="M6 9a6 6 0 1 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',dots:'<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',flame:'<path d="M12 3c1 4 6 5 6 11a6 6 0 0 1-12 0c0-2 1-3 2-4 0 2 1 3 2 3 1-3-1-6 2-10Z"/>',plus:'<path d="M12 5v14M5 12h14"/>',users:'<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-4 2.500-6 6-6s6 2 6 6M16 5a3.500 3.500 0 0 1 0 6.500M18 14.500c2 .8 3 2.700 3 5.500"/>',heart:'<path d="M12 20S4 15 4 9.200A4.200 4.200 0 0 1 12 7.500 4.200 4.200 0 0 1 20 9.200C20 15 12 20 12 20Z"/>',talk:'<path d="M20 11.500a8 8 0 0 1-11.700 7L4 20l1.500-4.200A8 8 0 1 1 20 11.500Z"/>',save:'<path d="M6 4h12v16l-6-4-6 4Z"/>',home:'<path d="M4 11 12 4l8 7v9h-5v-6H9v6H4Z"/>',compass:'<circle cx="12" cy="12" r="9"/><path d="m15.500 8.500-2 5-5 2 2-5Z"/>',ask:'<path d="M20 11.500a8 8 0 0 1-11.700 7L4 20l1.500-4.200A8 8 0 1 1 20 11.500Z"/><path d="M10 9.500a2 2 0 1 1 2.500 2c-.4.1-.5.500-.5 1M12 15h.01"/>',lib:'<path d="M8 4h12v12H8ZM16 20H4V8"/>',me:'<circle cx="12" cy="8" r="4"/><path d="M5 20c0-4 3-6 7-6s7 2 7 6"/>'};
+const i=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+/* invented covers: sky, ground shape, one subject */
+const C={
+fox:['#f2a65a','#7a2f3a','<circle cx="60" cy="52" r="26" fill="#ffe0a8"/><path d="M0 110q30-26 60-8t60-10v68H0Z" fill="#4c1d2c"/><path d="M38 118 44 88l10 10h12l10-10 6 30-22 18Z" fill="#fff1dc"/><path d="m52 112 3 3m13-3-3 3" stroke="#4c1d2c" stroke-width="3"/>','COPPER FOX'],
+night:['#16244f','#0a0f26','<circle cx="86" cy="42" r="15" fill="#f4e6b0"/><path d="M0 160V96h16V74h18v34h12V62h20v40h12V84h20v24h22v52Z" fill="#060a1c"/><path d="M50 72h3m6 0h3m-12 12h3m6 0h3M22 86h3m-3 12h3m62-4h3" stroke="#ffd36b" stroke-width="4"/>','NIGHT COURIER'],
+hat:['#4fc0d0','#1c6f92','<path d="M0 120q60-40 120 0v40H0Z" fill="#f3c74f"/><path d="M28 92q32 18 64 0l-14-8q-2-32-18-32T42 84Z" fill="#d93a3f"/><path d="M42 82q18 8 36 0" stroke="#fff" stroke-width="5" fill="none"/>','HAT KINGDOM'],
+brick:['#f0d14b','#d77f1f','<path d="M20 78h36v22H20Zm44 0h36v22H64ZM42 104h36v22H42Zm-32 26h46v22H10Zm54 0h46v22H64Z" fill="#b3262c"/><path d="M26 72h8v6h-8Zm16 0h8v6h-8Zm28 0h8v6h-8Zm16 0h8v6h-8Z" fill="#d6454a"/>','BRICK LEGION'],
+sig:['#26352f','#0c1412','<path d="M60 58v96M60 70 40 154m20-84 20 84M50 112h20M46 130h28" stroke="#b9c9bf" stroke-width="3"/><path d="M46 56a14 14 0 0 1 28 0M36 56a24 24 0 0 1 48 0" stroke="#79e08a" stroke-width="3" fill="none"/>','QUIET SIGNAL'],
+tide:['#7ec7c1','#133a5c','<circle cx="60" cy="58" r="20" fill="#fdf3d8"/><path d="M0 96q20-16 40 0t40 0 40 0v64H0Z" fill="#1d6a86"/><path d="M0 116q20-16 40 0t40 0 40 0v44H0Z" fill="#0d2f4d"/><path d="M52 98h20l-4 9H56Zm8-24v22l12-3Z" fill="#fff"/>','HOLLOW TIDE'],
+crown:['#6b4a9c','#22123f','<path d="m0 130 34-52 22 30 22-42 42 64v30H0Z" fill="#180b30"/><path d="m40 70 4-26 10 12 6-18 6 18 10-12 4 26Z" fill="#f1c550"/>','CROWN OF SALT'],
+star:['#d44f7c','#2b1140','<circle cx="38" cy="50" r="20" fill="#f7a8a0"/><path d="M8 58q30 6 60-16" stroke="#fff" stroke-width="3" fill="none"/><path d="m84 66 10 34-10-6-10 6Z" fill="#fff"/><path d="M80 106q4 22 8 0Z" fill="#ffcf5c"/>','EMBER CIRCUIT']};
+let gid=0;
+const cv=k=>{const[c,d,s,t]=C[k],g='g'+gid++;return `<span class="cv"><svg viewBox="0 0 120 160" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${t}"><defs><linearGradient id="${g}" x2="0" y2="1"><stop stop-color="${c}"/><stop offset="1" stop-color="${d}"/></linearGradient></defs><rect width="120" height="160" fill="url(#${g})"/>${s}<rect width="120" height="24" fill="rgba(0,0,0,.32)"/><text x="60" y="16.500" text-anchor="middle" font-family="DM Sans,sans-serif" font-weight="700" font-size="11.500" fill="#fff">${t}</text></svg></span>`};
+const AV={theantifail:'#8a5a34',marlowe:'#2f6fb5',gully:'#7a49b8',novawren:'#25786a',you:'#4a87d8'};
+const av=(n,s)=>`<span class="av${s?' av--s':''}" style="background:${AV[n]}">${n[0].toUpperCase()}</span>`;
+const star='<svg viewBox="0 0 24 24" fill="currentColor"><path d="m12 2 3 6.500 7 .9-5.200 4.800L18.200 21 12 17.500 5.800 21l1.400-6.800L2 9.400l7-.9Z"/></svg>';
+const POLL=[['Vanguard',21],['Drifter',12],['Tidecaller',9]];
+const F={
+quiet:[['This week',[
+ {id:'q1',u:'theantifail',v:'made a list',c:'journal',when:'1d',list:['tide','star','crown'],t:'Fav RPGs',d:'3 games',ask:'What’s missing from this list?'},
+ {id:'q2',u:'theantifail',v:'finished 5 games',c:'status',when:'1d',run:['fox','night','hat','brick','sig'],t:'Copper Fox and 4 more',ask:'Which one should I play first?'}]],
+ ['Earlier',[
+ {id:'q3',u:'novawren',v:'started',c:'status',when:'6d',g:'crown',t:'Crown of Salt',d:'Just started',ask:'Got a tip for the start?'}]]],
+busy:[['Today',[
+ {id:'b1',u:'gully',v:'asked',c:'journal',when:'2h',g:'tide',t:'Best class for a first run?',poll:1,likes:6,talk:9,save:2,ask:'Tell gully why',last:['novawren','Tidecaller, and it isn’t close']},
+ {id:'b2',u:'marlowe',v:'reviewed',c:'opinion',when:'4h',g:'crown',t:'Crown of Salt',stars:4,h:'31h',x:'Slow start, then it does not let go. The last act is the best thing I played this year.',likes:14,talk:5,save:3,ask:'Agree with 4 stars?',last:['gully','The boat chapter sold me']}]],
+ ['This week',[
+ {id:'q2',u:'theantifail',v:'finished 5 games',c:'status',when:'1d',run:['fox','night','hat','brick','sig'],t:'Copper Fox and 4 more',likes:4,ask:'Which one should I play first?'},
+ {id:'q1',u:'theantifail',v:'made a list',c:'journal',when:'1d',list:['tide','star','crown'],t:'Fav RPGs',d:'3 games',likes:2,talk:1,ask:'What’s missing from this list?',last:['marlowe','No Quiet Signal?']},
+ {id:'b5',u:'novawren',v:'started',c:'status',when:'2d',g:'night',t:'Night Courier',d:'2h so far',likes:1,ask:'Got a tip for the start?'}]]]};
+const bt=(p,k,l)=>{if(k==='talk')return `<button class="bt" type="button" aria-label="Comments">${i('talk')}${p.talk||''}</button>`;const m=k==='heart'?'liked':'saved',on=!!S[m][p.id],n=((k==='heart'?p.likes:p.save)||0)+(on?1:0);return `<button class="bt" type="button" data-${m}="${p.id}" aria-pressed="${on}" aria-label="${k==='heart'?'Like':'Save to Backlog'}">${i(k)}${n||''}</button>`};
+const acts=p=>bt(p,'heart')+bt(p,'talk')+(p.list||p.run?'':bt(p,'save'));
+const art=p=>p.list?`<div class="fan">${p.list.map(cv).join('')}</div>`:`<div>${cv(p.g)}</div>`;
+const stars=p=>p.stars?`<div class="st">${star.repeat(p.stars)}<span>${p.h} played</span></div>`:'';
+const poll=()=>{const tot=42+(S.vote==null?0:1);return `<div class="poll${S.vote==null?'':' v'}">${POLL.map(([n,c],x)=>{const w=(c+(S.vote===x?1:0))/tot;return `<button type="button" data-vote="${x}" class="${S.vote===x?'me':''}" style="--w:${S.vote==null?0:w}"><span>${n}</span><span class="p">${Math.round(w*100)}%</span></button>`}).join('')}</div>`};
+const meta=p=>`<div class="mt">${av(p.u)}<b>${p.u}</b><em class="v-${p.c}">${p.v}</em><time>${p.when}</time></div>`;
+const body=p=>p.run?`<div style="padding:14px">${meta(p)}<div class="run">${p.run.map(cv).join('')}</div></div>`
+ :`<div class="bd">${art(p)}<div>${meta(p)}<div class="ti">${p.t}</div>${stars(p)}${p.d?`<div class="dt">${p.d}</div>`:''}${p.x?`<p class="ex">${p.x}</p>`:''}${p.poll?poll():''}</div></div>`;
+const last=p=>p.last?`<div class="last">${av(p.last[0],1)}<p><b>${p.last[0]}</b> ${p.last[1]}</p>${p.talk>1?`<a>All ${p.talk}</a>`:''}</div>`:'';
+const say=p=>`<div class="say"><button class="say__f" type="button">${p.ask}</button>${bt(p,'heart')}${p.list||p.run?'':bt(p,'save')}</div>`;
+const cardA=p=>`<article class="cd">${body(p)}<div class="act" style="grid-template-columns:repeat(${p.list||p.run?2:3},1fr)">${acts(p)}</div></article>`;
+const cardB=p=>`<article class="cd">${body(p)}${last(p)}${say(p)}</article>`;
+const lead=p=>`<article class="cd ld" style="--lt:var(--${p.c==='opinion'?'rev':p.c==='journal'?'jou':'pri'})">${body(p)}${last(p)}${say(p)}</article>`;
+const row=p=>`<div class="rw">${p.run?av(p.u):p.list?`<div class="fan fan--s">${p.list.map(cv).join('')}</div>`:cv(p.g)}<div class="in"><div class="ln"><b>${p.u}</b> <em>${p.run?'finished':p.v}</em> <b>${p.run?'5 games':p.t}</b></div>${p.run?`<div class="run" style="margin:8px 0 6px">${p.run.map(cv).join('')}</div>`:''}${stars(p)}${p.x?`<p class="ex">${p.x}</p>`:`<div class="dt">${p.d?p.d+' · ':''}${p.when}</div>`}<div class="mini">${acts(p)}</div></div></div>`;
+const pulse=o=>{const days=F[S.feed];
+ if(o!=='c')return days.map(([d,ps])=>`<div class="day">${d}</div>`+ps.map(o==='a'?cardA:cardB).join('')).join('');
+ const L=days[0][1][0];
+ return lead(L)+days.map(([d,ps])=>[d,ps.filter(p=>p!==L)]).filter(x=>x[1].length).map(([d,ps])=>`<div class="day">${d}</div><div class="cd sheet">${ps.map(row).join('')}</div>`).join('')};
+const top=()=>`<div class="sb"><span>2:12</span><i></i><span>5G</span></div>
+<div class="hd"><b>Checkpoint</b>${i('search')}${i('bell')}</div>
+<div class="top"><div class="np">${cv('star')}<div><div class="k">NOW PLAYING</div><b>Ember Circuit</b><small>Just started · 0h logged</small></div><div class="lg"><span>${i('clock')}Log a session</span><i>${i('dots')}</i></div></div>
+<div class="stk"><div><span style="color:var(--jou);display:flex">${i('flame')}</span>2&nbsp;${'<u></u>'.repeat(5)}<u class="y"></u><u class="y"></u></div><span class="ss">1 day to Spark</span></div></div>
+<div class="sh"><b>Challenges</b><span>See all</span></div>
+<div class="rail"><div class="ch"><div class="ch__t">${cv('star')}<div><div class="k" style="display:flex;gap:6px;align-items:center">${i('users')}GAME CLUB</div><b>Ember Circuit</b><span class="ss">Currently Playing</span></div></div><div class="ch__f">${av('you')}Just you so far<em>27d left</em></div></div><div class="ch ch--n"><i>${i('plus')}</i><b>Start a challenge</b><span class="ss">Race your circle</span></div></div>`;
+const phone=o=>top()+`<div class="sh"><b>The pulse</b></div><p class="sub">What everyone’s up to</p><div class="pl">${pulse(o)}</div><div class="dock"><span class="fab">${i('plus')}</span><div class="nav"><span>${i('home')}</span><span>${i('compass')}</span><span>${i('ask')}</span><span>${i('lib')}</span><span>${i('me')}</span></div></div>`;
+const cols=[...document.querySelectorAll('.col')];
+const paint=()=>cols.forEach(c=>{const p=c.querySelector('.ph');for(const[k,v]of Object.entries(T[S.theme]))p.style.setProperty('--'+k,v);p.innerHTML=phone(c.dataset.o)});
+const press=(g,b)=>g.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+for(const n of['theme','feed'])document.getElementById(n).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S[n]=b.dataset.v;press(e.currentTarget,b);paint()});
+document.getElementById('opt').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;press(e.currentTarget,b);cols.forEach(c=>c.classList.toggle('on',c.dataset.o===b.dataset.v))});
+document.getElementById('cols').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.liked)S.liked[d.liked]=!S.liked[d.liked];else if(d.saved)S.saved[d.saved]=!S.saved[d.saved];else if(d.vote)S.vote=S.vote===+d.vote?null:+d.vote;else return;paint()});
+paint();
+}
+</script>
+</body>
+</html>

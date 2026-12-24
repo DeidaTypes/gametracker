@@ -15,6 +15,7 @@ import {
   postsPulse,
   seedPostStates,
 } from '../services/postService'
+import { clearPulseTalk } from '../services/pulseTalk'
 import { APP_RESUMED_EVENT, isLongAbsence } from './useAppResume'
 import { getSWR, peekSWR, updateSWR } from '../services/swrCache'
 import { isDuplicateCompletionOrReview, isRepeatMoment } from '../utils/homeFeedDedupe'
@@ -341,6 +342,7 @@ export function useHomeFeed({ pageSize = 15 } = {}) {
     if (lastUserIdRef.current !== id) {
       clearPulseSaveStates()
       clearPostStates()
+      clearPulseTalk()
     }
     lastUserIdRef.current = id
   }, [user?.id])

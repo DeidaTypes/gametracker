@@ -235,6 +235,10 @@ function CommentThread({
 }) {
   const threaded = groupComments(comments)
   const [openIds, setOpenIds] = useState(() => new Set())
+  // Only a thread that had its skeleton on screen fades in over it.
+  const hadSkeletonRef = useRef(false)
+  if (loading) hadSkeletonRef.current = true
+  const threadClass = hadSkeletonRef.current ? 'cm-thread cm-thread--in' : 'cm-thread'
 
   const expand = (id) => {
     setOpenIds((prev) => {
@@ -259,7 +263,7 @@ function CommentThread({
 
   if (threaded.length === 0) {
     return (
-      <div className="cm-thread">
+      <div className={threadClass}>
         <div className="cm-empty">
           <MessageCircle size={30} aria-hidden="true" />
           <b>No comments yet</b>
@@ -272,7 +276,7 @@ function CommentThread({
   const count = (comments || []).length
 
   return (
-    <section className="cm-thread" aria-label="Comments">
+    <section className={threadClass} aria-label="Comments">
       <h2 className="cm-sec">
         Comments
         <span>{count}</span>

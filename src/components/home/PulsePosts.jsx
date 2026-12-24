@@ -25,6 +25,10 @@ import { resolveCover } from '../../utils/listCover'
 import { warmQaQuestion } from '../../pages/qa/qaCache'
 import { showToast } from '../Toast'
 import { hapticImpact } from '../../utils/haptics'
+import { pulsePrompt } from '../../utils/pulsePrompt'
+import { getPulseTalk, pulseTalkKey, subscribePulseTalk } from '../../services/pulseTalk'
+import { warmCommentThread } from '../../services/commentThread'
+import { isMutuallyBlocked } from '../../services/blockService'
 import './PulsePosts.css'
 
 const LAZY_IMG = { loading: 'lazy', decoding: 'async' }
@@ -32,7 +36,8 @@ const LAZY_IMG = { loading: 'lazy', decoding: 'async' }
 /**
  * Set only by PulsePost's `static` prop (the comments page). Null everywhere
  * in the feed, so a card there still navigates exactly as before. When set,
- * the body tap is omitted and the comment control calls `onComment`.
+ * the body tap is omitted, the comment control calls `onComment`, and the
+ * card keeps its plain action row: that page has its own comment bar.
  */
 const PulseQuiet = React.createContext(null)
 
@@ -40,7 +45,12 @@ function usePulseQuiet() {
   return useContext(PulseQuiet)
 }
 
-function useCommentOpener(navigate, path) {
+/**
+ * Opens a post's comments. `carry` goes along as route state ({ prompt, item },
+ * plus the whole `run` for a run), so that page paints this card and this question on its
+ * first frame instead of a skeleton.
+ */
+function useCommentOpener(navigate, path, carry) {
   const quiet = usePulseQuiet()
   const onComments = (e) => {
     e?.stopPropagation?.()
@@ -48,7 +58,7 @@ function useCommentOpener(navigate, path) {
       quiet.onComment?.()
       return
     }
-    navigate(path)
+    navigate(path, carry ? { state: carry } : undefined)
   }
   return { quiet, onComments }
 }
@@ -151,14 +161,93 @@ function useReviewHeart(item) {
   return { active: likeState.liked, count: likeState.count || item.likeCount || 0, toggle }
 }
 
+/* ------------------------------------------------------------------ */
+/* The foot: latest comment, then the reply bar                        */
+/* ------------------------------------------------------------------ */
+
+function usePulseTalk(item) {
+  const key = pulseTalkKey(item)
+  return useSyncExternalStore(subscribePulseTalk, () => getPulseTalk(key))
+}
+
+/**
+ * The newest comment on one line. On a card that already has one it is part of
+ * the first paint. On a card that gets its first one later (you commented, or
+ * the feed refreshed) the row opens instead of snapping in; that is decided
+ * once, so nothing replays on a re-render.
+ */
+function TalkLine({ latest, count, onOpen, onWarm }) {
+  const lateRef = useRef(null)
+  if (lateRef.current === null && !latest) lateRef.current = true
+  if (!latest) return null
+  return (
+    <div className="pulse-talk" data-late={lateRef.current || undefined}>
+      <div className="pulse-talk__clip">
+        <button type="button" className="pulse-talk__line" onPointerDown={onWarm} onClick={onOpen}>
+          <Avatar
+            name={latest.name}
+            avatarUrl={latest.avatarUrl || ''}
+            seed={latest.userId || latest.name}
+            userId={latest.userId}
+            size="xs"
+          />
+          <span className="pulse-talk__text">
+            <b>{latest.name}</b> {latest.text}
+          </span>
+          {count > 1 && <span className="pulse-talk__all">All {count}</span>}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** A button drawn as a field. It opens the comments; it never raises the keyboard here. */
+function ReplyBar({ prompt, count, showCount, onOpen, onWarm }) {
+  return (
+    <button
+      type="button"
+      className="pulse-talk__say"
+      onPointerDown={onWarm}
+      onClick={onOpen}
+      aria-label={count > 0 ? `${prompt} ${count} comments` : prompt}
+    >
+      <span className="pulse-talk__prompt">{prompt}</span>
+      {showCount && count > 0 && <span className="pulse-talk__count">{count}</span>}
+    </button>
+  )
+}
+
+/**
+ * The card's foot. `spoiler`: the post is marked as a spoiler, so its comments
+ * may be one too and the line is left out (the count shows on the bar instead).
+ */
+function PulseFoot({ item, prompt, count, spoiler = false, onOpen, ...actions }) {
+  const talk = usePulseTalk(item)
+  const shown = talk?.latest && !spoiler && !isMutuallyBlocked(talk.latest.userId) ? talk.latest : null
+  const onWarm = () => warmCommentThread(pulseTalkKey(item))
+  const total = count ?? talk?.count ?? item.commentCount ?? 0
+  return (
+    <div className="pulse-card__foot">
+      <TalkLine latest={shown} count={total} onOpen={onOpen} onWarm={onWarm} />
+      <ActionRow
+        layout="talk"
+        lead={<ReplyBar prompt={prompt} count={total} showCount={!shown} onOpen={onOpen} onWarm={onWarm} />}
+        {...actions}
+      />
+    </div>
+  )
+}
+
 function PulseActions({
   item,
+  prompt,
   isReviewType,
   onComments,
-  showHeart = true,
   heartReadOnly = false,
   showBacklog = false,
+  spoiler = false,
 }) {
+  const quiet = usePulseQuiet()
   const activity = useActivityHeart(item)
   const review = useReviewHeart(item)
   const active = isReviewType ? review.active : activity.active
@@ -173,50 +262,39 @@ function PulseActions({
     }
   }
 
-  if (!showHeart) return null
-
   // Backlog is for other people's posts only.
   const backlog = showBacklog && !item.isOwn && item.game ? item.game : null
 
-  return (
-    <ActionRow
-      layout="pulse"
-      likeActive={active}
-      likeInteractive={!heartReadOnly}
-      likeCount={count}
-      commentCount={item.commentCount ?? 0}
-      onLike={onHeart}
-      onComment={onComments}
-      backlogGame={backlog}
-      backlogSaveTarget={backlog ? pulseSaveTarget(item) : null}
-    />
-  )
+  const actions = {
+    likeActive: active,
+    likeInteractive: !heartReadOnly,
+    likeCount: count,
+    onLike: onHeart,
+    backlogGame: backlog,
+    backlogSaveTarget: backlog ? pulseSaveTarget(item) : null,
+  }
+
+  if (quiet) {
+    return (
+      <ActionRow layout="pulse" commentCount={item.commentCount ?? 0} onComment={onComments} {...actions} />
+    )
+  }
+  return <PulseFoot item={item} prompt={prompt} spoiler={spoiler} onOpen={onComments} {...actions} />
 }
 
 /* ------------------------------------------------------------------ */
-/* The card (checkpoint_pulse.html, "Proposed")                        */
+/* The card (checkpoint_home_pulse_options.html, option B)             */
 /* ------------------------------------------------------------------ */
 
 /**
- * One flat surface. Layers, bottom to top: the cover light, the content,
- * the body button (.pulse-card__tap, stretched over the whole card), then
+ * One raised, solid surface. Layers, bottom to top: the content, the body
+ * button (.pulse-card__tap, stretched over the whole card), then
  * the controls that sit above it (profile, action row, poll, rail, links).
  * A control is never inside the body button, so its tap cannot open the
  * card or start the press scale.
  */
 function PulseCard({ finished = false, children }) {
   return <article className={`pulse-card${finished ? ' pulse-card--finished' : ''}`}>{children}</article>
-}
-
-function CoverLight({ image }) {
-  if (!image) return null
-  return (
-    <span
-      className="pulse-card__light"
-      style={{ backgroundImage: `url("${getSizedImageUrl(image, 45)}")` }}
-      aria-hidden="true"
-    />
-  )
 }
 
 function CardTap({ label, onClick }) {
@@ -304,10 +382,9 @@ function CardCoverFallback({ coverPriority }) {
   )
 }
 
-/** One layout for every post: cover left, text column right. */
+/** One layout for every post: cover left, text column right, the foot across the bottom. */
 function CoverCard({
   finished = false,
-  lightImage,
   tap,
   art,
   meta,
@@ -317,9 +394,9 @@ function CoverCard({
   belowDetail,
   actions,
 }) {
+  const quiet = usePulseQuiet()
   return (
     <PulseCard finished={finished}>
-      <CoverLight image={lightImage} />
       {tap}
       {art}
       <div className="pulse-card__text">
@@ -328,15 +405,16 @@ function CoverCard({
         {detail}
         {belowDetail}
         {excerpt}
-        {actions}
+        {quiet && actions}
       </div>
+      {!quiet && actions}
     </PulseCard>
   )
 }
 
-function DetailLine({ children }) {
+function DetailLine({ children, late = false }) {
   if (children == null || children === '') return null
-  return <p className="pulse-card__detail">{children}</p>
+  return <p className={late ? 'pulse-card__detail pulse-card__late' : 'pulse-card__detail'}>{children}</p>
 }
 
 function CardStars({ rating }) {
@@ -357,13 +435,14 @@ function gameTap(navigate, game) {
 /* Big: finished, own finished, rated, cluster                         */
 /* ------------------------------------------------------------------ */
 
-function FinishedPost({ item, coverPriority, navigate }) {
+function FinishedPost({ entry, coverPriority, navigate }) {
+  const { item } = entry
+  const prompt = pulsePrompt(entry)
   const when = formatActivityDate(item.createdAt, { pulse: true })
-  const { quiet, onComments } = useCommentOpener(navigate, `/activity/${item.id}/comments`)
+  const { quiet, onComments } = useCommentOpener(navigate, `/activity/${item.id}/comments`, { prompt, item })
   return (
     <CoverCard
       finished
-      lightImage={item.game?.image}
       tap={quiet ? null : gameTap(navigate, item.game)}
       art={<CardCover game={item.game} foil coverPriority={coverPriority} />}
       meta={
@@ -373,21 +452,22 @@ function FinishedPost({ item, coverPriority, navigate }) {
       detail={<CardStars rating={item.rating} />}
       actions={
         item.isOwn ? (
-          <PulseActions item={item} onComments={onComments} heartReadOnly />
+          <PulseActions item={item} prompt={prompt} onComments={onComments} heartReadOnly />
         ) : (
-          <PulseActions item={item} onComments={onComments} showBacklog />
+          <PulseActions item={item} prompt={prompt} onComments={onComments} showBacklog />
         )
       }
     />
   )
 }
 
-function RatedPost({ item, coverPriority, navigate }) {
+function RatedPost({ entry, coverPriority, navigate }) {
+  const { item } = entry
+  const prompt = pulsePrompt(entry)
   const when = formatActivityDate(item.createdAt, { pulse: true })
-  const { quiet, onComments } = useCommentOpener(navigate, `/reviews/${item.id}/comments`)
+  const { quiet, onComments } = useCommentOpener(navigate, `/reviews/${item.id}/comments`, { prompt, item })
   return (
     <CoverCard
-      lightImage={item.game?.image}
       tap={quiet ? null : gameTap(navigate, item.game)}
       art={<CardCover game={item.game} coverPriority={coverPriority} />}
       meta={
@@ -402,19 +482,19 @@ function RatedPost({ item, coverPriority, navigate }) {
       }
       title={item.game?.title}
       detail={<CardStars rating={item.rating} />}
-      actions={<PulseActions item={item} isReviewType onComments={onComments} showBacklog />}
+      actions={<PulseActions item={item} prompt={prompt} isReviewType onComments={onComments} showBacklog />}
     />
   )
 }
 
 function ClusterPost({ entry, coverPriority, navigate }) {
+  const prompt = pulsePrompt(entry)
   const { members, item: lead } = entry
   const others = members.length - 1
-  const othersLabel = others === 1 ? 'and 1 other' : `and ${others} others`
-  const { quiet, onComments } = useCommentOpener(navigate, `/activity/${lead.id}/comments`)
+  const when = formatActivityDate(lead.createdAt, { pulse: true })
+  const { quiet, onComments } = useCommentOpener(navigate, `/activity/${lead.id}/comments`, { prompt, item: lead })
   return (
     <CoverCard
-      lightImage={lead.game?.image}
       tap={quiet ? null : gameTap(navigate, lead.game)}
       art={<CardCover game={lead.game} coverPriority={coverPriority} />}
       meta={
@@ -422,14 +502,14 @@ function ClusterPost({ entry, coverPriority, navigate }) {
           navigate={navigate}
           author={lead.author}
           name={actorLabel(lead)}
-          extra={othersLabel}
+          extra={`+${others}`}
           verb="finished"
-          when="this week"
+          when={when}
         />
       }
       title={lead.game?.title}
       detail={<DetailLine>{joinNames(members)}</DetailLine>}
-      actions={<PulseActions item={lead} onComments={onComments} showBacklog />}
+      actions={<PulseActions item={lead} prompt={prompt} onComments={onComments} showBacklog />}
     />
   )
 }
@@ -438,30 +518,31 @@ function ClusterPost({ entry, coverPriority, navigate }) {
 /* Slim: started, compact, sessions, list made                         */
 /* ------------------------------------------------------------------ */
 
-function StartedPost({ item, coverPriority, navigate }) {
+function StartedPost({ entry, coverPriority, navigate }) {
+  const { item } = entry
+  const prompt = pulsePrompt(entry)
   const when = formatActivityDate(item.createdAt, { pulse: true })
-  const { quiet, onComments } = useCommentOpener(navigate, `/activity/${item.id}/comments`)
+  const { quiet, onComments } = useCommentOpener(navigate, `/activity/${item.id}/comments`, { prompt, item })
   return (
     <CoverCard
-      lightImage={item.game?.image}
       tap={quiet ? null : gameTap(navigate, item.game)}
       art={<CardCover game={item.game} coverPriority={coverPriority} />}
       meta={<MetaLine navigate={navigate} author={item.author} name={actorLabel(item)} verb="started" when={when} />}
       title={item.game?.title}
       detail={<DetailLine>Started playing</DetailLine>}
-      actions={<PulseActions item={item} onComments={onComments} showBacklog />}
+      actions={<PulseActions item={item} prompt={prompt} onComments={onComments} showBacklog />}
     />
   )
 }
 
 function SessionsPost({ entry, coverPriority, navigate }) {
+  const prompt = pulsePrompt(entry)
   const items = entry.items
   const item = items[0]
   const when = formatActivityDate(item.createdAt, { pulse: true })
-  const { quiet, onComments } = useCommentOpener(navigate, `/activity/${item.id}/comments`)
+  const { quiet, onComments } = useCommentOpener(navigate, `/activity/${item.id}/comments`, { prompt, item })
   return (
     <CoverCard
-      lightImage={item.game?.image}
       tap={quiet ? null : gameTap(navigate, item.game)}
       art={<CardCover game={item.game} coverPriority={coverPriority} />}
       meta={
@@ -475,16 +556,22 @@ function SessionsPost({ entry, coverPriority, navigate }) {
       }
       title={item.game?.title}
       detail={<DetailLine>{sessionsSubline(items)}</DetailLine>}
-      actions={<PulseActions item={item} onComments={onComments} showBacklog />}
+      actions={<PulseActions item={item} prompt={prompt} onComments={onComments} showBacklog />}
     />
   )
 }
 
-function CompactPost({ item, coverPriority, navigate }) {
+function CompactPost({ entry, coverPriority, navigate }) {
+  const { item } = entry
+  const prompt = pulsePrompt(entry)
   const when = formatActivityDate(item.createdAt, { pulse: true })
   const isListed = item.type === 'listed'
   const commentPath = isListed && item.listId ? `/list/${item.listId}` : `/activity/${item.id}/comments`
-  const { quiet, onComments } = useCommentOpener(navigate, commentPath)
+  const { quiet, onComments } = useCommentOpener(
+    navigate,
+    commentPath,
+    commentPath.startsWith('/activity/') ? { prompt, item } : null
+  )
   const verb = isListed
     ? item.listKind === 'created'
       ? 'made a list'
@@ -517,7 +604,6 @@ function CompactPost({ item, coverPriority, navigate }) {
 
   return (
     <CoverCard
-      lightImage={item.game?.image}
       tap={title ? tap : null}
       art={<CardCover game={item.game} coverPriority={coverPriority} />}
       meta={
@@ -533,19 +619,20 @@ function CompactPost({ item, coverPriority, navigate }) {
       title={title}
       detail={subline ? <DetailLine>{subline}</DetailLine> : null}
       actions={
-        <PulseActions item={item} onComments={onComments} showBacklog={Boolean(item.game) && !isListed} />
+        <PulseActions item={item} prompt={prompt} onComments={onComments} showBacklog={Boolean(item.game) && !isListed} spoiler={isListed} />
       }
     />
   )
 }
 
-function PulseListGate({ item, coverPriority, navigate }) {
+function PulseListGate({ entry, coverPriority, navigate }) {
+  const { item } = entry
   const preview = useListPreview(item.listId)
   const gameCount = item.listGameCount ?? preview?.gameCount ?? null
   if (gameCount === 0) return null
   return (
     <ListPost
-      item={item}
+      entry={entry}
       preview={preview}
       gameCount={gameCount}
       coverPriority={coverPriority}
@@ -567,25 +654,32 @@ function listDetailLine(gameCount, preview) {
 }
 
 /** List fan scaled to the shared 64×85 cover box. */
-function ListCover({ list, coverPriority }) {
+function ListCover({ list, coverPriority, late }) {
   return (
     <span className="pulse-card__fan">
-      {list ? <ListArt list={list} size={PULSE_COVER_W} eager={coverPriority?.loading === 'eager'} /> : null}
+      {list ? (
+        <span className={late ? 'pulse-card__late' : undefined}>
+          <ListArt list={list} size={PULSE_COVER_W} eager={coverPriority?.loading === 'eager'} />
+        </span>
+      ) : null}
     </span>
   )
 }
 
-function ListPost({ item, preview, gameCount, coverPriority, navigate }) {
+function ListPost({ entry, preview, gameCount, coverPriority, navigate }) {
+  const { item } = entry
+  const prompt = pulsePrompt(entry)
   const listName = item.listName || preview?.name || null
   const art = preview ? resolveCover(preview) : null
+  // Not there on the first frame (it is on a remount: the preview is cached).
+  const late = useRef(!preview).current
   const showStack = preview == null || (art && !art.empty)
 
   const when = formatActivityDate(item.createdAt, { pulse: true })
-  const { quiet, onComments } = useCommentOpener(navigate, `/activity/${item.id}/comments`)
+  const { quiet, onComments } = useCommentOpener(navigate, `/activity/${item.id}/comments`, { prompt, item })
 
   return (
     <CoverCard
-      lightImage={art?.lead?.image || art?.photoUrl || null}
       tap={
         !quiet && item.listId ? (
           <CardTap
@@ -597,7 +691,7 @@ function ListPost({ item, preview, gameCount, coverPriority, navigate }) {
           />
         ) : null
       }
-      art={showStack ? <ListCover list={preview} coverPriority={coverPriority} /> : null}
+      art={showStack ? <ListCover list={preview} coverPriority={coverPriority} late={late} /> : null}
       meta={
         <MetaLine
           navigate={navigate}
@@ -609,8 +703,8 @@ function ListPost({ item, preview, gameCount, coverPriority, navigate }) {
         />
       }
       title={listName || 'Untitled list'}
-      detail={<DetailLine>{listDetailLine(gameCount, preview)}</DetailLine>}
-      actions={<PulseActions item={item} onComments={onComments} />}
+      detail={<DetailLine late={late}>{listDetailLine(gameCount, preview)}</DetailLine>}
+      actions={<PulseActions item={item} prompt={prompt} onComments={onComments} />}
     />
   )
 }
@@ -619,48 +713,77 @@ function ListPost({ item, preview, gameCount, coverPriority, navigate }) {
 /* Runs, question, review, post                                        */
 /* ------------------------------------------------------------------ */
 
-function runDetailLine(items) {
-  const titles = items.map((it) => it.game?.title).filter(Boolean)
-  if (titles.length < 2) return null
-  const n = titles.length
-  return `${n} games · ${titles.join(', ')}`
+const RUN_COVERS = 5
+const RUN_VERB = {
+  startedRun: (n) => `started ${n} games`,
+  finishedRun: (n) => `finished ${n} games`,
+  backlogRun: (n) => `added ${n} to Backlog`,
 }
 
-/** startedRun / backlogRun: several games by one person — one cover, names in the detail line. */
+/** The run's games as one row of covers. Each opens its game; past five, the last says how many more. */
+function RunCovers({ items, coverPriority, navigate, onMore }) {
+  const games = items.map((it) => it.game).filter(Boolean)
+  const shown = games.slice(0, RUN_COVERS)
+  const extra = games.length - RUN_COVERS
+  return (
+    <div className="pulse-card__run">
+      {shown.map((game, i) => {
+        const more = extra > 0 && i === RUN_COVERS - 1 ? extra + 1 : 0
+        return (
+          <button
+            key={`${game.id}-${i}`}
+            type="button"
+            className="pulse-card__run-cover"
+            onClick={(e) => (more ? onMore(e) : goGame(navigate, game, e))}
+            aria-label={more ? `See ${more} more` : `Open ${game.title || 'game'}`}
+          >
+            <img
+              src={game.image ? getSizedImageUrl(game.image, PULSE_COVER_W) : COVER_FALLBACK}
+              alt=""
+              width={PULSE_COVER_W}
+              height={PULSE_COVER_H}
+              onError={handleImgError}
+              {...(coverPriority || LAZY_IMG)}
+            />
+            {more > 0 && <span className="pulse-card__run-more">+{more}</span>}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** startedRun / finishedRun / backlogRun: several games by one person, as one post. */
 function RunPost({ entry, coverPriority, navigate }) {
   const items = entry.items
   const item = items[0]
-  const n = items.length
-  const isStarted = entry.kind === 'startedRun'
+  const prompt = pulsePrompt(entry)
   const when = formatActivityDate(item.createdAt, { pulse: true })
   const name = actorLabel(item)
-  const { quiet, onComments } = useCommentOpener(navigate, `/activity/${item.id}/comments`)
+  // The whole run goes along: "Which one should I play first?" needs its covers.
+  const { onComments } = useCommentOpener(navigate, `/activity/${item.id}/comments`, { prompt, item, run: entry })
+  const openActivity = (e) => {
+    e.stopPropagation()
+    goUserActivity(navigate, item.author)
+  }
 
   return (
     <CoverCard
-      lightImage={item.game?.image}
-      art={<CardCover game={item.game} coverPriority={coverPriority} />}
       meta={
         <MetaLine
           navigate={navigate}
           author={item.author}
           name={name}
-          verb={isStarted ? `started ${n} games` : `added ${n} to Backlog`}
+          verb={RUN_VERB[entry.kind](items.length)}
           when={when}
-          onVerbClick={
-            !quiet && isStarted
-              ? (e) => {
-                  e.stopPropagation()
-                  goUserActivity(navigate, item.author)
-                }
-              : undefined
-          }
-          verbLabel={isStarted ? `See ${name}'s activity` : undefined}
+          onVerbClick={openActivity}
+          verbLabel={`See ${name}'s activity`}
         />
       }
-      title={item.game?.title}
-      detail={<DetailLine>{runDetailLine(items)}</DetailLine>}
-      actions={<PulseActions item={item} onComments={onComments} showBacklog={Boolean(item.game)} />}
+      belowDetail={
+        <RunCovers items={items} coverPriority={coverPriority} navigate={navigate} onMore={openActivity} />
+      }
+      actions={<PulseActions item={item} prompt={prompt} onComments={onComments} heartReadOnly={entry.kind === 'finishedRun' && item.isOwn} />}
     />
   )
 }
@@ -675,7 +798,9 @@ function qaDetailLine(item) {
   return gameTitle || null
 }
 
-function QaPost({ item, coverPriority, navigate }) {
+function QaPost({ entry, coverPriority, navigate }) {
+  const { item } = entry
+  const prompt = pulsePrompt(entry)
   const { questionId, title, igdbGameId, gameTitle, gameCoverImageId } = item.qa
   const isBest = item.type === 'qa_best'
   const name = item.author?.displayName || 'Player'
@@ -708,7 +833,6 @@ function QaPost({ item, coverPriority, navigate }) {
 
   return (
     <CoverCard
-      lightImage={item.game?.image}
       tap={quiet ? null : <CardTap label={`Open question: ${title}`} onClick={openQuestion} />}
       art={
         item.game ? (
@@ -720,7 +844,7 @@ function QaPost({ item, coverPriority, navigate }) {
       meta={<MetaLine navigate={navigate} author={item.author} name={actor} verb={verbText} tone="journal" when={when} />}
       title={title}
       detail={<DetailLine>{qaDetailLine(item)}</DetailLine>}
-      actions={<PulseActions item={item} onComments={onComments} showBacklog={Boolean(item.game)} />}
+      actions={<PulseActions item={item} prompt={prompt} onComments={onComments} showBacklog={Boolean(item.game)} />}
     />
   )
 }
@@ -785,15 +909,17 @@ function ReviewExcerpt({ body, hidden }) {
   )
 }
 
-function ReviewPost({ item, coverPriority, navigate }) {
+function ReviewPost({ entry, coverPriority, navigate }) {
+  const { item } = entry
+  const prompt = pulsePrompt(entry)
   const body = (item.body || '').trim()
   const when = formatActivityDate(item.createdAt, { pulse: true })
-  const blurred = item.isSpoiler && !item.isOwn && body.length > 0
-  const { quiet, onComments } = useCommentOpener(navigate, `/reviews/${item.id}/comments`)
+  const isSpoiler = Boolean(item.hasSpoilers) && !item.isOwn
+  const blurred = isSpoiler && body.length > 0
+  const { quiet, onComments } = useCommentOpener(navigate, `/reviews/${item.id}/comments`, { prompt, item })
 
   return (
     <CoverCard
-      lightImage={item.game?.image}
       tap={
         quiet ? null : (
           <CardTap
@@ -825,29 +951,49 @@ function ReviewPost({ item, coverPriority, navigate }) {
       title={item.game?.title}
       detail={<CardStars rating={item.rating} />}
       excerpt={body ? <ReviewExcerpt body={body} hidden={blurred} /> : null}
-      actions={<PulseActions item={item} isReviewType onComments={onComments} showBacklog />}
+      actions={
+        <PulseActions
+          item={item}
+          prompt={prompt}
+          isReviewType
+          onComments={onComments}
+          showBacklog
+          spoiler={isSpoiler}
+        />
+      }
     />
   )
 }
 
-function PostActions({ item, live, onHeart, onReplies }) {
+function PostActions({ item, prompt, live, spoiler, onHeart, onReplies }) {
+  const quiet = usePulseQuiet()
   const backlogGame = !item.isOwn && item.post?.gameTitle ? item.game : null
+  const actions = {
+    likeActive: live.liked,
+    likeInteractive: true,
+    likeCount: live.likeCount,
+    onLike: onHeart,
+    backlogGame,
+    backlogSaveTarget: backlogGame ? pulseSaveTarget(item) : null,
+  }
+  if (quiet) {
+    return <ActionRow layout="pulse" commentCount={live.replyCount} onComment={onReplies} {...actions} />
+  }
   return (
-    <ActionRow
-      layout="pulse"
-      likeActive={live.liked}
-      likeInteractive
-      likeCount={live.likeCount}
-      commentCount={live.replyCount}
-      onLike={onHeart}
-      onComment={onReplies}
-      backlogGame={backlogGame}
-      backlogSaveTarget={backlogGame ? pulseSaveTarget(item) : null}
+    <PulseFoot
+      item={item}
+      prompt={prompt}
+      count={live.replyCount}
+      spoiler={spoiler}
+      onOpen={onReplies}
+      {...actions}
     />
   )
 }
 
-function PostPost({ item, coverPriority, navigate }) {
+function PostPost({ entry, coverPriority, navigate }) {
+  const { item } = entry
+  const prompt = pulsePrompt(entry)
   const { post } = item
   const quiet = usePulseQuiet()
   const live = usePostLive(item)
@@ -860,7 +1006,7 @@ function PostPost({ item, coverPriority, navigate }) {
 
   const openPost = () => {
     if (quiet) return
-    navigate(`/post/${item.id}`)
+    navigate(`/post/${item.id}`, { state: { prompt, post } })
   }
 
   const onHeart = async (e) => {
@@ -894,7 +1040,6 @@ function PostPost({ item, coverPriority, navigate }) {
 
   return (
     <CoverCard
-      lightImage={gameStub?.image || null}
       tap={quiet ? null : <CardTap label={`Open post: ${post.title}`} onClick={openPost} />}
       art={gameStub ? <CardCover game={gameStub} coverPriority={coverPriority} /> : null}
       meta={
@@ -912,42 +1057,52 @@ function PostPost({ item, coverPriority, navigate }) {
       detail={gameStub ? <DetailLine>{gameStub.title}</DetailLine> : null}
       excerpt={hasText ? <PostExcerpt post={post} hidden={blurred} /> : null}
       belowDetail={poll ? <PostPoll postId={item.id} poll={poll} isOwn={item.isOwn} /> : null}
-      actions={<PostActions item={item} live={live} onHeart={onHeart} onReplies={onReplies} />}
+      actions={
+        <PostActions
+          item={item}
+          prompt={prompt}
+          live={live}
+          spoiler={post.isSpoiler && !item.isOwn}
+          onHeart={onHeart}
+          onReplies={onReplies}
+        />
+      }
     />
   )
 }
 
 /**
  * PulsePost — one shaped pulse entry from shapePulseFeedEntries (plus the
- * 'post' kind HomePulseFeed adds; 'startedRun' and 'backlogRun' come from
+ * 'post' kind HomePulseFeed adds; the runs come from
  * pulseShape.groupRuns).
  */
 function PulsePostBody({ entry, coverPriority, navigate }) {
   switch (entry.kind) {
     case 'finished':
     case 'own':
-      return <FinishedPost item={entry.item} coverPriority={coverPriority} navigate={navigate} />
+      return <FinishedPost entry={entry} coverPriority={coverPriority} navigate={navigate} />
     case 'rated':
-      return <RatedPost item={entry.item} coverPriority={coverPriority} navigate={navigate} />
+      return <RatedPost entry={entry} coverPriority={coverPriority} navigate={navigate} />
     case 'cluster':
       return <ClusterPost entry={entry} coverPriority={coverPriority} navigate={navigate} />
     case 'qa':
-      return <QaPost item={entry.item} coverPriority={coverPriority} navigate={navigate} />
+      return <QaPost entry={entry} coverPriority={coverPriority} navigate={navigate} />
     case 'review':
-      return <ReviewPost item={entry.item} coverPriority={coverPriority} navigate={navigate} />
+      return <ReviewPost entry={entry} coverPriority={coverPriority} navigate={navigate} />
     case 'post':
-      return <PostPost item={entry.item} coverPriority={coverPriority} navigate={navigate} />
+      return <PostPost entry={entry} coverPriority={coverPriority} navigate={navigate} />
     case 'sessions':
       return <SessionsPost entry={entry} coverPriority={coverPriority} navigate={navigate} />
     case 'list':
-      return <PulseListGate item={entry.item} coverPriority={coverPriority} navigate={navigate} />
+      return <PulseListGate entry={entry} coverPriority={coverPriority} navigate={navigate} />
     case 'started':
-      return <StartedPost item={entry.item} coverPriority={coverPriority} navigate={navigate} />
+      return <StartedPost entry={entry} coverPriority={coverPriority} navigate={navigate} />
     case 'startedRun':
+    case 'finishedRun':
     case 'backlogRun':
       return <RunPost entry={entry} coverPriority={coverPriority} navigate={navigate} />
     case 'compact':
-      return <CompactPost item={entry.item} coverPriority={coverPriority} navigate={navigate} />
+      return <CompactPost entry={entry} coverPriority={coverPriority} navigate={navigate} />
     default:
       return null
   }

@@ -1,7 +1,7 @@
 /**
  * pulseShape — pure display shaping for Home's Pulse. No imports.
  *
- *   groupRuns(entries)            several starts, or several Backlog adds, by
+ *   groupRuns(entries)            several starts, finishes or Backlog adds by
  *                                 one person fold into one entry
  *   pulseDayBuckets(entries, now) the day sections (Today / This week / Earlier)
  *
@@ -16,15 +16,24 @@ const WEEK_MS = 7 * DAY_MS
 /* Runs                                                                */
 /* ------------------------------------------------------------------ */
 
-/** Which kind of run an entry can belong to, or null. A start and a Backlog add never share one. */
+/** Which kind of run an entry can belong to, or null. Two types never share one. */
 function runTypeOf(entry) {
   if (!entry) return null
   if (entry.kind === 'started') return 'started'
+  // A rated finish keeps its own card: its stars are the thing to talk about.
+  if ((entry.kind === 'finished' || entry.kind === 'own') && entry.item?.game && entry.item.rating == null) {
+    return 'finished'
+  }
   if (entry.kind === 'compact' && entry.item?.type === 'backlogged' && entry.item.game) return 'backlog'
   return null
 }
 
-const RUN_KIND = { started: 'startedRun', backlog: 'backlogRun' }
+const RUN_KIND = { started: 'startedRun', finished: 'finishedRun', backlog: 'backlogRun' }
+
+/** A finish people are already talking about can lead a run, never disappear into one. */
+function hasOwnTalk(type, item) {
+  return type === 'finished' && Number(item?.commentCount) > 0
+}
 
 function itemMs(item) {
   const ms = new Date(item?.createdAt).getTime()
@@ -35,6 +44,7 @@ function itemMs(item) {
  * Fold consecutive entries of one run type (same author, same pulsePage, each
  * within 24h of the previous, two or more) into one entry, newest first:
  *   'started'                         -> { kind: 'startedRun', items }
+ *   'finished' / 'own', unrated         -> { kind: 'finishedRun', items }
  *   'compact' / item.type 'backlogged' -> { kind: 'backlogRun', items }
  * A lone entry is returned as it came in. Never throws.
  */
@@ -60,6 +70,7 @@ export function groupRuns(entries) {
       if (runTypeOf(next) !== type) break
       const item = next.item
       if ((item.pulsePage || 'first') !== page) break
+      if (hasOwnTalk(type, item)) break
       if (!authorId || item.author?.id !== authorId) break
       const prevMs = itemMs(run[run.length - 1])
       const nextMs = itemMs(item)

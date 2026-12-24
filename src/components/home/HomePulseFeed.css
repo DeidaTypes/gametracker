@@ -15,9 +15,7 @@
   padding: 0 var(--container-padding) var(--space-8);
 }
 
-/* Gradient heading — cobalt → green (--grad-headline), the one heading
-   treatment allowed by the multi-hue pass. Falls back to solid
-   --color-text-primary if background-clip:text isn't supported. */
+/* Plain ink, the same as "Challenges" above it. */
 .pulse-feed__title {
   margin: 0 0 var(--space-4);
   font-family: var(--font-display);
@@ -26,18 +24,6 @@
   line-height: var(--line-height-title);
   letter-spacing: var(--letter-spacing-display);
   color: var(--color-text-primary);
-  background: var(--grad-headline);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-@supports not (background-clip: text) {
-  .pulse-feed__title {
-    background: none;
-    -webkit-text-fill-color: unset;
-    color: var(--color-text-primary);
-  }
 }
 
 .pulse-feed__subline {
@@ -56,13 +42,12 @@
 }
 
 /* ── List ──
-   Every entry is its own card, 8px apart, no dividers. Pulse cards carry
-   their own side inset (PulsePosts.css); the review card gets the same
-   inset from its wrapper. */
+   Every entry is its own raised card, 12px apart, no dividers. Pulse cards
+   carry their own side inset (PulsePosts.css). */
 .pulse-feed__list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-8);
+  gap: var(--space-12);
   padding: 0;
 }
 
@@ -71,13 +56,13 @@
 }
 
 /* ── Day sections ──
-   Today / This week / Earlier. Each day is its own <section> (same 8px
+   Today / This week / Earlier. Each day is its own <section> (same 12px
    rhythm as the list), so a label can only travel inside its own day and the
    next day's label pushes it off. */
 .pulse-feed__day {
   display: flex;
   flex-direction: column;
-  gap: var(--space-8);
+  gap: var(--space-12);
 }
 
 /* The label: a capsule that sticks under the status bar while its day
@@ -231,13 +216,12 @@ body[data-reduce-motion='true'] .pulse-feed__day-label {
 }
 
 /* ── Skeleton ──
-   Three slim Pulse cards: the shell, padding and inset come from
-   .pulse-card--slim (PulsePosts.css); the rows match its meta line,
-   title and action row so the feed doesn't jump when items land. */
+   Three Pulse cards: the shell, padding and inset come from .pulse-card
+   (PulsePosts.css); the rows match its cover, meta line, title and reply bar so the feed doesn't jump when items land. */
 .pulse-feed__skeleton {
   display: flex;
   flex-direction: column;
-  gap: var(--space-8);
+  gap: var(--space-12);
 }
 
 .pulse-feed__skeleton .pulse-card + .pulse-card {
@@ -250,9 +234,9 @@ body[data-reduce-motion='true'] .pulse-feed__day-label {
 
 .pulse-feed__skeleton-cover {
   flex: none;
-  width: 46px;
-  height: 61px;
-  border-radius: 7px;
+  width: 64px;
+  height: 85px;
+  border-radius: var(--radius-sm);
 }
 
 .pulse-feed__skeleton-text {
@@ -289,17 +273,10 @@ body[data-reduce-motion='true'] .pulse-feed__day-label {
   height: var(--space-12);
 }
 
-.pulse-feed__skeleton-acts {
-  display: flex;
-  align-items: center;
-  gap: var(--space-16);
-  height: var(--space-32);
-}
-
-.pulse-feed__skeleton-pill {
+.pulse-feed__skeleton-say {
   display: block;
-  width: var(--space-40);
-  height: var(--space-20);
+  flex: 0 0 100%;
+  height: calc(var(--space-40) + var(--space-4));
   border-radius: var(--radius-full);
 }
 

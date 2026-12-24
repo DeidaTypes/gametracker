@@ -5,7 +5,7 @@ import React, {
   useState,
   useSyncExternalStore,
 } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ChevronRight, FileText } from 'lucide-react'
 import {
   LuArrowUp,
@@ -42,6 +42,9 @@ import { useLongPressMenu } from '../hooks/useLongPressMenu'
 import { bumpSharesCount } from '../hooks/useUserStats'
 import { BLOCK_CHANGED_EVENT, blockUser } from '../services/blockService'
 import { whenKeyboardSettled } from '../services/keyboardInset'
+import { setPulseTalk } from '../services/pulseTalk'
+import { talkPreview } from '../utils/pulsePrompt'
+import { runAfterSlide } from '../motion/xMotion'
 import { scrollAboveComposer } from '../utils/scrollAboveComposer'
 import {
   CONTENT_BLOCKED_MESSAGE,
@@ -206,9 +209,25 @@ export default function PostDetail() {
 
   /* ── Load ──────────────────────────────────────────────────── */
 
+  // Opened from a Pulse card: the post it already had is the first frame here.
+  // Not when the card only held the start of a long one; that would grow.
+  const { state: routeState } = useLocation()
+  const carriedPrompt = typeof routeState?.prompt === 'string' ? routeState.prompt : null
+  const carriedRef = useRef(null)
+  const carriedPost = routeState?.post
+  carriedRef.current =
+    carriedPost && String(carriedPost.id) === String(postId) && carriedPost.bodyLength <= (carriedPost.body || '').length
+      ? carriedPost
+      : null
+  const firstView = () =>
+    carriedRef.current
+      ? { status: 'ready', post: carriedRef.current, replies: [], code: null }
+      : { status: 'loading', post: null, replies: [], code: null }
+
   // status: 'loading' | 'ready' | 'missing' | 'error'
-  const [view, setView] = useState({ status: 'loading', post: null, replies: [], code: null })
+  const [view, setView] = useState(firstView)
   const reqRef = useRef(0)
+  const repliesReadRef = useRef(false)
   // A deleted post is on its way out: nothing reloads it into "isn't available".
   const leavingRef = useRef(false)
 
@@ -226,8 +245,17 @@ export default function PostDetail() {
           return
         }
         // A fresh read: the feed card shows this vote and heart on the way back.
-        seedPostStates([data.post])
-        setView({ status: 'ready', post: data.post, replies: data.replies, code: null })
+        // Held until the page has finished sliding in when there is already a
+        // post on screen; applied at once when there is only a skeleton.
+        runAfterSlide(
+          () => {
+            if (token !== reqRef.current || leavingRef.current) return
+            seedPostStates([data.post])
+            setView({ status: 'ready', post: data.post, replies: data.replies, code: null })
+            repliesReadRef.current = true
+          },
+          { placeholder: !carriedRef.current }
+        )
       } catch (err) {
         if (token !== reqRef.current || leavingRef.current) return
         // A quiet reload that fails keeps what is on screen.
@@ -240,8 +268,9 @@ export default function PostDetail() {
 
   useEffect(() => {
     leavingRef.current = false
-    setView({ status: 'loading', post: null, replies: [], code: null })
-    load()
+    repliesReadRef.current = false
+    setView(firstView())
+    load({ quiet: !!carriedRef.current })
     return () => {
       reqRef.current += 1
     }
@@ -265,6 +294,23 @@ export default function PostDetail() {
   }, [online, view.status, load])
 
   const { status, post, replies } = view
+
+  // The Pulse card shows the newest reply: tell it what this page has, once the
+  // replies have really been read (a carried post starts with none).
+  useEffect(() => {
+    if (!postId || !repliesReadRef.current) return
+    const newest = [...replies].reverse().find((r) => r.author && talkPreview(r.body))
+    const latest = newest
+      ? {
+          id: newest.id,
+          userId: newest.author.id,
+          name: newest.author.displayName || newest.author.username || 'Player',
+          avatarUrl: newest.author.avatarUrl,
+          text: talkPreview(newest.body),
+        }
+      : null
+    setPulseTalk([[`post:${postId}`, { count: replies.length, latest }]])
+  }, [replies, postId])
 
   // The poll, heart and reply count live in postService's shared state, so
   // the feed card and this page can never disagree.
@@ -904,7 +950,7 @@ export default function PostDetail() {
                 className="composer__input"
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
-                placeholder="Add a reply"
+                placeholder={carriedPrompt || 'Add a reply'}
                 rows={1}
                 maxLength={REPLY_MAX}
                 readOnly={posting}

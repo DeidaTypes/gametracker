@@ -1,23 +1,21 @@
-/* PulsePosts — one uniform card per post (checkpoint_pulse_uniform.html, .new).
-   One flat surface per card, lit on the left by its own cover. */
+/* PulsePosts — one uniform card per post (checkpoint_home_pulse_options.html,
+   option B): a solid raised card, cover left, text right, and a foot across the
+   bottom with the latest comment and the reply bar. */
 
 /* ── Shell ── */
 .pulse-card {
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--space-12);
   padding: var(--space-16);
   isolation: isolate;
-  overflow: hidden;
-  /* overflow + radius alone do not clip the blurred, masked .pulse-card__light
-     on iOS WebKit (a filtered child escapes a rounded parent clip), so its
-     square edge shows past the corners. clip-path clips it for real. */
-  clip-path: inset(0 round var(--radius-lg));
   margin-inline: var(--container-padding);
+  border: 1px solid var(--card-raised-edge);
   border-radius: var(--radius-lg);
-  background: var(--bg-surface);
-  box-shadow: inset 0 1px 0 var(--card-sheen);
+  background: var(--card-raised);
+  box-shadow: var(--card-raised-shadow);
   transition: transform var(--motion-reduced-fade) var(--ease-move);
 }
 
@@ -29,20 +27,6 @@
 
 .pulse-card:has(.pulse-card__tap:active) {
   transform: scale(0.985);
-}
-
-/* The cover light: the game's cover, blurred, fading out to the right. */
-.pulse-card__light {
-  position: absolute;
-  inset: calc(-1 * (var(--space-48) + var(--space-12)));
-  z-index: -1;
-  background-position: center;
-  background-size: cover;
-  filter: blur(44px) saturate(1.5);
-  opacity: var(--pulse-wash);
-  -webkit-mask-image: linear-gradient(95deg, black, transparent 70%);
-  mask-image: linear-gradient(95deg, black, transparent 70%);
-  pointer-events: none;
 }
 
 /* The body button, stretched over the whole card. */
@@ -69,6 +53,8 @@
 /* Controls sit above the body button, so a tap on them never opens the card. */
 .pulse-card__who,
 .pulse-card__verb-btn,
+.pulse-card__foot,
+.pulse-card__run,
 .pulse-card .home-review-card__actions,
 .pulse-card .post-poll,
 .pulse-card .spoiler-wrap {
@@ -117,20 +103,18 @@
 }
 
 .pulse-card__name {
-  flex: 0 0 auto;
-  overflow: visible;
-  text-overflow: clip;
-}
-
-.pulse-card__extra {
-  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.pulse-card__extra {
+  flex: none;
+}
+
+/* The verb gives way long before the name does. */
 .pulse-card__verb {
-  flex: 0 1 auto;
+  flex: 0 100 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -346,7 +330,230 @@
   transform-origin: center center;
 }
 
-/* Pulse action row: three fixed slots, pinned to the bottom of the text column. */
+/* The spoiler cover is a 44px button: a one-line review leaves it that much. */
+.pulse-card__text > .spoiler-wrap {
+  min-height: calc(var(--space-40) + var(--space-4));
+}
+
+/* ── A run: several games by one person, one row of covers ── */
+.pulse-card__run {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-8);
+  margin-top: var(--space-12);
+}
+
+.pulse-card__run-cover {
+  position: relative;
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  aspect-ratio: 3 / 4;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--card-field);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pulse-card__run-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pulse-card__run-more {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--qa-on-cover-scrim);
+  color: var(--qa-on-cover);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+}
+
+.pulse-card__run-cover:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 2px;
+}
+
+/* ── The foot: latest comment, then the reply bar with heart and Backlog ── */
+.pulse-card__foot {
+  flex: 0 0 100%;
+  min-width: 0;
+}
+
+/* The comment line is 28px of layout with a 44px tap area. */
+.pulse-talk__line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  width: 100%;
+  height: calc(var(--space-40) + var(--space-4));
+  margin: calc(-1 * var(--space-8)) 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pulse-talk__line .avatar-ringed,
+.pulse-talk__line .avatar {
+  flex: none;
+}
+
+.pulse-talk__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pulse-talk__text b {
+  font-weight: var(--font-weight-semibold);
+}
+
+.pulse-talk__all {
+  flex: none;
+  color: var(--theme-primary-ink);
+  font-weight: var(--font-weight-semibold);
+}
+
+.pulse-talk__say {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  height: calc(var(--space-40) + var(--space-4));
+  padding: 0 var(--space-16);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--card-field);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: var(--font-size-body);
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pulse-talk__prompt {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pulse-talk__count {
+  flex: none;
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.pulse-talk__line:focus-visible,
+.pulse-talk__say:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 2px;
+}
+
+/* The slots keep their width with or without a count, so a like or a save
+   never moves the bar beside it. The row runs 8px into the card's padding so
+   an empty count does not read as a gap. */
+.pulse-card .home-review-card__actions--talk {
+  gap: var(--space-4);
+  height: auto;
+  margin: 0 calc(-1 * var(--space-8)) 0 0;
+  padding: 0;
+  border-top: 0;
+}
+
+.pulse-card .home-review-card__actions--talk .home-review-card__action-slot {
+  flex: none;
+  width: 48px;
+  min-width: 48px;
+  padding-left: 0;
+}
+
+.pulse-card .home-review-card__actions--talk .home-review-card__action-slot:empty {
+  display: none;
+}
+
+.pulse-card .home-review-card__actions--talk .home-review-card__fb {
+  width: 100%;
+  min-width: 0;
+  gap: var(--space-4);
+  padding: 0 0 0 var(--space-4);
+  font-size: var(--font-size-caption);
+}
+
+/* On keeps its own color (liked, in your Backlog). */
+.pulse-card .home-review-card__actions--talk .home-review-card__fb:not(.home-review-card__fb--like-active):not(.home-review-card__fb--saved) {
+  color: var(--text-primary);
+}
+
+.pulse-card .home-review-card__actions--talk .home-review-card__fb svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* A first comment arriving on a card already on screen: the row opens. */
+@media (prefers-reduced-motion: no-preference) {
+  body:not([data-reduce-motion='true']) .pulse-talk[data-late] {
+    display: grid;
+    grid-template-rows: 1fr;
+    animation: pulse-talk-open 320ms var(--ease-move) backwards;
+  }
+
+  body:not([data-reduce-motion='true']) .pulse-talk[data-late] > .pulse-talk__clip {
+    min-height: 0;
+    animation: pulse-talk-clip 320ms linear;
+  }
+}
+
+/* Clipped only while it opens: at rest the level ring needs the room. */
+@keyframes pulse-talk-clip {
+  from,
+  to {
+    overflow: hidden;
+  }
+}
+
+/* A list's cover and "3 games" line are read after the card: they ease in. */
+@media (prefers-reduced-motion: no-preference) {
+  body:not([data-reduce-motion='true']) .pulse-card__late {
+    animation: pulse-card-late 260ms var(--ease-fade) backwards;
+  }
+}
+
+@keyframes pulse-card-late {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes pulse-talk-open {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+
+/* The plain action row, on the comments page's copy of a card: three fixed
+   slots, pinned to the bottom of the text column. */
 .pulse-card .home-review-card__actions--pulse {
   align-self: flex-start;
   width: 100%;

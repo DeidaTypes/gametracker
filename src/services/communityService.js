@@ -3,7 +3,8 @@ import { applyBlockFilter } from './blockService'
 import { getRecentCommunityReviews } from './reviewService'
 import { getGamesByIds, getGamesByGenre } from './igdb'
 import { getLikeCountsForReviews, getViewerLikedReviewIds } from './likeService'
-import { getCommentCountsForReviews, getCommentCountsForEvents } from './commentService'
+import { getCommentCountsForReviews, getCommentCountsForEvents, getLatestComments } from './commentService'
+import { setPulseTalk } from './pulseTalk'
 import { getFlaggedContentIds } from './reportService'
 import { dedupeInFlight } from './swrCache'
 import { prefetchReactionsBatch } from '../hooks/useReactions'
@@ -2044,6 +2045,8 @@ export async function getHomeFeed({ cursor = null, scope = null, limit = HOME_FE
       eventCommentCounts,
       eventReactions,
       ratingMap,
+      latestOnReviews,
+      latestOnEvents,
     ] = await Promise.all([
       getFlaggedContentIds('review'),
       getLikeCountsForReviews(reviewIds),
@@ -2052,6 +2055,21 @@ export async function getHomeFeed({ cursor = null, scope = null, limit = HOME_FE
       getCommentCountsForEvents(eventIds),
       prefetchReactionsBatch('activity', eventIds, viewerId),
       _loadFinishedRatingMap(ratingTargets.userIds, ratingTargets.gameIds),
+      getLatestComments('review_id', reviewIds),
+      getLatestComments('activity_event_id', eventIds),
+    ])
+
+    // Before the cards mount, so a card's comment line is there on its first
+    // paint and never pushes in after it.
+    setPulseTalk([
+      ...reviewIds.map((id) => [
+        `review:${id}`,
+        { count: commentCounts.get(id), latest: latestOnReviews.get(id) },
+      ]),
+      ...eventIds.map((id) => [
+        `activity:${id}`,
+        { count: eventCommentCounts.get(id), latest: latestOnEvents.get(id) },
+      ]),
     ])
 
     const cleanReviewRows =
@@ -2264,7 +2282,7 @@ function _pulseWrittenReview(item) {
  * shapePulseFeedEntries — Home Pulse display packaging (Oct 30). Walks
  * the ordered feed and returns typed entries for PulsePosts.jsx:
  * review | finished | cluster | sessions | list | started | startedRun |
- * backlogRun | own | qa | rated | compact. Does not reorder or fetch; never groups
+ * finishedRun | backlogRun | own | qa | rated | compact. Does not reorder or fetch; never groups
  * across pulsePage. Clusters and session rolls consume their members so
  * they only appear once. A start within 24h of a session roll (same
  * page, author and game, either order) is attached to that roll — the
