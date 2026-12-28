@@ -24,6 +24,7 @@ class ViewController: CAPBridgeViewController {
     private static let coverHandlerName = "bootCover"
     private static let themeHandlerName = "cpTheme"
     private static let swipeHandlerName = "cpSwipeBack"
+    private static let keyboardRideHandlerName = "cpKeyboardRide"
     /// If the page never reports in (offline, a hung load), the cover goes anyway.
     private static let coverFailsafe: TimeInterval = 5
 
@@ -41,6 +42,8 @@ class ViewController: CAPBridgeViewController {
     private var coverHandlerRegistered = false
     private var themeHandlerRegistered = false
     private var swipeHandlerRegistered = false
+    private var keyboardRideHandlerRegistered = false
+    private var keyboardRide: KeyboardRide?
 
     /// Latest { enabled } from the page. Default false: no swipe until the page says so.
     fileprivate var swipeBackEnabled = false
@@ -63,6 +66,7 @@ class ViewController: CAPBridgeViewController {
         registerCoverHandler()
         registerThemeHandler()
         registerSwipeBackHandler()
+        registerKeyboardRideHandler()
 
         super.viewDidLoad()
 
@@ -173,6 +177,16 @@ class ViewController: CAPBridgeViewController {
         launchCover?.removeFromSuperview()
         launchCover = nil
         unregisterCoverHandler()
+    }
+
+    // MARK: - Keyboard ride
+
+    private func registerKeyboardRideHandler() {
+        guard !keyboardRideHandlerRegistered, let web = webView else { return }
+        let ride = KeyboardRide(web: web)
+        keyboardRide = ride
+        web.configuration.userContentController.add(KeyboardRideMessageProxy(ride: ride), name: Self.keyboardRideHandlerName)
+        keyboardRideHandlerRegistered = true
     }
 
     // MARK: - Swipe back
@@ -455,6 +469,228 @@ private final class SwipeBackSession {
     }
 }
 
+/// Carries a comment bar up and down with the keyboard.
+///
+/// The keyboard moves at the display's full rate; web content is drawn at 60
+/// updates per second, so a bar moved by the page never quite sits on it. Here
+/// the page only says where its bar is (services/keyboardRide.js). A picture of
+/// the bar is animated by UIKit with the keyboard's own duration and curve, from
+/// the keyboard's own notification, while the page puts the real bar in its new
+/// place, hidden. Then the picture comes off.
+///
+/// The page posts { kind: "open" | "close" | "shown" | "cancel" } and gets
+/// window.__cpKeyboardRide("covered" | "done" | "skip").
+private final class KeyboardRide {
+    private struct Bar {
+        let frame: CGRect
+        let color: UIColor
+        let fade: Bool
+        /// open: how much of the keyboard's height the bar does not travel.
+        let rest: CGFloat
+        /// close: how far it is above its resting place.
+        let lift: CGFloat
+    }
+
+    private static let fadeHeight: CGFloat = 28
+    private static let tailHeight: CGFloat = 700
+    /// Longest the picture may outlive its animation if the page never answers.
+    private static let failsafe: TimeInterval = 1.2
+
+    private weak var web: WKWebView?
+    private var armed: Bar?
+    private var closing: Bar?
+    private var overlay: UIView?
+    private var generation = 0
+    private var keyboardIsUp = false
+    private var tokens: [NSObjectProtocol] = []
+
+    init(web: WKWebView) {
+        self.web = web
+        let center = NotificationCenter.default
+        tokens.append(center.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: nil) { [weak self] note in
+            self?.keyboardWillShow(note)
+        })
+        tokens.append(center.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: nil) { [weak self] note in
+            self?.keyboardWillHide(note)
+        })
+        tokens.append(center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: nil) { [weak self] _ in
+            self?.abort()
+        })
+    }
+
+    deinit {
+        tokens.forEach { NotificationCenter.default.removeObserver($0) }
+    }
+
+    func receive(_ body: Any) {
+        guard let message = body as? [String: Any], let kind = message["kind"] as? String else { return }
+        switch kind {
+        case "open":
+            closing = nil
+            removeOverlay(animated: false)
+            // The keyboard was faster than this message: the page moves the bar.
+            guard !keyboardIsUp, let bar = parseBar(message) else {
+                callPage("skip")
+                return
+            }
+            armed = bar
+        case "close":
+            armed = nil
+            removeOverlay(animated: false)
+            guard let bar = parseBar(message), cover(bar) else {
+                callPage("skip")
+                return
+            }
+            closing = bar
+            callPage("covered")
+        case "shown":
+            removeOverlay(animated: true)
+        case "cancel":
+            armed = nil
+            closing = nil
+            removeOverlay(animated: false)
+        default:
+            break
+        }
+    }
+
+    private func number(_ value: Any?) -> CGFloat? {
+        guard let number = value as? NSNumber else { return nil }
+        return CGFloat(number.doubleValue)
+    }
+
+    private func parseBar(_ message: [String: Any]) -> Bar? {
+        guard let x = number(message["x"]), let y = number(message["y"]),
+              let width = number(message["width"]), let height = number(message["height"]),
+              width > 0, height > 0,
+              let rgb = message["color"] as? [NSNumber], rgb.count >= 3
+        else { return nil }
+        let color = UIColor(
+            red: CGFloat(rgb[0].doubleValue) / 255.0,
+            green: CGFloat(rgb[1].doubleValue) / 255.0,
+            blue: CGFloat(rgb[2].doubleValue) / 255.0,
+            alpha: 1.0
+        )
+        return Bar(
+            frame: CGRect(x: x, y: y, width: width, height: height),
+            color: color,
+            fade: (message["fade"] as? NSNumber)?.boolValue ?? false,
+            rest: number(message["rest"]) ?? 0,
+            lift: number(message["lift"]) ?? 0
+        )
+    }
+
+    /// The picture, exactly over the real bar. The page's color carries on below
+    /// it, over the place the real bar is leaving and behind the keyboard's
+    /// rounded corners.
+    private func cover(_ bar: Bar) -> Bool {
+        guard let web = web, let container = web.superview,
+              let picture = web.snapshotView(afterScreenUpdates: false)
+        else { return false }
+
+        let holder = UIView(frame: bar.frame.offsetBy(dx: web.frame.minX, dy: web.frame.minY))
+        holder.isUserInteractionEnabled = false
+
+        let tail = UIView(frame: CGRect(x: 0, y: bar.frame.height - 1, width: bar.frame.width, height: Self.tailHeight))
+        tail.backgroundColor = bar.color
+        holder.addSubview(tail)
+
+        if bar.fade {
+            let fade = CAGradientLayer()
+            fade.frame = CGRect(x: 0, y: -Self.fadeHeight, width: bar.frame.width, height: Self.fadeHeight)
+            fade.colors = [bar.color.withAlphaComponent(0).cgColor, bar.color.cgColor]
+            holder.layer.addSublayer(fade)
+        }
+
+        let clip = UIView(frame: CGRect(origin: .zero, size: bar.frame.size))
+        clip.clipsToBounds = true
+        picture.frame = CGRect(x: -bar.frame.minX, y: -bar.frame.minY, width: web.bounds.width, height: web.bounds.height)
+        clip.addSubview(picture)
+        holder.addSubview(clip)
+
+        container.insertSubview(holder, aboveSubview: web)
+        overlay = holder
+        generation += 1
+        let current = generation
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.failsafe) { [weak self] in
+            guard let self = self, self.generation == current else { return }
+            self.removeOverlay(animated: false)
+        }
+        return true
+    }
+
+    private func keyboardWillShow(_ note: Notification) {
+        keyboardIsUp = true
+        closing = nil
+        guard let bar = armed else { return }
+        armed = nil
+        guard let end = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue,
+              cover(bar)
+        else {
+            callPage("skip")
+            return
+        }
+        ride(by: -max(0, end.height - bar.rest), with: note)
+    }
+
+    private func keyboardWillHide(_ note: Notification) {
+        keyboardIsUp = false
+        armed = nil
+        guard let bar = closing, overlay != nil else { return }
+        closing = nil
+        ride(by: bar.lift, with: note)
+    }
+
+    /// The keyboard's duration and its private curve, as the notification gives
+    /// them: the documented way to move with it.
+    private func ride(by distance: CGFloat, with note: Notification) {
+        guard let holder = overlay else { return }
+        let info = note.userInfo
+        let duration = (info?[UIResponder.keyboardAnimationDurationUserInfoKey] as? NSNumber)?.doubleValue ?? 0.25
+        let curve = (info?[UIResponder.keyboardAnimationCurveUserInfoKey] as? NSNumber)?.uintValue ?? 7
+        let current = generation
+        UIView.animate(
+            withDuration: duration,
+            delay: 0,
+            options: UIView.AnimationOptions(rawValue: curve << 16),
+            animations: {
+                holder.transform = CGAffineTransform(translationX: 0, y: distance)
+            },
+            completion: { [weak self] _ in
+                guard let self = self, self.generation == current else { return }
+                self.callPage("done")
+            }
+        )
+    }
+
+    private func abort() {
+        guard overlay != nil || armed != nil || closing != nil else { return }
+        armed = nil
+        closing = nil
+        removeOverlay(animated: false)
+        callPage("skip")
+    }
+
+    private func removeOverlay(animated: Bool) {
+        guard let holder = overlay else { return }
+        overlay = nil
+        generation += 1
+        guard animated else {
+            holder.removeFromSuperview()
+            return
+        }
+        UIView.animate(withDuration: 0.08, animations: {
+            holder.alpha = 0
+        }, completion: { _ in
+            holder.removeFromSuperview()
+        })
+    }
+
+    private func callPage(_ phase: String) {
+        web?.evaluateJavaScript("window.__cpKeyboardRide&&window.__cpKeyboardRide('\(phase)')", completionHandler: nil)
+    }
+}
+
 /// WKUserContentController retains its handlers strongly; this keeps that from
 /// retaining the view controller.
 private final class BootCoverMessageProxy: NSObject, WKScriptMessageHandler {
@@ -492,5 +728,18 @@ private final class SwipeBackMessageProxy: NSObject, WKScriptMessageHandler {
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         owner?.receiveSwipeBack(message.body)
+    }
+}
+
+/// Same as BootCoverMessageProxy, for the keyboard ride.
+private final class KeyboardRideMessageProxy: NSObject, WKScriptMessageHandler {
+    private weak var ride: KeyboardRide?
+
+    init(ride: KeyboardRide) {
+        self.ride = ride
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        ride?.receive(message.body)
     }
 }

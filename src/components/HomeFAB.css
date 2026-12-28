@@ -4,9 +4,9 @@
 
 .home-fab-root {
   --home-fab-menu-radius: 20px;
-  --home-fab-menu-in: 320ms;
-  --home-fab-menu-out: 200ms;
-  --home-fab-menu-fade-in: 192ms;
+  --home-fab-menu-in: 240ms;
+  --home-fab-menu-out: 160ms;
+  --home-fab-menu-fade-in: 160ms;
   --home-fab-menu-handoff: 140ms;
 
   position: fixed;
@@ -73,25 +73,26 @@ body[data-reduce-motion='true']:not([data-tab-shown='home']) .home-fab-root {
   border-radius: var(--home-fab-menu-radius);
   box-shadow: var(--shadow-lg);
   transform-origin: calc(100% - 28px) calc(100% + var(--space-12) + 28px);
-  transform: scale(0.4);
+  /* A short way to come. From 0.4 the card crossed 170px in its first five
+     frames: every frame was drawn, and the steps between them still showed.
+     Never visibility: hidden, so it is painted and waiting before the tap
+     (aria-hidden, tabindex and pointer-events keep it out of reach). */
+  transform: translate3d(0, 8px, 0) scale(0.96);
   opacity: 0;
-  visibility: hidden;
   pointer-events: none;
+  will-change: transform, opacity;
   transition:
     transform var(--home-fab-menu-out) var(--ease-leave),
-    opacity var(--home-fab-menu-out) var(--ease-leave),
-    visibility 0s linear var(--home-fab-menu-out);
+    opacity var(--home-fab-menu-out) var(--ease-leave);
 }
 
 .home-fab-root--open .home-fab-menu {
   transform: none;
   opacity: 1;
-  visibility: visible;
   pointer-events: auto;
   transition:
     transform var(--home-fab-menu-in) var(--ease-move),
-    opacity var(--home-fab-menu-fade-in) var(--ease-fade),
-    visibility 0s;
+    opacity var(--home-fab-menu-fade-in) var(--ease-fade);
 }
 
 .home-fab-menu__row {
@@ -246,9 +247,7 @@ body[data-reduce-motion='true']:not([data-tab-shown='home']) .home-fab-root {
 
 .home-fab-root--handoff:not(.home-fab-root--open) .home-fab-menu {
   transform: none;
-  transition:
-    opacity var(--home-fab-menu-handoff) var(--ease-leave),
-    visibility 0s linear var(--home-fab-menu-handoff);
+  transition: opacity var(--home-fab-menu-handoff) var(--ease-leave);
 }
 
 /* index.css hides the + on body.keyboard-open. Under a modal or sheet it

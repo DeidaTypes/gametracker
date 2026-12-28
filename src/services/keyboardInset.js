@@ -1,6 +1,14 @@
 import { Capacitor } from '@capacitor/core'
 import { KEYBOARD_MS, keyboardEase } from './keyboardCurve'
 import { holdContentForKeyboard } from '../motion/xMotion'
+import {
+  armRide,
+  cancelRide,
+  initKeyboardRide,
+  rideClose,
+  rideIsCovering,
+  rideStarted,
+} from './keyboardRide'
 
 /**
  * keyboardInset — the ONE source of truth for how much of the viewport the
@@ -462,13 +470,18 @@ function initEarlyClose() {
     queueMicrotask(() => {
       if (nativeKbHeight <= 0 || isTypable(document.activeElement)) return
       leftAtHeight = nativeKbHeight
-      startClosing()
+      if (!rideClose(e.target, startClosing)) startClosing()
     })
   })
   // Typing again before iOS let go: the keyboard never went, and no
   // keyboardWillShow will say so.
   document.addEventListener('focusin', (e) => {
-    if (leftAtHeight <= 0 || !isTypable(e.target)) return
+    if (!isTypable(e.target)) return
+    if (leftAtHeight <= 0) {
+      if (!keyboardVisible) armRide(e.target)
+      return
+    }
+    cancelRide()
     nativeKbHeight = leftAtHeight
     leftAtHeight = 0
     stopRide()
@@ -490,6 +503,7 @@ export function initKeyboardInset() {
   document.documentElement.style.setProperty('--keyboard-inset', '0px')
 
   initKeyboardTapDismiss()
+  initKeyboardRide()
   initEarlyClose()
 
   const vv = window.visualViewport
@@ -514,6 +528,7 @@ export function initKeyboardInset() {
       await Keyboard.addListener('keyboardWillShow', (info) => {
         leftAtHeight = 0
         stopRide()
+        rideStarted()
         nativeKbHeight = (info && info.keyboardHeight) || 0
         setKeyboardOpen(true)
         setAnimating(true)
@@ -533,7 +548,8 @@ export function initKeyboardInset() {
         // the `nativeKbHeight > 0` branch in recompute() and slam the inset
         // back to full height — the composer would bounce up, then drop.
         leftAtHeight = 0
-        startClosing()
+        // Waiting for the picture of the bar: that starts it, in a moment.
+        if (!rideIsCovering()) startClosing()
       })
 
       await Keyboard.addListener('keyboardDidHide', () => {

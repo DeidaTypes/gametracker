@@ -523,6 +523,14 @@ body.keyboard-open .main-content:has(.kb-viewport-fit, .kb-viewport-ride) {
   padding-bottom: 0 !important;
 }
 
+/* iOS is carrying a picture of the bar (services/keyboardRide.js). The real one
+   takes its new place at once, unseen; hidden with opacity so its field keeps
+   the focus. */
+body.kb-ride .kb-lift.kb-composer-bar {
+  opacity: 0;
+  transition: none;
+}
+
 /* iOS draws the caret itself and moves it after the page, so while a bar rides
    the keyboard the caret trailed below it. Hidden for the ride. */
 body.keyboard-animating .kb-lift :is(input, textarea) {
