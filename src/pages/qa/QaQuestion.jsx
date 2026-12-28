@@ -935,64 +935,65 @@ export default function QaQuestion() {
               )}
             </article>
 
-            <div className="qa-adiv">
-              <span className="qa-adiv__label">
-                Answers
-                {answerCount > 0 ? (
-                  <>
-                    {' · '}
-                    <strong>{answerCount}</strong>
-                  </>
-                ) : null}
-              </span>
-              <span className="qa-adiv__line" aria-hidden="true" />
+            <div className="qa-apanel">
+              <div className="qa-adiv">
+                <span className="qa-adiv__label">
+                  Answers
+                  {answerCount > 0 ? (
+                    <>
+                      {' · '}
+                      <strong>{answerCount}</strong>
+                    </>
+                  ) : null}
+                </span>
+              </div>
+
+              {showAnswers ? (
+                <SwapIn armed={armed} className="qa-answers">
+                  {noAnswers && question ? <NoAnswersCard question={question} onShare={() => setShareOpen(true)} /> : null}
+
+                  {showWaiting ? (
+                    <div className="qa-wait" role="note">
+                      <Award size={18} aria-hidden="true" />
+                      <span>Got your answer? Mark it as best so the next player finds it fast.</span>
+                    </div>
+                  ) : null}
+
+                  {loaded && bestAnswer ? (
+                    <AnswerSlot id={bestAnswer.id}>
+                      <QaBestAnswerCard
+                        answer={bestAnswer}
+                        headline={bestHeadline}
+                        canMark={canMark}
+                        {...answerActions}
+                      />
+                    </AnswerSlot>
+                  ) : null}
+
+                  {loaded && flatOthers.length > 0 ? (
+                    <div className="qa-agroup">
+                      {flatOthers.map((answer) => (
+                        <AnswerSlot key={answer.id} id={answer.id}>
+                          <QaAnswerRow answer={answer} canMark={canMark} {...answerActions} />
+                        </AnswerSlot>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  {loaded && !showAllAnswers && hiddenOthers > 0 ? (
+                    <button
+                      type="button"
+                      className="qa-show-more text-caption"
+                      onClick={() => setShowAllAnswers(true)}
+                    >
+                      Show {hiddenOthers} more answer{hiddenOthers === 1 ? '' : 's'}
+                    </button>
+                  ) : null}
+                </SwapIn>
+              ) : (
+                <QaAnswersPlaceholder />
+              )}
             </div>
-
-            {showAnswers ? (
-              <SwapIn armed={armed} className="qa-answers">
-                {noAnswers && question ? <NoAnswersCard question={question} onShare={() => setShareOpen(true)} /> : null}
-
-                {showWaiting ? (
-                  <div className="qa-wait" role="note">
-                    <Award size={18} aria-hidden="true" />
-                    <span>Got your answer? Mark it as best so the next player finds it fast.</span>
-                  </div>
-                ) : null}
-
-                {loaded && bestAnswer ? (
-                  <AnswerSlot id={bestAnswer.id}>
-                    <QaBestAnswerCard
-                      answer={bestAnswer}
-                      headline={bestHeadline}
-                      canMark={canMark}
-                      {...answerActions}
-                    />
-                  </AnswerSlot>
-                ) : null}
-
-                {loaded && flatOthers.length > 0 ? (
-                  <div className="qa-agroup">
-                    {flatOthers.map((answer) => (
-                      <AnswerSlot key={answer.id} id={answer.id}>
-                        <QaAnswerRow answer={answer} canMark={canMark} {...answerActions} />
-                      </AnswerSlot>
-                    ))}
-                  </div>
-                ) : null}
-
-                {loaded && !showAllAnswers && hiddenOthers > 0 ? (
-                  <button
-                    type="button"
-                    className="qa-show-more text-caption"
-                    onClick={() => setShowAllAnswers(true)}
-                  >
-                    Show {hiddenOthers} more answer{hiddenOthers === 1 ? '' : 's'}
-                  </button>
-                ) : null}
-              </SwapIn>
-            ) : (
-              <QaAnswersPlaceholder />
-            )}
           </div>
         ) : null}
       </div>

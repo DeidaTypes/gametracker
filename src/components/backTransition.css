@@ -40,6 +40,18 @@
   width: 100%;
 }
 
+/* The snapshot shows the page at rest. A cloned node starts its CSS animations
+   again from zero, so Home's cards came back nearly invisible (their arrival
+   fade replaying) and popped in when the live page took over. Zero length, not
+   `none`: an animation that holds its end state still has to reach it. */
+.back-reveal__page,
+.back-reveal__page *,
+.back-reveal__page *::before,
+.back-reveal__page *::after {
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
+}
+
 /* The outgoing `.route-layer` while it is sliding off (gesture or button
    back). Leading-edge shadow so the screen reads as a layer. */
 .back-slide-top {

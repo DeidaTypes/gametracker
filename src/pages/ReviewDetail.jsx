@@ -39,6 +39,7 @@ import { APP_RESUMED_EVENT, isLongAbsence } from '../hooks/useAppResume'
 import { subscribeWithRecovery } from '../services/realtimeRecovery'
 import { whenKeyboardSettled } from '../services/keyboardInset'
 import { scrollAboveComposer } from '../utils/scrollAboveComposer'
+import { dropMention, swapMention, threadParentId } from '../utils/replyMention'
 import { useHideNav } from '../hooks/useHideNav'
 import { useComposerLift } from '../hooks/useComposerLift'
 import { useAutoGrowTextarea } from '../hooks/useAutoGrowTextarea'
@@ -499,19 +500,16 @@ function ReviewDetail() {
       return
     }
     editingCommentRef.current = null
+    const fromName = replyToRef.current ? displayNameFor(replyToRef.current.users) : null
     replyToRef.current = parentComment
     setEditingComment(null)
     setComposerError(null)
     setReplyTo(parentComment)
     if (parentComment) {
-      const mention = `@${displayNameFor(parentComment.users)} `
-      setDraft((prev) => {
-        if (prev.startsWith(mention)) return prev
-        const stripped = prev.replace(/^@\S+\s*/, '')
-        return mention + stripped
-      })
+      const name = displayNameFor(parentComment.users)
+      setDraft((prev) => swapMention(prev, fromName, name))
     } else {
-      setDraft((prev) => prev.replace(/^@\S+\s*/, ''))
+      setDraft((prev) => dropMention(prev, fromName))
     }
     window.requestAnimationFrame(focusComposer)
   }, [isAuthed, focusComposer])
@@ -539,9 +537,10 @@ function ReviewDetail() {
 
   /** Cancel reply — clears the @mention prefix and the replyTo state. */
   const cancelReply = useCallback(() => {
+    const name = replyToRef.current ? displayNameFor(replyToRef.current.users) : null
     replyToRef.current = null
     setReplyTo(null)
-    setDraft((prev) => prev.replace(/^@\S+\s*/, ''))
+    setDraft((prev) => dropMention(prev, name))
   }, [])
 
   const handleEdit = useCallback(async (commentId, body) => {
@@ -599,7 +598,7 @@ function ReviewDetail() {
       id: optimisticId,
       review_id: reviewId,
       user_id: user?.id,
-      parent_comment_id: replyTo?.id || null,
+      parent_comment_id: threadParentId(replyTo),
       body: trimmed,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
@@ -639,7 +638,7 @@ function ReviewDetail() {
       const inserted = await postComment({
         reviewId,
         body: trimmed,
-        parentCommentId: replyTo?.id || null,
+        parentCommentId: threadParentId(replyTo),
       })
       // Swap optimistic row for the real one
       setComments((prev) =>

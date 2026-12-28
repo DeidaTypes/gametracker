@@ -15,6 +15,7 @@ import ChallengeStartFlow from './challenges/ChallengeStartFlow'
 import GamePickerSheet from './GamePickerSheet'
 import LogSheet from './home/LogSheet'
 import Pressable from './Pressable'
+import { carryDim, dropCarriedDim } from './CenteredModal'
 import { createList, addGameToList } from '../services/listService'
 import { logSession } from '../services/sessionService'
 import { useMotionPreference } from '../hooks/useMotionPreference'
@@ -22,6 +23,9 @@ import { showToast } from './Toast'
 import { openReviewComposer as openReviewBox, openPostComposer } from './composer/ComposerHost'
 import { hapticImpact, hapticSuccess } from '../utils/haptics'
 import './HomeFAB.css'
+
+/** The menu has faded out and can go back to its small resting pose. */
+const HANDOFF_MS = 400
 
 const MENU_ITEMS = [
   {
@@ -76,9 +80,10 @@ function HomeFAB() {
   const [logGamePickerOpen, setLogGamePickerOpen] = useState(false)
   const [createListOpen, setCreateListOpen] = useState(false)
   const [challengeOpen, setChallengeOpen] = useState(false)
-  const [dimHandoff, setDimHandoff] = useState(false)
+  const [handoff, setHandoff] = useState(false)
   const [gamePickerOpen, setGamePickerOpen] = useState(false)
   const fabRef = useRef(null)
+  const backdropRef = useRef(null)
   const firstMenuItemRef = useRef(null)
   const pathRef = useRef(null)
   const navigate = useNavigate()
@@ -92,10 +97,19 @@ function HomeFAB() {
   useEffect(() => {
     if (pathRef.current !== location.pathname) {
       pathRef.current = location.pathname
+      // Already closing (the Message row): let it finish its fade, or the dim
+      // drops in one frame and the page flashes as it starts to slide.
+      if (!isOpen) return
       setInstantClose(true)
       setIsOpen(false)
     }
-  }, [location.pathname])
+  }, [location.pathname, isOpen])
+
+  useEffect(() => {
+    if (!handoff) return undefined
+    const id = setTimeout(() => setHandoff(false), HANDOFF_MS)
+    return () => clearTimeout(id)
+  }, [handoff])
 
   useEffect(() => {
     if (!instantClose) return undefined
@@ -119,7 +133,8 @@ function HomeFAB() {
   const openMenu = () => {
     hapticImpact('Light')
     setInstantClose(false)
-    setDimHandoff(false)
+    setHandoff(false)
+    dropCarriedDim()
     setIsOpen(true)
   }
 
@@ -130,12 +145,12 @@ function HomeFAB() {
     }
   }
 
-  // A row that opens a sheet, card, or composer covers the menu. Drop it in
-  // this same commit — the instant class zeroes the close transition so it
-  // cannot fade out under the thing it opened. ×, the dim, and Escape stay
-  // on closeMenu and keep the animated close.
+  // A row that opens a box: the card fades where it stands, and the dim is
+  // handed to the box (carryDim), so the page behind never changes. ×, the
+  // dim, and Escape stay on closeMenu and shrink back into the +.
   const closeMenuForCover = () => {
-    setInstantClose(true)
+    carryDim(backdropRef.current, reduced)
+    setHandoff(true)
     setIsOpen(false)
   }
 
@@ -197,16 +212,13 @@ function HomeFAB() {
     setCreateListOpen(true)
   }
 
-  // The box brings its own dim, fading in. Dropping the menu's dim in the same
-  // frame would show the page at full brightness for a moment (a flash), so
-  // here the card goes at once and the menu's dim fades out under the new one.
   const handleChallenge = () => {
-    setDimHandoff(true)
     closeMenuForCover()
     setChallengeOpen(true)
   }
 
   const handleMessage = () => {
+    setHandoff(true)
     closeMenu(false)
     navigate('/messages')
   }
@@ -243,7 +255,7 @@ function HomeFAB() {
     'home-fab-root',
     isOpen && 'home-fab-root--open',
     instantClose && 'home-fab-root--instant',
-    dimHandoff && 'home-fab-root--handoff',
+    handoff && 'home-fab-root--handoff',
   ].filter(Boolean).join(' ')
 
   return createPortal(
@@ -253,6 +265,7 @@ function HomeFAB() {
         data-reduced-motion={reduced ? 'true' : undefined}
       >
         <div
+          ref={backdropRef}
           className="home-fab-backdrop"
           onClick={() => closeMenu()}
           aria-hidden="true"

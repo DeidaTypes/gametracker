@@ -324,28 +324,33 @@ html[data-app-theme="paper"] .pd-hero__bg {
 
 /* ── Replies (.rep) ──────────────────────────────────────────────────── */
 
+/* One raised panel for every reply, like every comment section
+   (CommentThread.css). */
 .pd-replies {
-  margin-top: var(--space-8);
+  margin: var(--space-16) var(--page-padding) var(--space-12);
+  padding: var(--space-16) var(--space-16) var(--space-4);
+  border: 1px solid var(--card-raised-edge);
+  border-radius: var(--radius-lg);
+  background: var(--card-raised);
+  box-shadow: var(--card-raised-shadow);
 }
 
 .pd-replies__label {
   margin: 0;
-  padding: var(--space-16) var(--page-padding) var(--space-8);
+  padding: 0 0 var(--space-4);
   color: var(--text-primary);
   font-size: var(--font-size-body);
   font-weight: var(--font-weight-bold);
 }
 
-/* One raised card per reply, like every comment section (CommentThread.css). */
+.pd-rep + .pd-rep {
+  border-top: 1px solid var(--card-raised-edge);
+}
+
 .pd-rep {
   display: flex;
   gap: var(--space-12);
-  margin: 0 var(--page-padding) var(--space-12);
-  padding: var(--space-16);
-  border: 1px solid var(--card-raised-edge);
-  border-radius: var(--radius-lg);
-  background: var(--card-raised);
-  box-shadow: var(--card-raised-shadow);
+  padding: var(--space-12) 0;
   /* Scrolled to after a send: clear of the reply bar. */
   scroll-margin-bottom: var(--comment-composer-clearance);
 }

@@ -60,6 +60,7 @@ import { APP_RESUMED_EVENT, isLongAbsence } from '../hooks/useAppResume'
 import { subscribeWithRecovery } from '../services/realtimeRecovery'
 import { whenKeyboardSettled } from '../services/keyboardInset'
 import { scrollAboveComposer } from '../utils/scrollAboveComposer'
+import { dropMention, swapMention, threadParentId } from '../utils/replyMention'
 import { runAfterSlide } from '../motion/xMotion'
 import { removePulseFeedItem } from '../hooks/useHomeFeed'
 import { useHideNav } from '../hooks/useHideNav'
@@ -700,25 +701,22 @@ function ReviewComments() {
     (parent) => {
       // Exit edit mode if the user switches to a reply instead.
       editingCommentRef.current = null
+      const fromName = replyToRef.current ? displayNameFor(replyToRef.current.users) : null
       replyToRef.current = parent
       setEditingComment(null)
       setReplyTo(parent)
       const name = displayNameFor(parent.users)
-      const mention = `@${name} `
-      setDraft((prev) => {
-        if (prev.startsWith(mention)) return prev
-        const stripped = prev.replace(/^@\S+\s*/, '')
-        return mention + stripped
-      })
+      setDraft((prev) => swapMention(prev, fromName, name))
       window.requestAnimationFrame(focusComposer)
     },
     [focusComposer]
   )
 
   const handleCancelReply = useCallback(() => {
+    const name = replyToRef.current ? displayNameFor(replyToRef.current.users) : null
     replyToRef.current = null
     setReplyTo(null)
-    setDraft((prev) => prev.replace(/^@\S+\s*/, ''))
+    setDraft((prev) => dropMention(prev, name))
   }, [])
 
   // Plain focus scrolls nothing: the comments are already on screen, and
@@ -803,7 +801,7 @@ function ReviewComments() {
         reviewId: targetType === 'review' ? targetId : null,
         activityEventId: targetType === 'activity' ? targetId : null,
         body: trimmed,
-        parentCommentId: replyTo?.id || null,
+        parentCommentId: threadParentId(replyTo),
       })
       hapticSuccess()
       setDraft('')

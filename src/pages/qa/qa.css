@@ -1105,18 +1105,23 @@ a.qa-person__who .qa-person__you {
   font-weight: var(--font-weight-semibold);
 }
 
-.qa-adiv__line {
-  flex: 1;
-  border-top: 0.5px solid color-mix(in srgb, var(--theme-muted) 32%, transparent);
+/* Every answer shares one raised panel, like every comment section
+   (CommentThread.css). */
+.qa-apanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  padding: var(--space-16);
+  border: 1px solid var(--card-raised-edge);
+  border-radius: var(--radius-lg);
+  background: var(--card-raised);
+  box-shadow: var(--card-raised-shadow);
 }
 
 .qa-noans {
   display: flex;
   align-items: flex-start;
   gap: var(--space-12);
-  padding: var(--space-16);
-  border-radius: var(--radius-lg);
-  border: 1px dashed color-mix(in srgb, var(--theme-muted) 36%, transparent);
 }
 
 .qa-noans__icon {
@@ -1172,13 +1177,6 @@ a.qa-person__who .qa-person__you {
 }
 
 .qa-best {
-  padding: var(--space-16);
-  border-radius: var(--radius-lg);
-  background: var(--card-raised);
-  border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
-  box-shadow:
-    0 0 0 var(--space-4) color-mix(in srgb, var(--accent) 8%, transparent),
-    var(--card-raised-shadow);
   display: flex;
   flex-direction: column;
   gap: var(--space-12);
@@ -1207,22 +1205,30 @@ a.qa-person__who .qa-person__you {
   font-weight: var(--font-weight-bold);
 }
 
-/* Other answers: one raised card each, like every comment section. */
 .qa-agroup {
   display: flex;
   flex-direction: column;
-  gap: var(--space-12);
+}
+
+/* A hairline between one answer and the next, the best one included. */
+.qa-agroup > * + *,
+[data-qa-answer-id] + .qa-agroup {
+  border-top: 1px solid var(--card-raised-edge);
+}
+
+.qa-agroup > * + *,
+[data-qa-answer-id] + .qa-agroup > :first-child {
+  padding-top: var(--space-16);
+}
+
+.qa-agroup > :not(:last-child) {
+  padding-bottom: var(--space-16);
 }
 
 .qa-ans {
   display: flex;
   flex-direction: column;
   gap: var(--space-12);
-  padding: var(--space-16);
-  border: 1px solid var(--card-raised-edge);
-  border-radius: var(--radius-lg);
-  background: var(--card-raised);
-  box-shadow: var(--card-raised-shadow);
 }
 
 /* What people wrote reads in full ink, not the theme's gray. */
@@ -1316,8 +1322,8 @@ a.qa-person__who .qa-person__you {
   width: 100%;
   height: 44px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
+  border: 0;
+  background: var(--card-field);
   color: var(--text-primary);
   font-family: inherit;
   font-weight: var(--font-weight-semibold);

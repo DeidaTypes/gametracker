@@ -1,7 +1,7 @@
-import React, { cloneElement, isValidElement, useRef, useState } from 'react'
+import React, { cloneElement, isValidElement, useEffect, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { Heart, MessageCircle, Smile } from 'lucide-react'
-import { LuEllipsis } from 'react-icons/lu'
+import { LuChevronDown, LuEllipsis } from 'react-icons/lu'
 import Avatar from '../Avatar'
 import { useMotionPreference } from '../../hooks/useMotionPreference'
 import { EASE, MOTION } from '../../motion/xMotion'
@@ -11,12 +11,20 @@ import './CommentThread.css'
  * One comment thread. Display and callbacks only — the page owns
  * fetching, likes, the ⋯ sheet, and where a profile tap goes.
  *
+ * Every comment sits on one raised panel. A line ties a comment to its replies;
+ * tapping the line (or the empty part of the comment's header) folds that
+ * conversation down to its header, and tapping what is left opens it again.
+ *
  * `comments` is a flat list. A row with `parent_comment_id` is a reply
  * (one level). Up to three replies show as they are. Past that the first
  * three show and "See N more replies" unfolds the rest in place.
  *
  * A reply the viewer has just sent never lands inside the fold: it, and
- * whatever is said after it, shows below the control (`viewerId`).
+ * whatever is said after it, shows below the control (`viewerId`). It opens a
+ * folded conversation too.
+ *
+ * `onReply` gets the row that was tapped, which can itself be a reply. Threads
+ * are one level deep, so the page posts under `parent_comment_id || id`.
  */
 
 const REPLIES_SHOWN = 3
@@ -108,9 +116,23 @@ function Fold({ from, children }) {
   )
 }
 
+/** The part of a conversation that folds away. Kept mounted; it is clipped only
+ *  while it moves or is shut, so a reaction picker can open past its edge. */
+function Shutter({ shut, moving, children }) {
+  return (
+    <div
+      className={`cm-shutter${shut ? ' cm-shutter--shut' : ''}${shut || moving ? ' cm-shutter--clip' : ''}`}
+      inert={shut ? '' : undefined}
+    >
+      <div className="cm-shutter__in">{children}</div>
+    </div>
+  )
+}
+
 function CommentRow({
   comment,
   isReply,
+  fold,
   authorId,
   likeState,
   capabilities,
@@ -127,7 +149,7 @@ function CommentRow({
   const isAuthor = !!authorId && comment.user_id === authorId
   const liked = !!likeState?.liked
   const likeCount = likeState?.count || 0
-  const showReply = !!capabilities?.reply && !isReply
+  const showReply = !!capabilities?.reply
   const showLike = !!capabilities?.like
   const showReact = !!capabilities?.react
   const rxRef = useRef(null)
@@ -141,9 +163,50 @@ function CommentRow({
     if (canOpen) onProfile?.(comment)
   }
 
+  const body = (
+    <>
+      {renderBody ? renderBody(comment) : null}
+
+      {reactions ? <div className="cm__rx">{reactions}</div> : null}
+
+      {(showLike || showReply || showReact) && (
+        <div className="cm__a">
+          {showLike && (
+            <button
+              type="button"
+              className={`cm__act${liked ? ' cm__act--on' : ''}`}
+              onClick={() => onLike?.(comment)}
+              aria-pressed={liked}
+              aria-label={liked ? 'Unlike comment' : 'Like comment'}
+            >
+              <Heart size={18} aria-hidden="true" fill={liked ? 'currentColor' : 'none'} />
+              {likeCount > 0 && <span>{likeCount}</span>}
+            </button>
+          )}
+          {showReply && (
+            <button type="button" className="cm__act" onClick={() => onReply?.(comment)}>
+              Reply
+            </button>
+          )}
+          {showReact && (
+            <button
+              type="button"
+              className="cm__smile"
+              ref={smileRef}
+              aria-label="Add reaction"
+              onClick={() => rxRef.current?.toggle(smileRef.current)}
+            >
+              <Smile size={18} />
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  )
+
   return (
     <article
-      className={`cm${isReply ? ' cm--reply' : ''}`}
+      className={`cm${isReply ? ' cm--reply' : ''}${fold?.shut ? ' cm--shut' : ''}`}
       data-comment-id={comment.id}
     >
       <button
@@ -165,79 +228,64 @@ function CommentRow({
 
       <div className="cm__b">
         <header className="cm__h">
-          <button
-            type="button"
-            className="cm__name"
-            onClick={openProfile}
-            disabled={!canOpen}
-          >
+          <button type="button" className="cm__name" onClick={openProfile} disabled={!canOpen}>
             {name}
           </button>
           {isAuthor && <span className="cm__au">Author</span>}
           <time className="cm__time" dateTime={comment.created_at || undefined}>
             {timeAgo(comment.created_at)}
           </time>
+          {fold && (
+            // Same as the thread line, which is the labelled control.
+            <button
+              type="button"
+              className="cm__hfold"
+              onClick={fold.onToggle}
+              tabIndex={-1}
+              aria-hidden="true"
+            >
+              <span className="cm__count">
+                {fold.count} {fold.count === 1 ? 'reply' : 'replies'}
+              </span>
+            </button>
+          )}
           <button
             type="button"
             className="cm__mo"
             onClick={() => onMore?.(comment)}
             aria-label="More options"
+            inert={fold?.shut ? '' : undefined}
           >
             <LuEllipsis size={20} aria-hidden="true" />
           </button>
+          {fold && <LuChevronDown className="cm__chev" size={20} aria-hidden="true" />}
         </header>
 
-        {renderBody ? renderBody(comment) : null}
-
-        {reactions ? (
-          <div className="cm__rx">
-            {reactions}
-          </div>
-        ) : null}
-
-        {(showLike || showReply || showReact) && (
-          <div className="cm__a">
-            {showLike && (
-              <button
-                type="button"
-                className={`cm__act${liked ? ' cm__act--on' : ''}`}
-                onClick={() => onLike?.(comment)}
-                aria-pressed={liked}
-                aria-label={liked ? 'Unlike comment' : 'Like comment'}
-              >
-                <Heart
-                  size={18}
-                  aria-hidden="true"
-                  fill={liked ? 'currentColor' : 'none'}
-                />
-                {likeCount > 0 && <span>{likeCount}</span>}
-              </button>
-            )}
-            {showReply && (
-              <button
-                type="button"
-                className="cm__act"
-                onClick={() => onReply?.(comment)}
-              >
-                Reply
-              </button>
-            )}
-            {showReact && (
-              <button
-                type="button"
-                className="cm__smile"
-                ref={smileRef}
-                aria-label="Add reaction"
-                onClick={() => rxRef.current?.toggle(smileRef.current)}
-              >
-                <Smile size={18} />
-              </button>
-            )}
-          </div>
+        {fold ? (
+          <Shutter shut={fold.shut} moving={fold.moving}>
+            {body}
+          </Shutter>
+        ) : (
+          body
         )}
       </div>
     </article>
   )
+}
+
+/** Folded from far down a long conversation: bring its header back on screen,
+ *  or the page is left looking at whatever came after it. */
+function keepHeaderInView(el, reduced) {
+  const scroller = el?.closest('.main-content')
+  if (!scroller) return
+  const edge =
+    scroller.getBoundingClientRect().top + parseFloat(getComputedStyle(el).scrollMarginTop)
+  const delta = el.getBoundingClientRect().top - edge
+  if (delta >= 0) return
+  scroller.scrollTo({
+    top: Math.max(0, scroller.scrollTop + delta),
+    behavior: reduced ? 'auto' : 'smooth',
+  })
 }
 
 function CommentThread({
@@ -254,6 +302,7 @@ function CommentThread({
   renderBody,
   renderReactions,
 }) {
+  const { reduced } = useMotionPreference()
   const threaded = groupComments(comments)
   // Comment id → height of the control that was tapped to open it.
   const [openIds, setOpenIds] = useState(() => new Map())
@@ -263,6 +312,25 @@ function CommentThread({
   if (loading) hadSkeletonRef.current = true
   const threadClass = hadSkeletonRef.current ? 'cm-thread cm-thread--in' : 'cm-thread'
 
+  // Folded conversations: comment id → how many just-sent replies it had then.
+  const [shutIds, setShutIds] = useState(() => new Map())
+  const [movingId, setMovingId] = useState(null)
+  const movingTimerRef = useRef(0)
+  useEffect(() => () => clearTimeout(movingTimerRef.current), [])
+
+  const toggleFold = (id, shut, liveCount, el) => {
+    clearTimeout(movingTimerRef.current)
+    setMovingId(id)
+    movingTimerRef.current = setTimeout(() => setMovingId(null), MOTION.popIn + 80)
+    setShutIds((prev) => {
+      const next = new Map(prev)
+      if (shut) next.delete(id)
+      else next.set(id, liveCount)
+      return next
+    })
+    if (!shut) keepHeaderInView(el, reduced)
+  }
+
   const expand = (id, height) => {
     setOpenIds((prev) => (prev.has(id) ? prev : new Map(prev).set(id, height)))
   }
@@ -270,7 +338,7 @@ function CommentThread({
   if (loading) {
     return (
       <div className="cm-thread" aria-hidden="true">
-        <div className="cm-skel">
+        <div className="cm-panel cm-skel">
           <div className="skeleton cm-skel__line" style={{ width: '70%' }} />
           <div className="skeleton cm-skel__line" style={{ width: '85%' }} />
           <div className="skeleton cm-skel__line" style={{ width: '60%' }} />
@@ -282,7 +350,7 @@ function CommentThread({
   if (threaded.length === 0) {
     return (
       <div className={threadClass}>
-        <div className="cm-empty">
+        <div className="cm-panel cm-empty">
           <MessageCircle size={30} aria-hidden="true" />
           <b>No comments yet</b>
           Be the first to say something.
@@ -295,58 +363,79 @@ function CommentThread({
 
   return (
     <section className={threadClass} aria-label="Comments">
-      <h2 className="cm-sec">
-        Comments
-        <span>{count}</span>
-      </h2>
-      <div className="cm-thread__list">
-        {threaded.map((c) => {
-          const { shown, folded, live } = splitReplies(c.replies || [], viewerId, since)
-          const open = openIds.has(c.id)
-          const rowProps = {
-            authorId,
-            capabilities,
-            onLike,
-            onReply,
-            onMore,
-            onProfile,
-            renderBody,
-            renderReactions,
-          }
-          const renderReply = (r) => (
-            <CommentRow
-              key={r.id}
-              comment={r}
-              isReply
-              likeState={likeStates?.get(r.id)}
-              {...rowProps}
-            />
-          )
-          return (
-            <div key={c.id} className="cm-top">
+      <div className="cm-panel">
+        <h2 className="cm-sec">
+          Comments
+          <span>{count}</span>
+        </h2>
+        <div className="cm-thread__list">
+          {threaded.map((c) => {
+            const { shown, folded, live } = splitReplies(c.replies || [], viewerId, since)
+            const open = openIds.has(c.id)
+            const replyCount = (c.replies || []).length
+            const shut = replyCount > 0 && shutIds.has(c.id) && live.length <= shutIds.get(c.id)
+            const moving = movingId === c.id
+            const onToggle = (e) =>
+              toggleFold(c.id, shut, live.length, e.currentTarget.closest('.cm-top'))
+            const rowProps = {
+              authorId,
+              capabilities,
+              onLike,
+              onReply,
+              onMore,
+              onProfile,
+              renderBody,
+              renderReactions,
+            }
+            const renderReply = (r) => (
               <CommentRow
-                comment={c}
-                isReply={false}
-                likeState={likeStates?.get(c.id)}
+                key={r.id}
+                comment={r}
+                isReply
+                likeState={likeStates?.get(r.id)}
                 {...rowProps}
               />
-              {shown.map(renderReply)}
-              {folded.length > 0 && !open && (
-                <button
-                  type="button"
-                  className="cm-more"
-                  onClick={(e) => expand(c.id, e.currentTarget.offsetHeight)}
-                >
-                  {moreLabel(folded.length)}
-                </button>
-              )}
-              {folded.length > 0 && open && (
-                <Fold from={openIds.get(c.id)}>{folded.map(renderReply)}</Fold>
-              )}
-              {live.map(renderReply)}
-            </div>
-          )
-        })}
+            )
+            return (
+              <div key={c.id} className="cm-top">
+                <CommentRow
+                  comment={c}
+                  isReply={false}
+                  fold={replyCount > 0 ? { shut, moving, count: replyCount, onToggle } : null}
+                  likeState={likeStates?.get(c.id)}
+                  {...rowProps}
+                />
+                {replyCount > 0 && (
+                  <>
+                    <Shutter shut={shut} moving={moving}>
+                      {shown.map(renderReply)}
+                      {folded.length > 0 && !open && (
+                        <button
+                          type="button"
+                          className="cm-more"
+                          onClick={(e) => expand(c.id, e.currentTarget.offsetHeight)}
+                        >
+                          {moreLabel(folded.length)}
+                        </button>
+                      )}
+                      {folded.length > 0 && open && (
+                        <Fold from={openIds.get(c.id)}>{folded.map(renderReply)}</Fold>
+                      )}
+                      {live.map(renderReply)}
+                    </Shutter>
+                    <button
+                      type="button"
+                      className={shut ? 'cm-open' : 'cm-rail'}
+                      onClick={onToggle}
+                      aria-expanded={!shut}
+                      aria-label={shut ? 'Show this conversation' : 'Fold this conversation'}
+                    />
+                  </>
+                )}
+              </div>
+            )
+          })}
+        </div>
       </div>
     </section>
   )

@@ -12,6 +12,7 @@ import {
 } from '../services/listInteractionService'
 import { whenKeyboardSettled } from '../services/keyboardInset'
 import { scrollAboveComposer } from '../utils/scrollAboveComposer'
+import { dropMention, swapMention } from '../utils/replyMention'
 import { getSWR, mutateSWR, peekSWR, subscribeSWR } from '../services/swrCache'
 import { useComposerLift } from '../hooks/useComposerLift'
 import { showToast } from './Toast'
@@ -175,16 +176,31 @@ export default function ListComments({ listId, currentUserId, isOwner, onUnsentC
   const handleReply = useCallback((comment) => {
     if (!comment?.id || isTempId(comment.id)) return
     setComposerError(null)
+    const from = replyToRef.current
+    const fromName = from?.parent_comment_id ? displayNameFor(from.users) : null
     replyToRef.current = comment
     setReplyTo(comment)
+    // Answering a reply names the person: in the thread it sits under the
+    // comment, so without the name nobody can tell who it is for.
+    if (comment.parent_comment_id) {
+      const name = displayNameFor(comment.users)
+      setDraft((prev) => swapMention(prev, fromName, name))
+    } else if (fromName) {
+      setDraft((prev) => dropMention(prev, fromName))
+    }
     window.requestAnimationFrame(() => {
       textareaRef.current?.focus({ preventScroll: true })
     })
   }, [])
 
   const handleCancelReply = useCallback(() => {
+    const from = replyToRef.current
     replyToRef.current = null
     setReplyTo(null)
+    if (from?.parent_comment_id) {
+      const name = displayNameFor(from.users)
+      setDraft((prev) => dropMention(prev, name))
+    }
   }, [])
 
   const handleLike = useCallback(async (comment) => {

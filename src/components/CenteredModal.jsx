@@ -57,13 +57,85 @@ function sharedDimElement() {
   return sharedDim
 }
 
+// ── Taking over a menu's dim ──────────────────────────────────────────────
+// A menu with a dim of its own (Home's + menu) opens a box. Drop the menu's dim
+// and the page flashes at full brightness until the shared one has faded in;
+// fade one while the other fades and the page dips too dark. So the menu's dim
+// is held where it is until the box is drawn, and then gives way by exactly as
+// much as the shared dim adds: behind the box, the page does not change.
+const SHARED_DIM_ALPHA = 0.6 // .cm-dim in CenteredModal.css
+const CARRY_LIMIT_MS = 900
+const CARRY_STEPS = 12
+let carried = null
+
+function endCarry(carry) {
+  window.clearTimeout(carry.timer)
+  carry.animations.forEach((a) => a.cancel())
+  if (carried === carry) carried = null
+}
+
+/** Hold a closing menu's dim for the box it is about to open. `el` is solid
+ *  black, so its opacity is how much it darkens the page. */
+export function carryDim(el, reduced) {
+  dropCarriedDim()
+  if (!el?.animate) return
+  const at = Number(getComputedStyle(el).opacity)
+  const carry = { el, at, timer: 0, animations: [] }
+  carry.animations.push(
+    el.animate([{ opacity: at }, { opacity: at }], { duration: 1, fill: 'forwards' })
+  )
+  // The box never came: let the page back in.
+  carry.timer = window.setTimeout(() => {
+    const out = el.animate(
+      [{ opacity: at }, { opacity: 0 }],
+      { ...popDimTiming(reduced, true), fill: 'forwards' }
+    )
+    carry.animations.push(out)
+    out.onfinish = () => endCarry(carry)
+  }, CARRY_LIMIT_MS)
+  carried = carry
+}
+
+/** The menu is opening again: its dim is its own. */
+export function dropCarriedDim() {
+  if (carried) endCarry(carried)
+}
+
+function giveWay(from, timing) {
+  const carry = carried
+  if (!carry) return null
+  window.clearTimeout(carry.timer)
+  const light = 1 - carry.at
+  const rest = 1 - SHARED_DIM_ALPHA
+  const frames = Array.from({ length: CARRY_STEPS + 1 }, (_, i) => {
+    const p = i / CARRY_STEPS
+    const shared = from + (1 - from) * p
+    const wanted = light + (rest - light) * p
+    const own = 1 - wanted / (1 - SHARED_DIM_ALPHA * shared)
+    return { offset: p, opacity: Math.min(1, Math.max(0, own)) }
+  })
+  const out = carry.el.animate(frames, { ...timing, fill: 'forwards' })
+  carry.animations.push(out)
+  out.onfinish = () => endCarry(carry)
+  return out
+}
+
 function fadeSharedDim(to, reduced, inMs) {
   const el = sharedDimElement()
   const from = Number(getComputedStyle(el).opacity)
   el.getAnimations().forEach((a) => a.cancel())
   el.style.opacity = String(to)
+  const timing = popDimTiming(reduced, to === 0, inMs)
+  const giving = to === 1 ? giveWay(from, timing) : null
   if (from === to) return
-  el.animate([{ opacity: from }, { opacity: to }], popDimTiming(reduced, to === 0, inMs))
+  const fade = el.animate([{ opacity: from }, { opacity: to }], timing)
+  if (giving) {
+    // One clock for the pair. Left to start by themselves, one can begin a
+    // frame or two after the other, and the page dips in between.
+    const now = document.timeline.currentTime
+    giving.startTime = now
+    fade.startTime = now
+  }
 }
 
 /** Takes the hold. The fade itself is started by the caller once the card

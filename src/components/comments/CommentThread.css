@@ -1,6 +1,6 @@
-/* Comments thread — docs/design/checkpoint_comments_raised.html, "New".
-   Each conversation (a comment and its replies) is one raised card, the same
-   surface as a Pulse card, so nothing lies directly on the theme's page color.
+/* Comments thread — docs/design/checkpoint_comments_together.html, option A.
+   Every comment shares one raised panel, the same surface as a Pulse card, so
+   they read as one conversation and nothing lies directly on the page color.
    Spacing is the 4px grid. Color is theme tokens only. */
 
 .cm-thread {
@@ -11,8 +11,8 @@
 .cm-sec {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
-  margin: var(--space-16) 0 var(--space-8);
+  gap: var(--space-8);
+  margin: 0 0 var(--space-4);
   font-family: var(--font-body);
   font-size: var(--font-size-body);
   font-weight: var(--font-weight-bold);
@@ -22,18 +22,20 @@
 
 .cm-sec span {
   font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-medium);
-  color: var(--theme-text);
+  font-weight: var(--font-weight-semibold);
+  color: var(--theme-muted);
 }
 
 .cm-thread__list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-12);
 }
 
-.cm-top,
-.cm-skel {
+.cm-panel {
+  /* Solid, not see-through: line pieces overlap where they join. */
+  --cm-line: color-mix(in srgb, var(--theme-text) 22%, var(--theme-surface));
+
+  padding: var(--space-16) var(--space-16) var(--space-4);
   border: 1px solid var(--card-raised-edge);
   border-radius: var(--radius-lg);
   background: var(--card-raised);
@@ -41,7 +43,133 @@
 }
 
 .cm-top {
-  padding: var(--space-16) var(--space-16) var(--space-4);
+  position: relative;
+  padding: var(--space-12) 0 var(--space-4);
+  /* Clear of the page header when folding scrolls back up to it. */
+  scroll-margin-top: calc(var(--safe-area-inset-top) + 72px);
+  transition: padding-bottom var(--motion-pop-in) var(--ease-move);
+}
+
+.cm-top:has(> .cm--shut) {
+  padding-bottom: var(--space-12);
+}
+
+.cm-top + .cm-top {
+  border-top: 1px solid var(--card-raised-edge);
+}
+
+/* ── Folding a conversation ── */
+.cm-shutter {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows var(--motion-pop-in) var(--ease-move),
+    opacity var(--motion-pop-in) var(--ease-fade);
+}
+
+.cm-shutter__in {
+  min-width: 0;
+  min-height: 0;
+}
+
+.cm-shutter--clip > .cm-shutter__in {
+  overflow: hidden;
+}
+
+.cm-shutter--shut {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+/* The line is a finger wide to tap, from under the photo to the last reply. */
+.cm-rail,
+.cm-open {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cm-rail {
+  top: calc(var(--space-48) + var(--space-4));
+  bottom: 0;
+  left: calc(-1 * var(--space-8));
+  width: calc(var(--space-40) + var(--space-4));
+}
+
+/* The line answers the finger: brighter ink, no tint. */
+.cm-top:has(.cm-rail:active) {
+  --cm-line: color-mix(in srgb, var(--theme-text) 55%, var(--theme-surface));
+}
+
+/* Folded, the whole row opens it. */
+.cm-open {
+  inset: 0;
+  z-index: 3;
+}
+
+.cm-rail:active,
+.cm-open:active,
+.cm__hfold:active {
+  transform: none;
+}
+
+.cm__hfold {
+  flex: 1;
+  align-self: stretch;
+  min-width: 0;
+  height: 44px;
+  margin-block: calc(-1 * var(--space-12));
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cm__count {
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-semibold);
+  color: var(--theme-primary-ink);
+  white-space: nowrap;
+}
+
+.cm__chev {
+  position: absolute;
+  right: 0;
+  color: var(--theme-muted);
+}
+
+.cm__count,
+.cm__chev {
+  opacity: 0;
+  transition: opacity var(--motion-pop-in) var(--ease-fade);
+}
+
+.cm--shut :is(.cm__count, .cm__chev) {
+  opacity: 1;
+}
+
+.cm__mo {
+  transition: opacity var(--motion-pop-in) var(--ease-fade);
+}
+
+.cm--shut .cm__mo {
+  opacity: 0;
+}
+
+/* Folded, the one line left sits level with the photo. */
+.cm__h {
+  position: relative;
+  transition: transform var(--motion-pop-in) var(--ease-move);
+}
+
+.cm--shut .cm__h {
+  transform: translateY(6px);
 }
 
 .cm {
@@ -53,20 +181,20 @@
 
 .cm--reply {
   margin-top: var(--space-8);
-  margin-left: var(--space-48);
+  margin-left: calc(var(--space-40) + var(--space-4));
 }
 
 /* The line that ties replies to their comment: down from the photo above, and
-   round into each reply. 17px is the middle of the 36px photo, less half the
+   round into each reply. 15px is the middle of the 32px photo, less half the
    2px line. */
 .cm-top:has(.cm--reply) > .cm:not(.cm--reply)::before {
   content: '';
   position: absolute;
-  top: calc(var(--space-40) + var(--space-4));
+  top: calc(var(--space-32) + var(--space-8));
   bottom: 0;
-  left: 17px; /* stylelint-disable-line declaration-property-value-disallowed-list */
+  left: 15px; /* stylelint-disable-line declaration-property-value-disallowed-list */
   width: 2px;
-  background: var(--card-raised-edge);
+  background: var(--cm-line);
 }
 
 .cm--reply::after,
@@ -74,11 +202,11 @@
   content: '';
   position: absolute;
   top: calc(-1 * var(--space-8));
-  left: -31px; /* stylelint-disable-line declaration-property-value-disallowed-list */
+  left: -29px; /* stylelint-disable-line declaration-property-value-disallowed-list */
   width: 21px;
   height: calc(var(--space-20) + var(--space-4));
   box-sizing: border-box;
-  border: solid var(--card-raised-edge);
+  border: solid var(--cm-line);
   border-width: 0 0 2px 2px;
   border-bottom-left-radius: var(--radius-md);
   pointer-events: none;
@@ -92,9 +220,9 @@
   position: absolute;
   top: var(--space-4);
   bottom: 0;
-  left: -31px; /* stylelint-disable-line declaration-property-value-disallowed-list */
+  left: -29px; /* stylelint-disable-line declaration-property-value-disallowed-list */
   width: 2px;
-  background: var(--card-raised-edge);
+  background: var(--cm-line);
 }
 
 .cm__avatar {
@@ -110,7 +238,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-/* 44px tap area round a 36px photo. */
+/* 40px tap area round a 32px photo. */
 .cm__avatar::after {
   content: '';
   position: absolute;
@@ -124,15 +252,15 @@
 .cm__photo,
 .cm__photo.avatar,
 .cm .cm__photo .avatar {
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
 }
 
 .cm--reply .cm__photo,
 .cm--reply .cm__photo.avatar,
 .cm--reply .cm__photo .avatar {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
 }
 
 .cm__b {
@@ -323,15 +451,15 @@
   position: relative;
   display: flex;
   align-items: center;
-  margin-left: var(--space-48);
+  margin-left: calc(var(--space-40) + var(--space-4));
   min-height: 44px;
   padding: var(--space-8) 0;
   border: 0;
   background: none;
   font-family: var(--font-body);
   font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-semibold);
-  color: var(--theme-text);
+  font-weight: var(--font-weight-bold);
+  color: var(--theme-primary-ink);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -373,7 +501,6 @@
   justify-content: center;
   gap: var(--space-8);
   min-height: 96px;
-  margin-top: var(--space-16);
   padding: var(--space-16);
 }
 
@@ -415,12 +542,19 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .cm-top,
+  .cm-shutter,
+  .cm__h,
+  .cm__mo,
+  .cm__count,
+  .cm__chev,
   .cm__spoiler {
     transition: none;
   }
 }
 
-body[data-reduce-motion='true'] .cm__spoiler {
+body[data-reduce-motion='true']
+  :is(.cm-top, .cm-shutter, .cm__h, .cm__mo, .cm__count, .cm__chev, .cm__spoiler) {
   transition: none;
 }
 
