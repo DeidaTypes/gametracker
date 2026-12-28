@@ -17,7 +17,8 @@
 
 /* Frosted strip over the system status bar — no layout height; hidden at
    scroll top (opacity 0) and revealed once .main-content scrolls past
-   --motion-tab-rise. Parent .route-layer--kept hides it on other tabs. */
+   --motion-tab-rise. A kept (hidden) tab hides it with the rest of the page, and it stays on
+   there: switched off and on again, it faded back in after Home had landed. */
 .home-status-bar {
   position: fixed;
   top: 0;
@@ -47,10 +48,6 @@
 
 .home-status-bar--visible {
   opacity: 1;
-}
-
-.route-layer--kept .home-status-bar {
-  opacity: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

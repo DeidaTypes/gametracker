@@ -64,6 +64,7 @@
 import './backTransition.css'
 import { cancelNavPillRelease, releaseNavPillForBack } from '../hooks/useHideNav'
 import { MOTION } from '../motion/xMotion'
+import { buildTwin, copyChrome, holdChrome, releaseChrome } from '../motion/chromeTwin'
 
 // Fraction of the viewport the previous screen sits to the left while covered.
 const PARALLAX = 0.3
@@ -288,6 +289,8 @@ export function captureSnapshot({ key, layerEl, scrollTop, padTop }) {
       // Captured before the incoming screen mounts, so this is the
       // outgoing screen's own nav state.
       navHidden: document.body.classList.contains('nav-hidden'),
+      // The tab bar and + button as they were over it.
+      chrome: copyChrome(),
     })
     while (stack.length > MAX_SNAPSHOTS) stack.shift()
     // The previous prime shows a screen that is no longer where back goes.
@@ -454,6 +457,17 @@ function placeSnapshot(win, snap) {
   win.appendChild(snap.node)
 }
 
+/** The tab bar and + button come back as part of the page underneath. */
+function placeChrome(win, snap) {
+  const twin = buildTwin(snap.chrome)
+  if (twin) win.appendChild(twin)
+}
+
+/** The copies for the page a push has just captured and is leaving (App.jsx). */
+export function latestChrome() {
+  return stack[stack.length - 1]?.chrome || null
+}
+
 function restoreSnapshotOffsets(snap) {
   if (!snap?.offsets?.length) return
   const nodes = snap.node.querySelectorAll('*')
@@ -491,6 +505,7 @@ function mountPrimed() {
 
   const { win, dim } = createRevealShell(true)
   placeSnapshot(win, snap)
+  placeChrome(win, snap)
   win.appendChild(dim)
   host.appendChild(win)
   restoreSnapshotOffsets(snap)
@@ -512,6 +527,7 @@ function ownReveal({ win, dim, snap, slideTarget, width, flush }) {
     settleTimer: null,
     settleEndHandler: null,
   }
+  holdChrome('back', win.querySelector(':scope > .chrome-twin'))
   if (slideTarget) {
     // How far the page has been scrolled: where the screen starts, measured
     // from the top of the page. A moving page carries its fixed elements with
@@ -569,7 +585,10 @@ export function beginBack({ topLayer } = {}) {
   dropLooseReveals()
 
   const { win, dim } = createRevealShell(false)
-  if (snap) placeSnapshot(win, snap)
+  if (snap) {
+    placeSnapshot(win, snap)
+    placeChrome(win, snap)
+  }
   win.appendChild(dim)
   host.appendChild(win)
   if (snap) restoreSnapshotOffsets(snap)
@@ -678,6 +697,7 @@ function destroy({ resetTopLayer = false, prime = true } = {}) {
   }
   if (primed && primed.win === win) primed = null
   win.remove()
+  releaseChrome('back')
   active = null
   clearHold()
   // The live page is about to be the only thing left — whatever was covering

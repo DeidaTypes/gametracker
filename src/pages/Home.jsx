@@ -246,13 +246,12 @@ function Home() {
     const main = document.querySelector('.main-content')
     if (!bar || !main) return
     const layer = bar.closest('.route-layer')
-    // On its way out. `.main-content` already belongs to the next page and
-    // reads 0, but this page is still on screen, scrolled where it was.
-    if (layer?.classList.contains('route-layer--exiting')) return
-    if (layer?.classList.contains('route-layer--kept')) {
-      bar.classList.remove('home-status-bar--visible')
-      return
-    }
+    // Leaving, or behind another page. `.main-content` belongs to that page
+    // and its scroll says nothing about this one, which keeps its own place.
+    if (
+      layer?.classList.contains('route-layer--exiting') ||
+      layer?.classList.contains('route-layer--kept')
+    ) return
     const threshold =
       parseFloat(
         getComputedStyle(document.documentElement).getPropertyValue('--motion-tab-rise')

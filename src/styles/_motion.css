@@ -212,14 +212,61 @@
   top: calc(var(--layer-scroll, 0px) + 100dvh);
 }
 
-/* Solid while it moves: blur is off during a slide (above), and without it
-   the strip is see-through. */
-.route-stack--run .route-layer--under .home-status-bar {
-  background: var(--color-bg-primary);
+/* Home's strip and the tab bar keep their glass while they move: they are
+   small, and losing it changes how they look on the first frame of a push. */
+.route-stack--run .route-layer--under .home-status-bar.home-status-bar {
+  -webkit-backdrop-filter: blur(var(--blur-md)) !important;
+  backdrop-filter: blur(var(--blur-md)) !important;
+}
+
+.route-stack--run .route-layer--under .chrome-twin .bottom-nav {
+  -webkit-backdrop-filter: var(--nav-glass-filter) !important;
+  backdrop-filter: var(--nav-glass-filter) !important;
 }
 
 .route-stack--run .route-layer--under.route-layer--exiting .home-status-bar {
   top: var(--layer-scroll, 0px);
+}
+
+/* The tab bar and + button as part of a moving page (chromeTwin.js). The copy
+   is held at rest whatever the body classes say about the live ones, which are
+   out of sight until it goes. */
+.chrome-twin {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 20;
+  pointer-events: none;
+}
+
+.chrome-twin .bottom-nav {
+  transform: translateX(-50%) !important;
+}
+
+.chrome-twin :is(.bottom-nav, .home-fab-root) {
+  opacity: 1 !important;
+  /* The page's own: the reveal is built hidden, well before a back. */
+  visibility: inherit !important;
+}
+
+.chrome-twin *,
+.chrome-twin *::before,
+.chrome-twin *::after {
+  transition: none !important;
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
+}
+
+body.chrome-held-nav .app > .bottom-nav,
+body.chrome-held-fab > .home-fab-root {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  transition: none !important;
+}
+
+body.chrome-snap .app > .bottom-nav,
+body.chrome-snap > .home-fab-root {
+  transition: none !important;
 }
 
 /* =====================================================

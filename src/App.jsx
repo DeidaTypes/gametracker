@@ -18,6 +18,7 @@ import PageTransition, {
 import {
   BACK_EXIT_ANIM_MS,
   captureSnapshot,
+  latestChrome,
   claimBack,
   clearSnapshots,
   holdLiveLayer,
@@ -27,6 +28,7 @@ import {
   schedulePrimedReveal,
   teardownBack,
 } from './components/backTransition'
+import { buildTwin, holdChrome, releaseChrome } from './motion/chromeTwin'
 import { beginContentHold, endContentHold, extendContentHold, MOTION, MOTION_MS } from './motion/xMotion'
 import { useMotionPreference } from './hooks/useMotionPreference'
 import { markScrollJump, useNavHideOnScroll } from './hooks/useNavHideOnScroll'
@@ -593,6 +595,9 @@ function AnimatedRoutes({ location, navigationType, children, onEnterComplete, s
     }
     heldLayerKeyRef.current = null
 
+    // Whatever the last push was still carrying: this navigation starts over.
+    releaseChrome('push')
+
     const clearTimers = () => {
       exitTimersRef.current.forEach((t) => clearTimeout(t))
       exitTimersRef.current.clear()
@@ -747,6 +752,19 @@ function AnimatedRoutes({ location, navigationType, children, onEnterComplete, s
     }
   }, [shownTab])
 
+  // A push has just parked its two layers. The page on top has mounted, so
+  // body.nav-hidden is final: the tab bar and + button go under it, with the
+  // page they belong to (chromeTwin.js). Before paint, so nothing moves first.
+  useLayoutEffect(() => {
+    if (motion.phase !== 'park' || motion.kind !== 'push') return
+    const under = layers.find((l) => l.role === 'push-under' && l.motionGen === motion.gen)
+    const el = under && layerElsRef.current.get(under.key)
+    const twin = el && buildTwin(latestChrome())
+    if (!twin) return
+    el.appendChild(twin)
+    holdChrome('push', twin)
+  }, [motion.phase, motion.kind, motion.gen, layers])
+
   // Unmount cleanups (useHideNav's body.nav-hidden pop) run before this
   // layout effect in the same commit, so the nav layout is final here.
   useLayoutEffect(() => {
@@ -760,6 +778,7 @@ function AnimatedRoutes({ location, navigationType, children, onEnterComplete, s
     const timer = setTimeout(() => {
       setMotion((m) => (m.gen === gen ? { gen, phase: 'idle', kind: null } : m))
       endContentHold()
+      releaseChrome('push')
       // The push has landed. Mount the back reveal on idle, not on the
       // first finger frame.
       if (kind === 'push') schedulePrimedReveal()
@@ -779,6 +798,7 @@ function AnimatedRoutes({ location, navigationType, children, onEnterComplete, s
       clearTimeout(landTimerRef.current)
       teardownBack()
       endContentHold()
+      releaseChrome('push')
     }
   }, [])
 
