@@ -19,9 +19,9 @@ import './CommentThread.css'
  * (one level). Up to three replies show as they are. Past that the first
  * three show and "See N more replies" unfolds the rest in place.
  *
- * A reply the viewer has just sent never lands inside the fold: it, and
- * whatever is said after it, shows below the control (`viewerId`). It opens a
- * folded conversation too.
+ * The reply the viewer has just sent never lands inside the fold: the first two
+ * show, then the control, then that reply (`viewerId`). Only the newest one, so
+ * several in a row still fold. It opens a folded conversation too.
  *
  * `onReply` gets the row that was tapped, which can itself be a reply. Threads
  * are one level deep, so the page posts under `parent_comment_id || id`.
@@ -86,15 +86,33 @@ function moreLabel(n) {
   return n === 1 ? 'See 1 more reply' : `See ${n} more replies`
 }
 
+/** The viewer's newest reply, if it was sent on this visit. */
+function justSentIndex(replies, viewerId, since) {
+  if (!viewerId) return -1
+  for (let i = replies.length - 1; i >= 0; i -= 1) {
+    const r = replies[i]
+    if (r.user_id === viewerId && new Date(r.created_at).getTime() >= since) return i
+  }
+  return -1
+}
+
 /** First replies, the folded ones, and the live end of the conversation. */
-function splitReplies(replies, viewerId, since) {
-  const shown = replies.slice(0, REPLIES_SHOWN)
-  const rest = replies.slice(REPLIES_SHOWN)
-  const mine = viewerId
-    ? rest.findIndex((r) => r.user_id === viewerId && new Date(r.created_at).getTime() >= since)
-    : -1
-  if (mine < 0) return { shown, folded: rest, live: [] }
-  return { shown, folded: rest.slice(0, mine), live: rest.slice(mine) }
+function splitReplies(replies, sentIndex, opened) {
+  // Opened: the cut stays where it was, so no row changes place under it.
+  let start = REPLIES_SHOWN
+  let end = replies.length
+  if (opened) {
+    start = opened.start
+    end = opened.end
+  } else if (sentIndex >= REPLIES_SHOWN) {
+    start = REPLIES_SHOWN - 1
+    end = sentIndex
+  }
+  return {
+    shown: replies.slice(0, start),
+    folded: replies.slice(start, end),
+    live: replies.slice(Math.max(start, end)),
+  }
 }
 
 /** Opens from the height of the control it replaces, so nothing below it jumps. */
@@ -304,7 +322,7 @@ function CommentThread({
 }) {
   const { reduced } = useMotionPreference()
   const threaded = groupComments(comments)
-  // Comment id → height of the control that was tapped to open it.
+  // Comment id → the control's height when it was tapped, and the replies it held.
   const [openIds, setOpenIds] = useState(() => new Map())
   const [since] = useState(() => Date.now() - JUST_SENT_SLACK_MS)
   // Only a thread that had its skeleton on screen fades in over it.
@@ -312,27 +330,27 @@ function CommentThread({
   if (loading) hadSkeletonRef.current = true
   const threadClass = hadSkeletonRef.current ? 'cm-thread cm-thread--in' : 'cm-thread'
 
-  // Folded conversations: comment id → how many just-sent replies it had then.
+  // Folded conversations: comment id → the viewer's just-sent reply at the time.
   const [shutIds, setShutIds] = useState(() => new Map())
   const [movingId, setMovingId] = useState(null)
   const movingTimerRef = useRef(0)
   useEffect(() => () => clearTimeout(movingTimerRef.current), [])
 
-  const toggleFold = (id, shut, liveCount, el) => {
+  const toggleFold = (id, shut, sentId, el) => {
     clearTimeout(movingTimerRef.current)
     setMovingId(id)
     movingTimerRef.current = setTimeout(() => setMovingId(null), MOTION.popIn + 80)
     setShutIds((prev) => {
       const next = new Map(prev)
       if (shut) next.delete(id)
-      else next.set(id, liveCount)
+      else next.set(id, sentId)
       return next
     })
     if (!shut) keepHeaderInView(el, reduced)
   }
 
-  const expand = (id, height) => {
-    setOpenIds((prev) => (prev.has(id) ? prev : new Map(prev).set(id, height)))
+  const expand = (id, opened) => {
+    setOpenIds((prev) => (prev.has(id) ? prev : new Map(prev).set(id, opened)))
   }
 
   if (loading) {
@@ -370,13 +388,17 @@ function CommentThread({
         </h2>
         <div className="cm-thread__list">
           {threaded.map((c) => {
-            const { shown, folded, live } = splitReplies(c.replies || [], viewerId, since)
-            const open = openIds.has(c.id)
-            const replyCount = (c.replies || []).length
-            const shut = replyCount > 0 && shutIds.has(c.id) && live.length <= shutIds.get(c.id)
+            const replies = c.replies || []
+            const opened = openIds.get(c.id)
+            const open = !!opened
+            const sentIndex = justSentIndex(replies, viewerId, since)
+            const sentId = replies[sentIndex]?.id || null
+            const { shown, folded, live } = splitReplies(replies, sentIndex, opened)
+            const replyCount = replies.length
+            const shut = replyCount > 0 && shutIds.has(c.id) && shutIds.get(c.id) === sentId
             const moving = movingId === c.id
             const onToggle = (e) =>
-              toggleFold(c.id, shut, live.length, e.currentTarget.closest('.cm-top'))
+              toggleFold(c.id, shut, sentId, e.currentTarget.closest('.cm-top'))
             const rowProps = {
               authorId,
               capabilities,
@@ -413,13 +435,19 @@ function CommentThread({
                         <button
                           type="button"
                           className="cm-more"
-                          onClick={(e) => expand(c.id, e.currentTarget.offsetHeight)}
+                          onClick={(e) =>
+                            expand(c.id, {
+                              from: e.currentTarget.offsetHeight,
+                              start: shown.length,
+                              end: shown.length + folded.length,
+                            })
+                          }
                         >
                           {moreLabel(folded.length)}
                         </button>
                       )}
                       {folded.length > 0 && open && (
-                        <Fold from={openIds.get(c.id)}>{folded.map(renderReply)}</Fold>
+                        <Fold from={opened.from}>{folded.map(renderReply)}</Fold>
                       )}
                       {live.map(renderReply)}
                     </Shutter>
