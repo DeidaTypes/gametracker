@@ -74,6 +74,11 @@ import './ReviewComments.css'
 // and back; the scroll should not happen again.
 const revealedIds = new Set()
 
+// Each thread's hearts as last seen, by viewer and thread. They load after the
+// comments, so a thread opened again drew every heart empty and filled them in
+// halfway through the slide, pushing "Reply" along.
+const likesSeen = new Map()
+
 /* ============================================================
    Helpers
    ============================================================ */
@@ -242,7 +247,11 @@ function ReviewComments() {
   // Report sheet — for individual comments, opened from the comment MenuSheet.
   const [reportTarget, setReportTarget] = useState(null)
   const [moreComment, setMoreComment] = useState(null)
-  const [likeStates, setLikeStates] = useState(() => new Map())
+  const likesKey = `${user?.id || ''}:${targetId || ''}`
+  const [likeStates, setLikeStates] = useState(() => likesSeen.get(likesKey) || new Map())
+  useEffect(() => {
+    if (likeStates.size) likesSeen.set(likesKey, likeStates)
+  }, [likesKey, likeStates])
   const likeFlightRef = useRef(new Set())
   const submitLockRef = useRef(false)
 
@@ -387,7 +396,8 @@ function ReviewComments() {
   useEffect(() => {
     const ids = commentIdsKey ? commentIdsKey.split('|') : []
     if (!ids.length) {
-      setLikeStates(new Map())
+      // Nothing loaded yet is not the same as nothing liked.
+      if (!threadLoading) setLikeStates(new Map())
       return undefined
     }
     let cancelled = false
@@ -404,7 +414,7 @@ function ReviewComments() {
     return () => {
       cancelled = true
     }
-  }, [commentIdsKey, user?.id])
+  }, [commentIdsKey, user?.id, threadLoading])
 
   // Both thread targets render the same card component at the top —
   // reviews shape through homeFeedItemFromReviewRow, activity events

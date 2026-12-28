@@ -512,7 +512,15 @@ function ownReveal({ win, dim, snap, slideTarget, width, flush }) {
     settleTimer: null,
     settleEndHandler: null,
   }
-  if (slideTarget) slideTarget.classList.add('back-slide-top')
+  if (slideTarget) {
+    // How far the page has been scrolled: where the screen starts, measured
+    // from the top of the page. A moving page carries its fixed elements with
+    // it, and _motion.css puts the comment bar back with this.
+    if (!slideTarget.classList.contains('route-layer--exiting')) {
+      slideTarget.style.setProperty('--layer-scroll', `${-slideTarget.getBoundingClientRect().top}px`)
+    }
+    slideTarget.classList.add('back-slide-top')
+  }
   emitBusy()
   setTransitioned(false)
   dragUntransitioned = true

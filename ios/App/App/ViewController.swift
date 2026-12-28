@@ -583,7 +583,23 @@ private final class KeyboardRide {
     /// The picture, exactly over the real bar. The page's color carries on below
     /// it, over the place the real bar is leaving and behind the keyboard's
     /// rounded corners.
+    ///
+    /// Without animation, and that matters: iOS posts keyboardWillShow from
+    /// inside the keyboard's own animation, so anything given a frame there is
+    /// animated to it from zero. The picture slid from the top of the page to the
+    /// bar behind its window instead of sitting still in it.
     private func cover(_ bar: Bar) -> Bool {
+        var covered = false
+        UIView.performWithoutAnimation {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            covered = placeCover(bar)
+            CATransaction.commit()
+        }
+        return covered
+    }
+
+    private func placeCover(_ bar: Bar) -> Bool {
         guard let web = web, let container = web.superview,
               let picture = web.snapshotView(afterScreenUpdates: false)
         else { return false }
@@ -609,6 +625,7 @@ private final class KeyboardRide {
         holder.addSubview(clip)
 
         container.insertSubview(holder, aboveSubview: web)
+        holder.layoutIfNeeded()
         overlay = holder
         generation += 1
         let current = generation

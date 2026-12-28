@@ -191,6 +191,37 @@
   pointer-events: none;
 }
 
+/* Fixed elements on a page that is moving.
+   A transform makes the page the frame its `position: fixed` children are
+   placed in, for as long as it moves. On a page taller than the screen,
+   `bottom: 0` is then the end of the page, so the comment bar was missing for
+   the whole slide and appeared after it; and on a scrolled page `top: 0` is
+   the start of the page, so Home's strip left the clock and the title behind
+   it showed through. These put both where they are at rest. `translate` is a
+   property of its own: `transform` on the bar belongs to the keyboard.
+   --layer-scroll: how far the page is scrolled (App.jsx, backTransition.js).
+   A pushed page always starts at 0. An exiting layer is already sized to end
+   at the bottom of the screen, so its bar needs nothing. */
+.route-layer:is(.route-layer--front, .back-slide-top):not(.route-layer--exiting) .kb-composer-bar.kb-lift {
+  top: calc(var(--layer-scroll, 0px) + 100dvh - var(--bottom-nav-safe-area, 80px));
+  bottom: auto;
+  translate: 0 -100%;
+}
+
+.route-layer:is(.route-layer--front, .back-slide-top):not(.route-layer--exiting) .kb-composer-bar.kb-lift.kb-composer-bar--seamless {
+  top: calc(var(--layer-scroll, 0px) + 100dvh);
+}
+
+/* Solid while it moves: blur is off during a slide (above), and without it
+   the strip is see-through. */
+.route-stack--run .route-layer--under .home-status-bar {
+  background: var(--color-bg-primary);
+}
+
+.route-stack--run .route-layer--under.route-layer--exiting .home-status-bar {
+  top: var(--layer-scroll, 0px);
+}
+
 /* =====================================================
    KEPT TAB ROOTS
    AnimatedRoutes keeps every visited tab root mounted. A tab

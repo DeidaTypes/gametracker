@@ -839,6 +839,9 @@ function AnimatedRoutes({ location, navigationType, children, onEnterComplete, s
                 ? {
                     top: `${-(layer.exitScrollTop || 0)}px`,
                     height: `calc(100% + ${layer.exitScrollTop || 0}px)`,
+                    // Same number under a name of its own, for the fixed
+                    // elements a moving page carries (_motion.css).
+                    '--layer-scroll': `${layer.exitScrollTop || 0}px`,
                   }
                 : undefined
             }
