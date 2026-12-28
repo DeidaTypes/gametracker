@@ -20,14 +20,21 @@
      var resolves during SSR/first paint and in Storybook-less unit contexts. */
   --keyboard-inset: 0px;
 
-  /* iOS animates the keyboard over 0.25s using UIViewAnimationCurve(7), a
-     private curve. The Capacitor plugin reads the real duration natively but
-     never forwards it to JS (its event payload is only { keyboardHeight }),
-     so we match it with the standard bezier approximation of curve 7.
+  /* Room the page keeps under itself for the keyboard. The same height, but it
+     goes away only once the keyboard is down (keyboardInset.js). */
+  --keyboard-reserve: 0px;
+
+  /* iOS moves the keyboard on a private spring, not on the 0.25s it reports.
+     These numbers are fitted to the keyboard itself: its top edge, frame by
+     frame, in a 60fps recording from an iPhone (Dec 27 2026; two opens and two
+     closes, under 1% off on average). The usual stand-in, 0.25s
+     cubic-bezier(0.38, 0.7, 0.125, 1), ran up to 13% ahead of the keyboard, so
+     a bar arrived first and showed a strip of page under it.
      One duration + one curve for the whole app — this is what makes every
-     surface move as a single piece with the keyboard. */
-  --keyboard-anim-duration: 0.25s;
-  --keyboard-anim-ease: cubic-bezier(0.38, 0.7, 0.125, 1);
+     surface move as a single piece with the keyboard. A copy for scrolling
+     lives in services/keyboardCurve.js. */
+  --keyboard-anim-duration: 0.37s;
+  --keyboard-anim-ease: cubic-bezier(0.29, 0.99, 0.39, 0.985);
 
   /* --keyboard-lift is deliberately NOT declared here — see .kb-lift below
      for why it has to be declared on the lifted element instead. */
@@ -497,10 +504,14 @@ body.keyboard-animating .kb-no-blur-while-animating {
    Only while the keyboard is up, so each page's resting bottom spacing is
    untouched; at that point the floating nav is hidden by the same body class,
    so this padding is the only clearance needed. !important + the extra
-   specificity are required to beat BottomNav.css's own !important rule. */
+   specificity are required to beat BottomNav.css's own !important rule.
+
+   In one step, never transitioned: it is empty room below the last item, so
+   nobody sees it arrive, and a transition here laid the whole page out again on
+   every frame of the slide, which is what made the bar above the keyboard
+   stutter. */
 body.keyboard-open .main-content {
-  padding-bottom: calc(var(--keyboard-inset) + 28px) !important;
-  transition: padding-bottom var(--keyboard-anim-duration) var(--keyboard-anim-ease);
+  padding-bottom: calc(var(--keyboard-reserve) + 28px) !important;
 }
 
 /* …except when the page inside is a .kb-viewport-fit shell. That page is
@@ -512,11 +523,10 @@ body.keyboard-open .main-content:has(.kb-viewport-fit, .kb-viewport-ride) {
   padding-bottom: 0 !important;
 }
 
-/* …and while a CenteredModal is open the page under the dim takes its
-   reserve in one step. Transitioned, it re-lays out on every frame of the
-   keyboard slide, behind the card the keyboard is moving. */
-body.keyboard-open:has(> .cm-overlay) .main-content {
-  transition: none;
+/* iOS draws the caret itself and moves it after the page, so while a bar rides
+   the keyboard the caret trailed below it. Hidden for the ride. */
+body.keyboard-animating .kb-lift :is(input, textarea) {
+  caret-color: transparent;
 }
 
 /* Give every field breathing room when it is scrolled into view, so a focused

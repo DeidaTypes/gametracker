@@ -32,13 +32,21 @@ function CommentComposer({
   const hasText = !!value.trim()
   const sendDisabled = disabled || posting || !hasText
 
+  // The field is disabled while the comment is sent, and iOS drops the keyboard
+  // for that without telling the page. Leaving the field first tells it, so the
+  // bar sets off with the keyboard.
+  const handleSubmit = (e) => {
+    if (!sendDisabled) inputRef?.current?.blur()
+    onSubmit?.(e)
+  }
+
   return (
     <KeyboardAwareView
       as="form"
       mode="composer"
       lift={liftActive}
       className="kb-composer-bar kb-composer-bar--seamless composer-bar cm-cmp"
-      onSubmit={onSubmit}
+      onSubmit={handleSubmit}
     >
       {editing && (
         <div className="composer__chip text-caption cm-cmp__chip">

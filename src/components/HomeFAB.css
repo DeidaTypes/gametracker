@@ -122,8 +122,10 @@ body[data-reduce-motion='true']:not([data-tab-shown='home']) .home-fab-root {
   background: var(--theme-line);
 }
 
+/* Silent: no tint and no shrink. On a tap the tint lasted two frames and read
+   as a flicker while the menu was already leaving. */
 .home-fab-menu__row:active {
-  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+  background: none;
   transform: none;
 }
 

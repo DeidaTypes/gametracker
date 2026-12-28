@@ -1,4 +1,6 @@
 import { Capacitor } from '@capacitor/core'
+import { KEYBOARD_MS, keyboardEase } from './keyboardCurve'
+import { holdContentForKeyboard } from '../motion/xMotion'
 
 /**
  * keyboardInset — the ONE source of truth for how much of the viewport the
@@ -15,6 +17,7 @@ import { Capacitor } from '@capacitor/core'
  *
  * What it publishes:
  *   --keyboard-inset  raw keyboard height in px (0 when closed)
+ *   --keyboard-reserve  the same, but kept until the keyboard is fully down
  *   body.keyboard-open       keyboard is up
  *   body.keyboard-animating   keyboard is mid show/hide transition
  *
@@ -111,7 +114,59 @@ function applyInset(inset) {
   if (next === currentInset) return
   currentInset = next
   document.documentElement.style.setProperty('--keyboard-inset', `${next}px`)
+  // Going down, the room under the page stays until the keyboard is gone
+  // (setKeyboardOpen): taking it away while it slides would move the page.
+  if (next > 0) setReserve(next)
   emit(next)
+}
+
+function setReserve(px) {
+  document.documentElement.style.setProperty('--keyboard-reserve', `${px}px`)
+}
+
+// ── The page on the way down ───────────────────────────────────────────────
+// Scrolled into the room under the page, the page has to come down with the
+// keyboard or it drops when that room goes. It is scrolled there on the
+// keyboard's curve; nothing is laid out.
+let restPadding = 0
+let rideFrame = 0
+
+function pageScroller() {
+  return document.querySelector('.main-content')
+}
+
+function stopRide() {
+  cancelAnimationFrame(rideFrame)
+  rideFrame = 0
+}
+
+function ridePageDown() {
+  stopRide()
+  const scroller = pageScroller()
+  // The thread screen eases its own room (MessagesThread.css).
+  if (!scroller || scroller.querySelector('.dm-thread')) return
+  const room = parseFloat(getComputedStyle(scroller).paddingBottom) - restPadding
+  if (!(room > 0)) return
+  const from = scroller.scrollTop
+  const over = from - (scroller.scrollHeight - room - scroller.clientHeight)
+  const by = Math.min(over, from)
+  if (by <= 0.5) return
+  const reduced =
+    document.body.getAttribute('data-reduce-motion') === 'true' ||
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (reduced) return
+  const startedAt = performance.now()
+  let last = from
+  const step = (now) => {
+    rideFrame = 0
+    // A finger, or a page scrolling to something it just added, takes over.
+    if (Math.abs(scroller.scrollTop - last) > 2) return
+    const t = Math.min(1, Math.max(0, (now - startedAt) / KEYBOARD_MS))
+    scroller.scrollTop = from - by * keyboardEase(t)
+    last = scroller.scrollTop
+    if (t < 1) rideFrame = requestAnimationFrame(step)
+  }
+  rideFrame = requestAnimationFrame(step)
 }
 
 function pageIsCovered() {
@@ -158,10 +213,25 @@ function setKeyboardOpen(open) {
   }
   if (keyboardVisible === open) return
   keyboardVisible = open
+  if (open) {
+    const scroller = pageScroller()
+    restPadding = scroller ? parseFloat(getComputedStyle(scroller).paddingBottom) || 0 : 0
+  } else {
+    stopRide()
+    setReserve(0)
+  }
   document.body.classList.toggle('keyboard-open', open)
 }
 
 let animatingTimer = 0
+let releaseContent = null
+
+/** Before anything that waits for the keyboard runs: it may need what was held. */
+function showHeldContent() {
+  releaseContent?.()
+  releaseContent = null
+}
+
 function setAnimating(active) {
   window.clearTimeout(animatingTimer)
   if (active) {
@@ -170,10 +240,12 @@ function setAnimating(active) {
     // cancelled keyboard transition can swallow those events.
     animatingTimer = window.setTimeout(() => {
       document.body.classList.remove('keyboard-animating')
+      showHeldContent()
       flushSettled()
     }, 600)
   } else {
     document.body.classList.remove('keyboard-animating')
+    showHeldContent()
     flushSettled()
   }
 }
@@ -363,6 +435,48 @@ export async function hideKeyboard() {
   }
 }
 
+// Height the keyboard had when a field was left, until iOS confirms it is
+// closing. 0 when nothing is pending.
+let leftAtHeight = 0
+
+/** Everything starts down. Runs once per close, whichever signal is first. */
+function startClosing() {
+  nativeKbHeight = 0
+  setAnimating(true)
+  if (currentInset > 0) {
+    ridePageDown()
+    showHeldContent()
+    releaseContent = holdContentForKeyboard()
+  }
+  applyInset(0)
+}
+
+/**
+ * Leaving the last field closes the keyboard, and the page knows it first:
+ * keyboardWillHide only gets here two or three frames after the keyboard has
+ * started down, so a bar that waits for it sets off late.
+ */
+function initEarlyClose() {
+  document.addEventListener('focusout', (e) => {
+    if (nativeKbHeight <= 0 || !isTypable(e.target) || isTypable(e.relatedTarget)) return
+    queueMicrotask(() => {
+      if (nativeKbHeight <= 0 || isTypable(document.activeElement)) return
+      leftAtHeight = nativeKbHeight
+      startClosing()
+    })
+  })
+  // Typing again before iOS let go: the keyboard never went, and no
+  // keyboardWillShow will say so.
+  document.addEventListener('focusin', (e) => {
+    if (leftAtHeight <= 0 || !isTypable(e.target)) return
+    nativeKbHeight = leftAtHeight
+    leftAtHeight = 0
+    stopRide()
+    setAnimating(true)
+    recompute()
+  })
+}
+
 /**
  * Start the single global listener set. Idempotent — safe to call more than
  * once. Called from main.jsx before React mounts so the variable always
@@ -376,6 +490,7 @@ export function initKeyboardInset() {
   document.documentElement.style.setProperty('--keyboard-inset', '0px')
 
   initKeyboardTapDismiss()
+  initEarlyClose()
 
   const vv = window.visualViewport
   if (vv) {
@@ -397,6 +512,8 @@ export function initKeyboardInset() {
       await Keyboard.setAccessoryBarVisible({ isVisible: false })
 
       await Keyboard.addListener('keyboardWillShow', (info) => {
+        leftAtHeight = 0
+        stopRide()
         nativeKbHeight = (info && info.keyboardHeight) || 0
         setKeyboardOpen(true)
         setAnimating(true)
@@ -415,12 +532,12 @@ export function initKeyboardInset() {
         // visualViewport event fired during the dismiss animation would hit
         // the `nativeKbHeight > 0` branch in recompute() and slam the inset
         // back to full height — the composer would bounce up, then drop.
-        nativeKbHeight = 0
-        setAnimating(true)
-        applyInset(0)
+        leftAtHeight = 0
+        startClosing()
       })
 
       await Keyboard.addListener('keyboardDidHide', () => {
+        leftAtHeight = 0
         nativeKbHeight = 0
         setKeyboardOpen(false)
         setAnimating(false)

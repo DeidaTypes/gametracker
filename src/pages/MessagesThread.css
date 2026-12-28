@@ -227,6 +227,8 @@
    app-wide rule adds 28pt more, which showed as extra empty page here. */
 body.keyboard-open .main-content:has(.dm-thread) {
   padding-bottom: var(--keyboard-inset) !important;
+  /* Eased here only: the thread is stuck to its end and rides on this. */
+  transition: padding-bottom var(--keyboard-anim-duration) var(--keyboard-anim-ease);
 }
 
 /* Skeleton bubbles use the real bubble height and radius so nothing jumps

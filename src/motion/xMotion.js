@@ -234,6 +234,8 @@ export function sheetDragEnd(onClose) {
 /* ------------------------------------------------------------------ */
 
 let holding = false
+// 'slide', or 'keyboard' while one is closing (holdContentForKeyboard).
+let holdOwner = ''
 let holdTimer = 0
 const queued = []
 
@@ -245,8 +247,10 @@ function flush() {
 }
 
 export function beginContentHold() {
-  if (holding) return
+  if (holding && holdOwner === 'slide') return
+  clearTimeout(holdTimer)
   holding = true
+  holdOwner = 'slide'
   // The slide itself is MOTION_MS (the longest page slide), but it starts a
   // frame later (and a button-back waits two frames for layout). Hold through
   // that, and no longer — a second navigation must not stack another full slide.
@@ -277,6 +281,23 @@ export function endContentHold() {
   if (!holding && queued.length === 0) return
   holding = false
   flush()
+}
+
+/**
+ * The same hold while the keyboard closes: a comment that has just been sent
+ * comes back in the middle of it, and drawing it there makes the bar riding the
+ * keyboard stutter. Returns the release. A slide that starts meanwhile takes
+ * the hold over, and then the release does nothing.
+ */
+export function holdContentForKeyboard(maxMs = 600) {
+  if (holding) return () => {}
+  holding = true
+  holdOwner = 'keyboard'
+  const release = () => {
+    if (holding && holdOwner === 'keyboard') endContentHold()
+  }
+  holdTimer = setTimeout(release, maxMs)
+  return release
 }
 
 /**

@@ -1,4 +1,5 @@
 import { getKeyboardInset, subscribeKeyboardInset, whenKeyboardSettled } from '../services/keyboardInset'
+import { KEYBOARD_MS, keyboardEase } from '../services/keyboardCurve'
 
 /**
  * keepAboveKeyboard — bring a field that lives inside the page up to sit just
@@ -12,24 +13,7 @@ import { getKeyboardInset, subscribeKeyboardInset, whenKeyboardSettled } from '.
  * frame, for when it has just grown a line. `stop()` lets go of it.
  */
 
-const DURATION_MS = 250
 const GAP_PX = 12
-
-/** cubic-bezier(0.38, 0.7, 0.125, 1): --keyboard-anim-ease. */
-function keyboardEase(x) {
-  if (x <= 0) return 0
-  if (x >= 1) return 1
-  const at = (t, a, b) => 3 * a * t * (1 - t) ** 2 + 3 * b * t ** 2 * (1 - t) + t ** 3
-  let lo = 0
-  let hi = 1
-  let t = x
-  for (let i = 0; i < 18; i += 1) {
-    if (at(t, 0.38, 0.125) < x) lo = t
-    else hi = t
-    t = (lo + hi) / 2
-  }
-  return at(t, 0.7, 1)
-}
 
 function reducedMotion() {
   return (
@@ -71,7 +55,7 @@ export function keepAboveKeyboard(el, { gap = GAP_PX } = {}) {
     }
     const startedAt = performance.now()
     const step = (now) => {
-      const t = Math.min(1, (now - startedAt) / DURATION_MS)
+      const t = Math.min(1, (now - startedAt) / KEYBOARD_MS)
       scroller.scrollTop = from + by * keyboardEase(t)
       frame = t < 1 && !stopped ? window.requestAnimationFrame(step) : 0
     }

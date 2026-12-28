@@ -809,10 +809,13 @@ function ReviewComments() {
       setReplyTo(null)
       const createdId = created?.id
       if (createdId) {
-        window.requestAnimationFrame(() => {
+        // The new comment is drawn once the keyboard is down.
+        whenKeyboardSettled(() => {
           window.requestAnimationFrame(() => {
-            const el = document.querySelector(`[data-comment-id="${CSS.escape(String(createdId))}"]`)
-            if (el) scrollAboveComposer(el)
+            window.requestAnimationFrame(() => {
+              const el = document.querySelector(`[data-comment-id="${CSS.escape(String(createdId))}"]`)
+              if (el) scrollAboveComposer(el)
+            })
           })
         })
       }
