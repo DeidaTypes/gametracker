@@ -484,14 +484,12 @@ private final class KeyboardRide {
     private struct Bar {
         let frame: CGRect
         let color: UIColor
-        let fade: Bool
         /// open: how much of the keyboard's height the bar does not travel.
         let rest: CGFloat
         /// close: how far it is above its resting place.
         let lift: CGFloat
     }
 
-    private static let fadeHeight: CGFloat = 28
     private static let tailHeight: CGFloat = 700
     /// Longest the picture may outlive its animation if the page never answers.
     private static let failsafe: TimeInterval = 1.2
@@ -574,7 +572,6 @@ private final class KeyboardRide {
         return Bar(
             frame: CGRect(x: x, y: y, width: width, height: height),
             color: color,
-            fade: (message["fade"] as? NSNumber)?.boolValue ?? false,
             rest: number(message["rest"]) ?? 0,
             lift: number(message["lift"]) ?? 0
         )
@@ -610,13 +607,6 @@ private final class KeyboardRide {
         let tail = UIView(frame: CGRect(x: 0, y: bar.frame.height - 1, width: bar.frame.width, height: Self.tailHeight))
         tail.backgroundColor = bar.color
         holder.addSubview(tail)
-
-        if bar.fade {
-            let fade = CAGradientLayer()
-            fade.frame = CGRect(x: 0, y: -Self.fadeHeight, width: bar.frame.width, height: Self.fadeHeight)
-            fade.colors = [bar.color.withAlphaComponent(0).cgColor, bar.color.cgColor]
-            holder.layer.addSublayer(fade)
-        }
 
         let clip = UIView(frame: CGRect(origin: .zero, size: bar.frame.size))
         clip.clipsToBounds = true

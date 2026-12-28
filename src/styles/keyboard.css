@@ -251,8 +251,9 @@ body.keyboard-open {
 
    The bar is the page's own color all the way to the bottom of the screen:
    bottom: 0, with the home-indicator inset folded into its padding instead
-   of leaving a strip of page showing under it. A short fade above it
-   replaces the hairline.
+   of leaving a strip of page showing under it. Nothing above
+   it, no hairline and no fade: the picture that rides the keyboard would
+   draw a second fade over the bar's own and flicker as it hands over.
 
    Lift math is the shared .kb-lift (keyboard height minus the safe-area
    inset, since nav is hidden on these screens). The safe-area padding
@@ -271,17 +272,6 @@ body.keyboard-open {
   .kb-composer-bar.kb-composer-bar--seamless.composer-bar {
     padding-inline: var(--page-padding-desktop);
   }
-}
-
-.kb-composer-bar--seamless::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 100%;
-  height: 28px;
-  background: linear-gradient(to bottom, transparent, var(--theme-base));
-  pointer-events: none;
 }
 
 .kb-composer-bar--seamless .composer__shell {

@@ -66,7 +66,6 @@ function describeBar(field) {
     width: rect.width,
     height: rect.height,
     color: rgba.slice(0, 3),
-    fade: getComputedStyle(bar, '::before').content !== 'none',
     lift: Math.max(0, window.innerHeight - rect.bottom),
     // The bar reaches the bottom of the screen, home indicator included, and
     // that part goes behind the keyboard. The thread's bar keeps 8 of it.

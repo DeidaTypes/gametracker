@@ -814,11 +814,6 @@ button.dm-quote {
   );
 }
 
-/* A hairline above the bar replaces the soft fade. */
-.kb-composer-bar--seamless.dm-thread__composer::before {
-  content: none;
-}
-
 .kb-composer-bar--seamless.dm-thread__composer .composer__shell {
   min-height: var(--dm-field-h);
   padding: var(--space-4) var(--space-4) var(--space-4) var(--space-16);
