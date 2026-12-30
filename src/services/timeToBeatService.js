@@ -60,52 +60,27 @@ function lsSet(igdbGameId, data) {
 
 // ── Core fetch ────────────────────────────────────────────────────────────────
 
-function toTimeToBeat(row) {
+async function fetchFromIgdb(igdbGameId) {
+  const query = `fields hastily, normally, completely, count;
+where game_id = ${igdbGameId};
+limit 1;`
+
+  // Loaded lazily so isPlausibleTimeToBeat stays importable under plain
+  // `node --test` (igdb.js pulls in browser-only modules).
+  const { igdbRequest } = await import('./igdb')
+  const rows = await igdbRequest('game_time_to_beats', query)
+
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return null
+  }
+
+  const row = rows[0]
   return {
     hastilySeconds: typeof row.hastily === 'number' ? row.hastily : null,
     normallySeconds: typeof row.normally === 'number' ? row.normally : null,
     completelySeconds: typeof row.completely === 'number' ? row.completely : null,
     count: typeof row.count === 'number' ? row.count : 0,
   }
-}
-
-/** One request for any number of games. Map of game id → entry; a game IGDB
- *  has no entry for is simply absent. */
-async function fetchFromIgdb(ids) {
-  const query = `fields game_id, hastily, normally, completely, count;
-where game_id = (${ids.join(',')});
-limit ${ids.length};`
-
-  // Loaded lazily so isPlausibleTimeToBeat stays importable under plain
-  // `node --test` (igdb.js pulls in browser-only modules).
-  const { igdbRequest } = await import('./igdb')
-  const rows = await igdbRequest('game_time_to_beats', query)
-  const found = new Map()
-  if (Array.isArray(rows)) rows.forEach((row) => found.set(Number(row.game_id), toTimeToBeat(row)))
-  return found
-}
-
-/** Caches the result for `id` and shares the request while it is running. */
-function track(id, request) {
-  const promise = request
-    .then((data) => {
-      if (data === null && import.meta.env.DEV) {
-        console.warn(`[timeToBeat] no IGDB entry for game ${id} (null result)`)
-      }
-      memCache.set(id, { data, expiresAt: Date.now() + MEM_TTL_MS })
-      lsSet(id, data)
-      return data
-    })
-    .catch((err) => {
-      console.error(`[timeToBeat] fetch failed for game ${id}:`, err.message ?? err)
-      return null
-    })
-    .finally(() => {
-      inflight.delete(id)
-    })
-
-  inflight.set(id, promise)
-  return promise
 }
 
 // ── Public API ────────────────────────────────────────────────────────────────
@@ -171,20 +146,25 @@ export async function getTimeToBeat(igdbGameId) {
     return inflight.get(id)
   }
 
-  return track(id, fetchFromIgdb([id]).then((found) => found.get(id) ?? null))
-}
+  const promise = fetchFromIgdb(id)
+    .then((data) => {
+      if (data === null && import.meta.env.DEV) {
+        console.warn(`[timeToBeat] no IGDB entry for game ${id} (null result)`)
+      }
+      memCache.set(id, { data, expiresAt: Date.now() + MEM_TTL_MS })
+      lsSet(id, data)
+      return data
+    })
+    .catch((err) => {
+      console.error(`[timeToBeat] fetch failed for game ${id}:`, err.message ?? err)
+      return null
+    })
+    .finally(() => {
+      inflight.delete(id)
+    })
 
-/**
- * Reads time to beat for several games in one request, for games whose page
- * has not been opened yet (gameWarm.js). Games already cached are skipped.
- */
-export function warmTimeToBeat(ids) {
-  const need = [...new Set((ids || []).map(Number))].filter(
-    (id) => id && getCachedTimeToBeatSync(id) === undefined && !inflight.has(id)
-  )
-  if (!need.length) return
-  const batch = fetchFromIgdb(need)
-  need.forEach((id) => track(id, batch.then((found) => found.get(id) ?? null)))
+  inflight.set(id, promise)
+  return promise
 }
 
 /**

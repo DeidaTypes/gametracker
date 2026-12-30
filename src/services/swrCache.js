@@ -186,6 +186,16 @@ export function peekSWR(key) {
   return entry.data
 }
 
+/**
+ * Whether `key` holds a value or a request, without counting as a use of it.
+ * For code that only wants to know (gameWarm.js asks on every cover render,
+ * and a peek there would keep pushing real pages out of the cache).
+ */
+export function hasSWR(key) {
+  const entry = store.get(key)
+  return !!entry && (entry.data !== undefined || !!entry.promise)
+}
+
 /** True when the entry is inside its TTL and not marked stale. */
 export function isSWRFresh(key) {
   return isFresh(store.get(key))

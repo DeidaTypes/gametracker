@@ -110,6 +110,11 @@ function extractCoverUrl(game) {
   return null
 }
 
+/** True while no IGDB request is in the air (gameWarm.js reads ahead only then). */
+export function isIgdbIdle() {
+  return inflightRequests.size === 0
+}
+
 export async function igdbRequest(endpoint, query) {
   const cacheKey = `${RESPONSE_CACHE_VERSION}::${endpoint}::${query}`
 
@@ -1419,7 +1424,8 @@ where id = ${gameId};`
 
 /**
  * Full game-page records for several games in one request (gameWarm.js).
- * Returns a Map of id → the same shape getGameById gives.
+ * Returns a Map of id → the same shape getGameById gives. Rejects if the
+ * request fails; the caller reads ahead and has nothing to fall back to.
  */
 export async function getGameDetailsByIds(ids) {
   const wanted = [...new Set((ids || []).map(Number).filter((id) => Number.isInteger(id) && id > 0))]

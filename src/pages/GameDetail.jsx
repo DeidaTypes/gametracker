@@ -44,7 +44,7 @@ import Avatar from '../components/Avatar'
 import { showToast } from '../components/Toast'
 import { APP_RESUMED_EVENT, isLongAbsence } from '../hooks/useAppResume'
 import { getSWR, peekSWR } from '../services/swrCache'
-import { GAME_TTL_MS, gameKey } from '../services/gameWarm'
+import { GAME_TTL_MS, gameKey, peekWarmGame } from '../services/gameWarm'
 import { useCachedResource } from '../hooks/useCachedResource'
 import GameDetailQuestionsRow from '../components/GameDetailQuestionsRow'
 import GameDetailPostsRow from '../components/GameDetailPostsRow'
@@ -288,7 +288,8 @@ function GameDetail() {
   // Seed from the shared cache so reopening a game the user just backed out
   // of renders the hero, title and metadata immediately rather than showing
   // a skeleton while we re-confirm details that have not changed.
-  const cachedGame = peekSWR(gameKey(gameId))
+  // …or from the copy read ahead while its cover was on screen (gameWarm.js).
+  const cachedGame = peekSWR(gameKey(gameId)) ?? peekWarmGame(gameId)
   // The "game stub" — title, year, developer, cover — that whichever grid/
   // card/row the user just tapped already had on screen and passed through
   // via router state (see src/utils/gameNavStub.js). getGameNavStub() safely
@@ -457,7 +458,7 @@ function GameDetail() {
     async function fetchGame() {
       let placeholder = false
       try {
-        const warm = peekSWR(gameKey(gameId))
+        const warm = peekSWR(gameKey(gameId)) ?? peekWarmGame(gameId)
         // A warm game revalidates behind the already-rendered page; only a
         // cold one is allowed to blank the screen out to a skeleton.
         if (warm === undefined) setLoading(true)
@@ -466,7 +467,8 @@ function GameDetail() {
         // so a peek afterwards would always look warm.
         placeholder = warm === undefined && !navStub
 
-        const gameData = await getSWR(gameKey(gameId), () => getGameById(gameId), {
+        // A copy read ahead becomes this page's cache entry; no request.
+        const gameData = await getSWR(gameKey(gameId), async () => peekWarmGame(gameId) ?? getGameById(gameId), {
           ttlMs: GAME_TTL_MS,
         })
         if (cancelled) return

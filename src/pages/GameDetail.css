@@ -185,6 +185,10 @@ html[data-app-theme="paper"] .gd-hero::after {
       transparent 25%,
       transparent 95%
     );
+  /* The vignette is still 45% black where this box ends, which drew a line
+     across the page below the hero. Faded out like the two layers under it. */
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 42%, transparent 92%);
+          mask-image: linear-gradient(to bottom, #000 0%, #000 42%, transparent 92%);
   z-index: 2;
   pointer-events: none;
 }
