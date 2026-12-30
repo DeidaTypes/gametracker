@@ -242,7 +242,7 @@ function LazyScreen({ children }) {
  */
 const EXIT_SAFETY_BUFFER_MS = 100
 const TRAVEL_MS = { push: MOTION.push, pop: MOTION.back, tab: MOTION.tabIn }
-const EXIT_SAFETY_MS = MOTION.push + EXIT_SAFETY_BUFFER_MS
+const EXIT_SAFETY_MS = Math.max(MOTION.push, MOTION.back) + EXIT_SAFETY_BUFFER_MS
 // Must exceed BACK_EXIT_ANIM_MS (defer + settle) so the layer isn't torn down mid-slide.
 const BACK_EXIT_SAFETY_MS = BACK_EXIT_ANIM_MS + EXIT_SAFETY_BUFFER_MS
 

@@ -11,10 +11,10 @@
  */
 
 export const MOTION = {
-  // A page pushed or popped (route stack, edge swipe, back button). Same
-  // `move` curve as a native iPhone push: it is ~95% done at 45% of its time,
-  // so anything shorter reads as a snap. Mirrors --motion-push / --motion-back.
-  push: 500,
+  // A page pushed or popped (route stack, edge swipe, back button). Mirrors
+  // --motion-push / --motion-back. The push runs on --ease-enter (theme.css),
+  // which spends its whole time moving; the back keeps `move` and its long tail.
+  push: 320,
   back: 440, // pop slide: the back button and an edge-swipe release settle
   // Everything else that "slides" (onboarding steps, Q&A cards, poll bars, the
   // tab nudge) keeps its own, shorter timing. Not a navigation duration: use
@@ -79,8 +79,8 @@ export const EASE_CSS = {
   leave: 'cubic-bezier(0.4, 0, 1, 1)',
 }
 
-/** The push slide. Timers that must outlast a page transition derive from this. */
-export const MOTION_MS = MOTION.push
+/** The longest page slide. Timers that must outlast a page transition derive from this. */
+export const MOTION_MS = Math.max(MOTION.push, MOTION.back)
 export const SHEET_DISMISS_Y = 80
 export const SHEET_DISMISS_V = 500
 

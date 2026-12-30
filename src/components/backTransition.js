@@ -71,9 +71,8 @@ const PARALLAX = 0.3
 // Dim over the screen underneath, at rest (covered). Fades to 0 as it returns.
 const DIM_OPACITY = 0.12
 
-// Settle duration and easing: the `move` curve, MOTION.back (440ms). A little
-// shorter than a push (MOTION.push, 500ms), as on iOS. The swipe release, the
-// swipe cancel and the back button all settle on this one value.
+// Settle duration and easing: the `move` curve, MOTION.back (440ms). The swipe
+// release, the swipe cancel and the back button all settle on this one value.
 const BACK_SETTLE_MS = MOTION.back
 // Button backs defer settleTo by two rAFs so `.route-layer--exiting` commits
 // first; budget that wait when sizing AnimatedRoutes' exit safety timer.

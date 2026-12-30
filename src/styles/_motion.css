@@ -93,8 +93,8 @@
 }
 
 /* DRAW FIRST, THEN MOVE (startMotion in App.jsx). `data-go` starts the slide
-   two frames after the layers exist, on the app's one movement curve
-   (--ease-move), the same as the back slide.
+   two frames after the layers exist. A push runs on --ease-enter, which
+   starts gently; a live pop on --ease-move.
 
    The pushed page is drawn where it will end up, behind the page that is
    leaving, and only then sent to the right edge to slide in. Parked off
@@ -118,7 +118,7 @@
 .route-stack--pop > .route-dim { opacity: var(--motion-dim); }
 
 .route-stack--push[data-go] > .route-layer--under {
-  transition: transform var(--motion-push) var(--ease-move);
+  transition: transform var(--motion-push) var(--ease-enter);
 }
 
 @keyframes route-push-in {
@@ -127,7 +127,7 @@
 }
 
 .route-stack--push[data-go] > .route-dim {
-  transition: opacity var(--motion-push) var(--ease-move);
+  transition: opacity var(--motion-push) var(--ease-enter);
 }
 
 .route-stack--pop[data-go] > .route-layer--front,
@@ -141,7 +141,7 @@
 
 .route-stack--push[data-go] > .route-layer--front {
   z-index: 3;
-  animation: route-push-in var(--motion-push) var(--ease-move) both;
+  animation: route-push-in var(--motion-push) var(--ease-enter) both;
 }
 .route-stack--push[data-go] > .route-layer--under { transform: translate3d(-30%, 0, 0); }
 .route-stack--push[data-go] > .route-dim { opacity: var(--motion-dim); }
