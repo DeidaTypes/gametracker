@@ -19,6 +19,7 @@ import { fetchWithTimeout } from '../utils/fetchWithTimeout'
 import { buildWhyLine } from './swipeService'
 import { coverUrl, IGDB_COVER_TOKENS, rewriteCoverToken } from './igdbImage'
 import { buildNameMatchClause, cleanTerm, looserTokens } from './searchNormalize'
+import { primeStoreLinks } from './storeLinks'
 
 // IGDB documents a soft cap of ~4 requests/second per Twitch app token with
 // bursts of up to 8 in-flight. We sit well under that with the per-batch
@@ -1404,9 +1405,26 @@ limit ${limit};`
   }
 }
 
-const GAME_DETAIL_FIELDS = 'fields name, cover.image_id, genres.name, rating, summary, involved_companies.company.name, involved_companies.developer, involved_companies.publisher, platforms.name, screenshots.url, first_release_date, websites.url, videos.video_id, themes.name, player_perspectives.name, game_modes.name, keywords.name, similar_games;'
+const GAME_DETAIL_FIELDS = 'fields name, cover.image_id, genres.name, rating, summary, involved_companies.company.name, involved_companies.developer, involved_companies.publisher, platforms.name, screenshots.url, first_release_date, websites.url, websites.type, external_games.uid, external_games.external_game_source, external_games.url, videos.video_id, themes.name, player_perspectives.name, game_modes.name, keywords.name, similar_games;'
 
-export async function getGameById(gameId) {
+const detailFlights = new Map()
+
+/** Settles when a game-page request already in the air for this id is done. */
+export function whenGameDetail(gameId) {
+  return detailFlights.get(Number(gameId)) || Promise.resolve()
+}
+
+export function getGameById(gameId) {
+  const flight = fetchGameById(gameId)
+  const id = Number(gameId)
+  const settled = flight.then(() => {}, () => {}).finally(() => {
+    if (detailFlights.get(id) === settled) detailFlights.delete(id)
+  })
+  detailFlights.set(id, settled)
+  return flight
+}
+
+async function fetchGameById(gameId) {
   const query = `${GAME_DETAIL_FIELDS}
 where id = ${gameId};`
 
@@ -1415,6 +1433,8 @@ where id = ${gameId};`
     if (games.length === 0) {
       throw new Error('Game not found')
     }
+    // Where to buy reads the same row: no second request for it.
+    primeStoreLinks(games[0])
     return formatGameDetails(games[0])
   } catch (error) {
     console.error('Error in getGameById:', error)
@@ -1434,6 +1454,7 @@ export async function getGameDetailsByIds(ids) {
 where id = (${wanted.join(',')});
 limit ${wanted.length};`
   const games = await igdbRequest('games', query)
+  games.forEach(primeStoreLinks)
   return new Map(games.map((game) => [game.id, formatGameDetails(game)]))
 }
 

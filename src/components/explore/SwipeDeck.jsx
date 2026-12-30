@@ -23,6 +23,7 @@ import { hapticImpact } from '../../utils/haptics'
 import { getGameNavStub } from '../../utils/gameNavStub'
 import { prefetchNextSwipeCovers } from '../../utils/swipeCoverPrefetch'
 import { imageIdFromCoverUrl } from '../../services/igdbImage'
+import { noteCover } from '../../services/gameWarm'
 import './SwipeDeck.css'
 
 // sessionStorage key used to preserve deck state when the user taps a card
@@ -455,6 +456,9 @@ export function SwipeDeck() {
     if (pool === null || pool.length === 0) return
     if (currentIdx >= pool.length) return
     prefetchNextSwipeCovers(coverPrefetchRef, pool, currentIdx)
+    // The card on top is the one that gets tapped: have its page ready.
+    noteCover(pool[currentIdx]?.id)
+    noteCover(pool[currentIdx + 1]?.id)
   }, [pool, currentIdx])
 
   const handleRetryRefill = useCallback(() => {

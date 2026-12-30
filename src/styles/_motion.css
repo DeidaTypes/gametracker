@@ -92,19 +92,15 @@
   box-shadow: var(--shadow-page-edge);
 }
 
-/* DRAW FIRST, THEN MOVE (startMotion in App.jsx). Both layers are put on
-   screen at the slide's first position, already layers of their own, and are
-   drawn there. `data-go` then gives each its final position, and the browser
-   runs the change as a transition.
+/* DRAW FIRST, THEN MOVE (startMotion in App.jsx). `data-go` starts the slide
+   two frames after the layers exist, on the app's one movement curve
+   (--ease-move), the same as the back slide.
 
-   A transition, not a keyframe animation held paused. For a few days it was
-   the latter, with a two-part curve. On the phone that read as abrupt, with
-   poor frames, while the back slide (a transition, backTransition.js) stayed
-   smooth. The push now moves the way the back does: same mechanism, same
-   curve (--ease-move), which is also what the push was when it felt right.
-
-   The page starts one pixel inside the screen: with nothing visible the
-   webview can skip drawing it, and it then appeared already on its way. */
+   The pushed page is drawn where it will end up, behind the page that is
+   leaving, and only then sent to the right edge to slide in. Parked off
+   screen with one pixel showing, the webview drew little of it, and the
+   slide's first frames were spent drawing: recordings showed the page
+   appearing already 17% across. Covered, it is fully drawn before it moves. */
 .route-stack--push > .route-layer--front,
 .route-stack--push > .route-layer--under,
 .route-stack--pop > .route-layer--front,
@@ -114,16 +110,20 @@
   backface-visibility: hidden;
 }
 
-.route-stack--push > .route-layer--front { transform: translate3d(calc(100% - 1px), 0, 0); }
+.route-stack--push > .route-layer--front { transform: translate3d(0, 0, 0); z-index: 0; }
 .route-stack--push > .route-layer--under { transform: translate3d(0, 0, 0); }
 .route-stack--push > .route-dim { opacity: 0; }
 .route-stack--pop > .route-layer--front { transform: translate3d(0, 0, 0); }
 .route-stack--pop > .route-layer--under { transform: translate3d(-30%, 0, 0); }
 .route-stack--pop > .route-dim { opacity: var(--motion-dim); }
 
-.route-stack--push[data-go] > .route-layer--front,
 .route-stack--push[data-go] > .route-layer--under {
   transition: transform var(--motion-push) var(--ease-move);
+}
+
+@keyframes route-push-in {
+  from { transform: translate3d(100%, 0, 0); }
+  to { transform: translate3d(0, 0, 0); }
 }
 
 .route-stack--push[data-go] > .route-dim {
@@ -139,7 +139,10 @@
   transition: opacity var(--motion-back) var(--ease-move);
 }
 
-.route-stack--push[data-go] > .route-layer--front { transform: translate3d(0, 0, 0); }
+.route-stack--push[data-go] > .route-layer--front {
+  z-index: 3;
+  animation: route-push-in var(--motion-push) var(--ease-move) both;
+}
 .route-stack--push[data-go] > .route-layer--under { transform: translate3d(-30%, 0, 0); }
 .route-stack--push[data-go] > .route-dim { opacity: var(--motion-dim); }
 .route-stack--pop[data-go] > .route-layer--front { transform: translate3d(100%, 0, 0); }

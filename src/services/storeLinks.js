@@ -206,7 +206,10 @@ export async function getStoreLinks(gameId) {
 
   const flight = (async () => {
     try {
-      const { igdbRequest } = await import('./igdb')
+      const { igdbRequest, whenGameDetail } = await import('./igdb')
+      // The game page asks for the same row; use it when it is on its way.
+      await whenGameDetail(id)
+      if (linkCache.has(id)) return linkCache.get(id)
       const query = `fields ${FIELDS};\nwhere id = ${id};`
       const games = await igdbRequest('games', query)
       if (!Array.isArray(games)) return []
@@ -222,6 +225,20 @@ export async function getStoreLinks(gameId) {
 
   linkFlight.set(id, flight)
   return flight
+}
+
+/** A games row that carries the store fields (the game page's own request). */
+export function primeStoreLinks(game) {
+  const id = gameIdNumber(game?.id)
+  if (id == null || linkCache.has(id)) return
+  linkCache.set(id, storeLinksFromGame(game))
+}
+
+/** Ordered rows without a request, when both halves are already known. */
+export function peekOrderedStoreLinks(gameId) {
+  const id = gameIdNumber(gameId)
+  if (id == null || !linkCache.has(id) || myPlatformsCache === null) return undefined
+  return orderStoreLinks(linkCache.get(id), myPlatformsCache)
 }
 
 /**

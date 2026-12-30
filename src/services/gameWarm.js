@@ -32,7 +32,7 @@ export function gameKey(gameId) {
   return `game:${gameId}`
 }
 
-const SETTLE_MS = 600
+const SETTLE_MS = 250
 const BATCH = 10
 const BETWEEN_MS = 3000
 const BUSY_RETRY_MS = 700

@@ -3,6 +3,7 @@ import ReservedSlot from './ReservedSlot'
 import { Arrive } from './motion/ContentSwap'
 import {
   getStoreLinks,
+  peekOrderedStoreLinks,
   getMyPlatforms,
   orderStoreLinks,
   summarizeStoreLinks,
@@ -89,7 +90,7 @@ export default function WhereToBuy({ gameId }) {
   const { reduced } = useMotionPreference()
   const [open, setOpen] = useState(readOpenPref)
   const cacheKey = storesCacheKey(gameId)
-  const cachedRows = cacheKey ? peekSWR(cacheKey) : undefined
+  const cachedRows = cacheKey ? peekSWR(cacheKey) ?? peekOrderedStoreLinks(gameId) : undefined
   const [rows, setRows] = useState(() => (Array.isArray(cachedRows) ? cachedRows : []))
   const [loading, setLoading] = useState(() => cacheKey != null && cachedRows === undefined)
 
@@ -100,7 +101,7 @@ export default function WhereToBuy({ gameId }) {
       return undefined
     }
     let cancelled = false
-    const painted = Array.isArray(peekSWR(cacheKey))
+    const painted = Array.isArray(peekSWR(cacheKey) ?? peekOrderedStoreLinks(gameId))
     const apply = (next) => {
       if (cancelled || !Array.isArray(next)) return
       // A warm peek is already on the first frame. A later write waits
