@@ -1399,8 +1399,10 @@ limit ${limit};`
   }
 }
 
+const GAME_DETAIL_FIELDS = 'fields name, cover.image_id, genres.name, rating, summary, involved_companies.company.name, involved_companies.developer, involved_companies.publisher, platforms.name, screenshots.url, first_release_date, websites.url, videos.video_id, themes.name, player_perspectives.name, game_modes.name, keywords.name, similar_games;'
+
 export async function getGameById(gameId) {
-  const query = `fields name, cover.image_id, genres.name, rating, summary, involved_companies.company.name, involved_companies.developer, involved_companies.publisher, platforms.name, screenshots.url, first_release_date, websites.url, videos.video_id, themes.name, player_perspectives.name, game_modes.name, keywords.name, similar_games;
+  const query = `${GAME_DETAIL_FIELDS}
 where id = ${gameId};`
 
   try {
@@ -1413,6 +1415,20 @@ where id = ${gameId};`
     console.error('Error in getGameById:', error)
     throw error
   }
+}
+
+/**
+ * Full game-page records for several games in one request (gameWarm.js).
+ * Returns a Map of id → the same shape getGameById gives.
+ */
+export async function getGameDetailsByIds(ids) {
+  const wanted = [...new Set((ids || []).map(Number).filter((id) => Number.isInteger(id) && id > 0))]
+  if (!wanted.length) return new Map()
+  const query = `${GAME_DETAIL_FIELDS}
+where id = (${wanted.join(',')});
+limit ${wanted.length};`
+  const games = await igdbRequest('games', query)
+  return new Map(games.map((game) => [game.id, formatGameDetails(game)]))
 }
 
 /**

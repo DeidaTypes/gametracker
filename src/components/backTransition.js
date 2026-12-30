@@ -64,6 +64,7 @@
 import './backTransition.css'
 import { MOTION } from '../motion/xMotion'
 import { buildTwin, copyChrome, holdChrome, releaseChrome } from '../motion/chromeTwin'
+import { isNavAway } from '../hooks/useHideNav'
 
 // Fraction of the viewport the previous screen sits to the left while covered.
 const PARALLAX = 0.3
@@ -460,7 +461,7 @@ function placeSnapshot(win, snap) {
 
 /** The tab bar and + button come back as part of the page underneath. */
 function placeChrome(win, snap) {
-  const twin = buildTwin(snap.chrome)
+  const twin = buildTwin(snap.chrome, { nav: isNavAway() })
   if (twin) win.appendChild(twin)
 }
 
@@ -528,6 +529,16 @@ function ownReveal({ win, dim, snap, slideTarget, width, flush }) {
     settleEndHandler: null,
   }
   holdChrome('back', win.querySelector(':scope > .chrome-twin'))
+  // The page leaving shows the tab bar and the one coming back hides it: the
+  // bar leaves with its page instead of sitting on the other until landing.
+  if (slideTarget && snap?.navHidden && !isNavAway()) {
+    // Only if it is up right now: scrolling down a page puts it away.
+    const twin = buildTwin({ nav: copyChrome().nav })
+    if (twin) {
+      slideTarget.appendChild(twin)
+      holdChrome('back', twin)
+    }
+  }
   if (slideTarget) {
     // How far the page has been scrolled: where the screen starts, measured
     // from the top of the page. A moving page carries its fixed elements with

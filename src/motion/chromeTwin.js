@@ -3,15 +3,15 @@
  *
  * Both are fixed above everything, so while a page slid in over Home they hung
  * on top of it, fading, and on the way back they only came up after Home had
- * landed. On an iPhone they belong to the screen underneath: the new page
- * covers them, and they are already there when it leaves.
+ * landed. On an iPhone they belong to a screen: a page that hides the tab bar
+ * covers it on the way in, and a page that shows it brings it along.
  *
  * They cannot be moved into the page (they outlive it), so for the length of a
  * slide a still copy sits in the moving page and the live ones are hidden. The
  * swap is one frame, copy and original in the same place, no transition.
  *
- *   push  App.jsx puts the copy in the outgoing layer, and drops it on landing
- *   back  backTransition.js puts it in the reveal, and drops it with the reveal
+ *   push  App.jsx puts the copy in the layer that owns it, and drops it on landing
+ *   back  backTransition.js puts it in the reveal or the page leaving
  */
 
 const holders = new Map()
@@ -46,12 +46,19 @@ export function copyChrome() {
   return copy
 }
 
+/** The tab bar as it stands at rest, for a page that is about to show it. */
+export function liveNavCopy() {
+  const nav = document.querySelector('.app > .bottom-nav')
+  return nav && !nav.matches('.bottom-nav--hidden') ? still(nav) : null
+}
+
 /**
- * The element to put in the moving page, or null. The tab bar goes along only
- * when the page on top hides it; otherwise the live one stays up over both.
+ * The element to put in the moving page, or null. The tab bar belongs to the
+ * page that shows it, so it travels only when the other page hides it
+ * (`nav`); when both show it, the live one stays up over both.
  */
-export function buildTwin(copy) {
-  const nav = document.body.classList.contains('nav-hidden') ? copy?.nav : null
+export function buildTwin(copy, { nav: withNav = true } = {}) {
+  const nav = withNav ? copy?.nav : null
   const fab = copy?.fab
   if (!nav && !fab) return null
   const twin = document.createElement('div')
@@ -64,7 +71,7 @@ export function buildTwin(copy) {
 }
 
 function sync() {
-  const all = [...holders.values()]
+  const all = [...holders.values()].flat()
   const { classList } = document.body
   classList.toggle('chrome-held-nav', all.some((t) => t.querySelector('.bottom-nav')))
   classList.toggle('chrome-held-fab', all.some((t) => t.querySelector('.home-fab-root')))
@@ -73,16 +80,16 @@ function sync() {
 /** Hide the live ones for as long as `twin` stands in for them. */
 export function holdChrome(owner, twin) {
   if (!twin) return
-  holders.set(owner, twin)
+  holders.set(owner, [...(holders.get(owner) || []), twin])
   sync()
 }
 
 /** Take the copy away and show the live ones, in the same frame. */
 export function releaseChrome(owner) {
-  const twin = holders.get(owner)
-  if (!twin) return
+  const twins = holders.get(owner)
+  if (!twins) return
   holders.delete(owner)
-  twin.remove()
+  twins.forEach((twin) => twin.remove())
   const { classList } = document.body
   const gen = ++snapGen
   classList.add('chrome-snap')

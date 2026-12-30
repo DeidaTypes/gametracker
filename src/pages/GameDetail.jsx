@@ -3,7 +3,7 @@ import { useParams, useNavigate, useSearchParams, useLocation } from 'react-rout
 import { PenLine } from 'lucide-react'
 import { LuInfo } from 'react-icons/lu'
 import { getGameById } from '../services/igdb'
-import { getDominantColor, getGameSwatches } from '../services/colorExtract'
+import { getDominantColor, peekDominantColor, getGameSwatches } from '../services/colorExtract'
 import { useGameColor } from '../contexts/GameColorContext'
 import { useTransitionComplete } from '../components/PageTransition'
 import { runAfterSlide } from '../motion/xMotion'
@@ -44,6 +44,7 @@ import Avatar from '../components/Avatar'
 import { showToast } from '../components/Toast'
 import { APP_RESUMED_EVENT, isLongAbsence } from '../hooks/useAppResume'
 import { getSWR, peekSWR } from '../services/swrCache'
+import { GAME_TTL_MS, gameKey } from '../services/gameWarm'
 import { useCachedResource } from '../hooks/useCachedResource'
 import GameDetailQuestionsRow from '../components/GameDetailQuestionsRow'
 import GameDetailPostsRow from '../components/GameDetailPostsRow'
@@ -56,7 +57,6 @@ import { POSTS_UPDATED_EVENT, postsGameSummary } from '../services/postService'
  * social data on the same page (reviews, ratings, pulse) which is
  * deliberately left uncached and always current.
  */
-const GAME_TTL_MS = 5 * 60 * 1000
 import './GameDetail.css'
 
 // Display-only, shorter labels for the status tile grid below the title.
@@ -288,7 +288,7 @@ function GameDetail() {
   // Seed from the shared cache so reopening a game the user just backed out
   // of renders the hero, title and metadata immediately rather than showing
   // a skeleton while we re-confirm details that have not changed.
-  const cachedGame = peekSWR(`game:${gameId}`)
+  const cachedGame = peekSWR(gameKey(gameId))
   // The "game stub" — title, year, developer, cover — that whichever grid/
   // card/row the user just tapped already had on screen and passed through
   // via router state (see src/utils/gameNavStub.js). getGameNavStub() safely
@@ -332,12 +332,13 @@ function GameDetail() {
   const [error, setError] = useState(null)
   // Social block — one session cache entry. A warm peek paints reviews,
   // the rating distribution, circle pulse, and followed ratings on the
-  // first frame. Cold loads still wait out the page transition.
+  // first frame. A cold read starts with the page, not after it has landed:
+  // the request costs the slide nothing, and what it brings back is held
+  // until the landing (socialPaint below).
   const socialKey = gameId ? `game:social:${gameId}` : null
-  const socialWarm = socialKey != null && peekSWR(socialKey) !== undefined
   const loadSocial = useCallback(() => loadGameSocial(gameId), [gameId])
   const { data: social, error: socialError, refresh: refreshSocial } = useCachedResource(socialKey, loadSocial, {
-    enabled: !!gameId && (transitionComplete || socialWarm),
+    enabled: !!gameId,
   })
   // The hook applies a cold payload as soon as it arrives, which can be
   // while the page is still sliding. Paint from this copy instead: a warm
@@ -360,7 +361,6 @@ function GameDetail() {
     return () => { alive = false }
   }, [social])
   const qaPreviewKey = gameId ? qaGameKey(gameId, 'answered', 'helpful') : null
-  const qaPreviewWarm = qaPreviewKey != null && peekSWR(qaPreviewKey) !== undefined
   const loadQaPreview = useCallback(
     () => qaGame(gameId, { filter: 'answered', sort: 'helpful', limit: 1 }),
     [gameId]
@@ -368,20 +368,19 @@ function GameDetail() {
   const { data: qaPreview, refresh: refreshQaPreview } = useCachedResource(
     qaPreviewKey,
     loadQaPreview,
-    { enabled: !!gameId && (transitionComplete || qaPreviewWarm) }
+    { enabled: !!gameId }
   )
   const qaHeader = qaPreview?.header
   const qaCountsReady = qaPreview !== undefined
-  // Posts row — { count, openPolls }. Same gate as Questions: reads after the
-  // page transition (or at once when already cached). A failed read leaves
+  // Posts row — { count, openPolls }. Read with the page, like Questions. A
+  // failed read leaves
   // the row's line blank; the row still opens the posts page.
   const postsSummaryKey = gameId ? `game:posts-summary:${gameId}` : null
-  const postsSummaryWarm = postsSummaryKey != null && peekSWR(postsSummaryKey) !== undefined
   const loadPostsSummary = useCallback(() => postsGameSummary(gameId), [gameId])
   const { data: postsSummary, refresh: refreshPostsSummary } = useCachedResource(
     postsSummaryKey,
     loadPostsSummary,
-    { enabled: !!gameId && (transitionComplete || postsSummaryWarm) }
+    { enabled: !!gameId }
   )
   const postsCountsReady = postsSummary !== undefined
   const reviews = socialPaint?.reviews ?? []
@@ -389,12 +388,21 @@ function GameDetail() {
   const reviewCommentCounts = socialPaint?.commentCounts ?? EMPTY_LIKE_COUNTS
   const ratingDist = socialPaint?.ratingDist ?? null
   const [status, setStatus] = useState(null)
-  const [dominantColor, setDominantColor] = useState(null)
+  // Known already when the game was read ahead or opened before: the wash is
+  // then on the first frame instead of arriving after the landing.
+  const [dominantColor, setDominantColor] = useState(
+    () => peekDominantColor(cachedGame?.image) ?? null
+  )
   // The resolved (real IGDB, not stub) cover URL, set once getGameById
   // settles. Color extraction keys off this rather than `game.image`
   // directly so it never runs against the nav-stub placeholder — same
   // "needs the resolved cover" requirement the old inline code had.
-  const [resolvedImage, setResolvedImage] = useState(null)
+  const [resolvedImage, setResolvedImage] = useState(cachedGame?.image ?? null)
+  // The blurred hero keeps the first cover it painted. Swapping it for the
+  // same cover at another size, when the full record lands, blanked the top
+  // of the page for the frames the new file took to decode.
+  const heroBlurSrc = useRef(null)
+  if (!heroBlurSrc.current && game.image) heroBlurSrc.current = game.image
   const { setSwatches: setGlobalSwatches } = useGameColor()
   const [lightboxSrc, setLightboxSrc] = useState(null)
   const circlePulse = socialPaint?.circlePulse ?? null
@@ -449,7 +457,7 @@ function GameDetail() {
     async function fetchGame() {
       let placeholder = false
       try {
-        const warm = peekSWR(`game:${gameId}`)
+        const warm = peekSWR(gameKey(gameId))
         // A warm game revalidates behind the already-rendered page; only a
         // cold one is allowed to blank the screen out to a skeleton.
         if (warm === undefined) setLoading(true)
@@ -458,7 +466,7 @@ function GameDetail() {
         // so a peek afterwards would always look warm.
         placeholder = warm === undefined && !navStub
 
-        const gameData = await getSWR(`game:${gameId}`, () => getGameById(gameId), {
+        const gameData = await getSWR(gameKey(gameId), () => getGameById(gameId), {
           ttlMs: GAME_TTL_MS,
         })
         if (cancelled) return
@@ -662,7 +670,7 @@ function GameDetail() {
           setTtb(b)
           setTtbPending(false)
         }),
-      getSWR(`game:${gameId}`, () => getGameById(gameId), {
+      getSWR(gameKey(gameId), () => getGameById(gameId), {
         ttlMs: GAME_TTL_MS,
         force: true,
       })
@@ -929,7 +937,7 @@ function GameDetail() {
       <div className="gd-hero">
         <div
           className="gd-hero-blur"
-          style={{ backgroundImage: `url(${game.image || ''})` }}
+          style={{ backgroundImage: `url(${heroBlurSrc.current || ''})` }}
         />
         <div className="gd-hero-overlay" />
 

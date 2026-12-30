@@ -45,6 +45,11 @@ const PILL_AWAY = 'nav-pill-away'
 
 /** Hiding screens that are still the current page (not exiting). */
 let awayCount = 0
+
+/** True while the current page hides the tab bar. Readable before paint. */
+export function isNavAway() {
+  return awayCount > 0
+}
 let syncQueued = false
 
 // Batched to a microtask: a push from one hiding screen to another drops

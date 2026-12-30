@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
-import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { LuCopy, LuFlag, LuTrash2 } from 'react-icons/lu'
 import {
@@ -420,7 +419,7 @@ export default function ListComments({ listId, currentUserId, isOwner, onUnsentC
         )}
       />
 
-      {composer && createPortal(composer, document.body)}
+      {composer}
 
       <MenuSheet
         isOpen={!!moreComment}

@@ -1742,6 +1742,12 @@ h1, h2,
   animation: content-fade-in 200ms ease-out both;
 }
 
+/* A page a back has brought back was on screen a moment ago. Fading it in
+   again, when its data re-arrives after landing, is a flash. */
+.route-layer--restored .content-fade-in {
+  animation: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .content-fade-in {
     animation: none;

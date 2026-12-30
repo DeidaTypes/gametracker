@@ -28,7 +28,8 @@ import {
   schedulePrimedReveal,
   teardownBack,
 } from './components/backTransition'
-import { buildTwin, holdChrome, releaseChrome } from './motion/chromeTwin'
+import { buildTwin, holdChrome, liveNavCopy, releaseChrome } from './motion/chromeTwin'
+import { isNavAway } from './hooks/useHideNav'
 import { beginContentHold, endContentHold, extendContentHold, MOTION } from './motion/xMotion'
 import { useMotionPreference } from './hooks/useMotionPreference'
 import { markScrollJump, useNavHideOnScroll } from './hooks/useNavHideOnScroll'
@@ -518,13 +519,24 @@ function AnimatedRoutes({ location, navigationType, children, onEnterComplete, s
     if (!kind) return
 
     if (kind === 'push') {
-      // The page on top has mounted, so body.nav-hidden is final: the tab bar
-      // and + button go under it with the page they belong to (chromeTwin.js).
-      const twin = buildTwin(latestChrome())
-      const under = layerElsRef.current.get(outgoingKey)
-      if (twin && under) {
-        under.appendChild(twin)
+      // The page on top has mounted, so it is known whether it hides the tab
+      // bar. The bar and + button travel with the page they belong to
+      // (chromeTwin.js).
+      const copy = latestChrome()
+      const navAway = isNavAway()
+      const place = (el, twin) => {
+        if (!el || !twin) return
+        el.appendChild(twin)
         holdChrome('push', twin)
+      }
+      // Leaving a page that shows it for one that hides it: covered.
+      place(layerElsRef.current.get(outgoingKey), buildTwin(copy, { nav: navAway }))
+      // The other way round: it arrives with the page that shows it.
+      if (!navAway && !copy?.nav) {
+        place(
+          stackRef.current?.querySelector(':scope > .route-layer--front'),
+          buildTwin({ nav: liveNavCopy() })
+        )
       }
     }
 
@@ -797,6 +809,8 @@ function AnimatedRoutes({ location, navigationType, children, onEnterComplete, s
               isKept ? 'route-layer--kept' : '',
               isExiting ? 'route-layer--exiting' : '',
               isSlidingOut ? 'back-slide-top' : '',
+              // Brought back by a back: its content was on screen a moment ago.
+              layer.enterMode === 'instant' ? 'route-layer--restored' : '',
               extra,
               fadeClass(layer, motion, reduced),
             ].filter(Boolean).join(' ')}

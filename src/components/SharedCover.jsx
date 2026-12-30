@@ -2,6 +2,7 @@ import React, { createContext, useContext, useMemo } from 'react'
 import { motion } from 'motion/react'
 import { useMotionPreference } from '../hooks/useMotionPreference'
 import './SharedCover.css'
+import { noteCover } from '../services/gameWarm'
 
 // Module-level cache of the most recently rendered cover image URL per
 // gameId. Updated on every SharedCover render so that GameDetail can use
@@ -80,6 +81,9 @@ export default function SharedCover({
     // not React state, and the value is idempotent per (gameId, imageSrc).
     coverCache.set(String(gameId), imageSrc)
   }
+  // A cover on screen is a game that may be opened next: its page is read
+  // ahead (a timer and a Set, nothing drawn).
+  if (gameId != null) noteCover(gameId)
 
   const isDup = gameId != null && dups.has(String(gameId))
   const skip = disabled || isDup || gameId == null

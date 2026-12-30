@@ -220,8 +220,16 @@
   background: var(--color-bg-primary);
 }
 
-.route-stack--push > .route-layer--under .chrome-twin .bottom-nav {
+.chrome-twin .bottom-nav {
   background: color-mix(in srgb, var(--bg-surface) 66%, var(--color-bg-primary));
+}
+
+/* In a page that is not sized to the screen, the bar is placed from the top,
+   like the comment bar above. */
+.route-layer:is(.route-layer--front, .back-slide-top):not(.route-layer--exiting) .chrome-twin .bottom-nav {
+  top: calc(var(--layer-scroll, 0px) + 100dvh - 12px - env(safe-area-inset-bottom, 0px));
+  bottom: auto;
+  translate: 0 -100%;
 }
 
 .route-stack--push > .route-layer--under .home-status-bar.home-status-bar {
