@@ -92,10 +92,19 @@
   box-shadow: var(--shadow-page-edge);
 }
 
-/* DRAW FIRST, THEN MOVE (startMotion in App.jsx). Everything a slide needs is
-   on the layers while they are held at its first frame, so they are drawn, as
-   layers of their own, before it starts. `data-go` then only lets the clock
-   run. Setting any of this on the starting frame costs the slide that frame. */
+/* DRAW FIRST, THEN MOVE (startMotion in App.jsx). Both layers are put on
+   screen at the slide's first position, already layers of their own, and are
+   drawn there. `data-go` then gives each its final position, and the browser
+   runs the change as a transition.
+
+   A transition, not a keyframe animation held paused. For a few days it was
+   the latter, with a two-part curve. On the phone that read as abrupt, with
+   poor frames, while the back slide (a transition, backTransition.js) stayed
+   smooth. The push now moves the way the back does: same mechanism, same
+   curve (--ease-move), which is also what the push was when it felt right.
+
+   The page starts one pixel inside the screen: with nothing visible the
+   webview can skip drawing it, and it then appeared already on its way. */
 .route-stack--push > .route-layer--front,
 .route-stack--push > .route-layer--under,
 .route-stack--pop > .route-layer--front,
@@ -105,58 +114,37 @@
   backface-visibility: hidden;
 }
 
-.route-stack--push > .route-layer--front { animation: route-push-front var(--motion-push) both paused; }
-.route-stack--push > .route-layer--under { animation: route-push-under var(--motion-push) both paused; }
-.route-stack--push > .route-dim { animation: route-push-dim var(--motion-push) both paused; }
-.route-stack--pop > .route-layer--front { animation: route-pop-front var(--motion-back) var(--ease-move) both paused; }
-.route-stack--pop > .route-layer--under { animation: route-pop-under var(--motion-back) var(--ease-move) both paused; }
-.route-stack--pop > .route-dim { animation: route-pop-dim var(--motion-back) var(--ease-move) both paused; }
+.route-stack--push > .route-layer--front { transform: translate3d(calc(100% - 1px), 0, 0); }
+.route-stack--push > .route-layer--under { transform: translate3d(0, 0, 0); }
+.route-stack--push > .route-dim { opacity: 0; }
+.route-stack--pop > .route-layer--front { transform: translate3d(0, 0, 0); }
+.route-stack--pop > .route-layer--under { transform: translate3d(-30%, 0, 0); }
+.route-stack--pop > .route-dim { opacity: var(--motion-dim); }
 
-.route-stack[data-go] > .route-layer--front,
-.route-stack[data-go] > .route-layer--under,
-.route-stack[data-go] > .route-dim {
-  animation-play-state: running;
+.route-stack--push[data-go] > .route-layer--front,
+.route-stack--push[data-go] > .route-layer--under {
+  transition: transform var(--motion-push) var(--ease-move);
 }
 
-/* The push has the iPhone's own shape: it gathers speed, crosses the middle,
-   then settles. That is two curves, one each side of 19.8% of the time. The
-   single curve it had before left at full speed (13% across on its first
-   frame) and peaked a quarter faster, which read as a jerk. Written out, not
-   tokens: a var() easing inside a keyframe is dropped for plain `ease`.
-
-   The page starts one pixel inside the screen: with nothing visible the
-   webview can skip drawing it, and it then appeared already on its way. */
-@keyframes route-push-front {
-  from { transform: translate3d(calc(100% - 1px), 0, 0); animation-timing-function: cubic-bezier(0.283, 0.044, 0.545, 0.57); }
-  19.8% { transform: translate3d(45.9%, 0, 0); animation-timing-function: cubic-bezier(0.209, 1, 0.435, 0.976); }
-  to { transform: translate3d(0, 0, 0); }
+.route-stack--push[data-go] > .route-dim {
+  transition: opacity var(--motion-push) var(--ease-move);
 }
 
-@keyframes route-push-under {
-  from { transform: translate3d(0, 0, 0); animation-timing-function: cubic-bezier(0.283, 0.044, 0.545, 0.57); }
-  19.8% { transform: translate3d(-16.23%, 0, 0); animation-timing-function: cubic-bezier(0.209, 1, 0.435, 0.976); }
-  to { transform: translate3d(-30%, 0, 0); }
+.route-stack--pop[data-go] > .route-layer--front,
+.route-stack--pop[data-go] > .route-layer--under {
+  transition: transform var(--motion-back) var(--ease-move);
 }
 
-@keyframes route-push-dim {
-  from { opacity: 0; }
-  to { opacity: var(--motion-dim); }
+.route-stack--pop[data-go] > .route-dim {
+  transition: opacity var(--motion-back) var(--ease-move);
 }
 
-@keyframes route-pop-front {
-  from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(100%, 0, 0); }
-}
-
-@keyframes route-pop-under {
-  from { transform: translate3d(-30%, 0, 0); }
-  to { transform: translate3d(0, 0, 0); }
-}
-
-@keyframes route-pop-dim {
-  from { opacity: var(--motion-dim); }
-  to { opacity: 0; }
-}
+.route-stack--push[data-go] > .route-layer--front { transform: translate3d(0, 0, 0); }
+.route-stack--push[data-go] > .route-layer--under { transform: translate3d(-30%, 0, 0); }
+.route-stack--push[data-go] > .route-dim { opacity: var(--motion-dim); }
+.route-stack--pop[data-go] > .route-layer--front { transform: translate3d(100%, 0, 0); }
+.route-stack--pop[data-go] > .route-layer--under { transform: translate3d(0, 0, 0); }
+.route-stack--pop[data-go] > .route-dim { opacity: 0; }
 
 /* Blur layers rasterise every frame of a full-screen slide. Drop them
    for the travel only; the sliding roots keep their own will-change. */

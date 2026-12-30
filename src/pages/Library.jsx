@@ -8,7 +8,6 @@ import { useCachedResource } from '../hooks/useCachedResource'
 import CreateListModal from '../components/CreateListModal'
 import EmptyState from '../components/EmptyState'
 import PullToRefresh, { PULL_TO_REFRESH_YIELD_EVENT } from '../components/PullToRefresh'
-import { SharedCoverScope, findDuplicateGameIds } from '../components/SharedCover'
 import { showToast } from '../components/Toast'
 import ReorderTrashTarget from '../components/ReorderTrashTarget'
 import { LIST_REORDER_DRAG_EVENT } from '../components/BottomNav'
@@ -299,7 +298,6 @@ function Library({ onBack = null }) {
   const visibleGames = sortedGames.slice(0, visibleCount)
   const hasMore = sortedGames.length > visibleGames.length
 
-  const duplicateIds = useMemo(() => findDuplicateGameIds(visibleGames), [visibleGames])
 
   // Pinning is opt-in: with nothing pinned the PINNED section doesn't render
   // at all and every list shows under ALL LISTS. `isPinned`/`pinnedAt` already
@@ -815,8 +813,7 @@ function Library({ onBack = null }) {
   // ── Render ────────────────────────────────────────────────────────────────
 
   return (
-    <SharedCoverScope duplicateIds={duplicateIds}>
-      <PullToRefresh onRefresh={handlePullToRefresh}>
+    <PullToRefresh onRefresh={handlePullToRefresh}>
       <div className="library-page">
         {/* Ambient wash — behind the top 300px only, themed per tab. Purely
             decorative: never intercepts taps, never washes over cards.
@@ -1039,8 +1036,7 @@ function Library({ onBack = null }) {
           onViewSelect={handleViewSelect}
         />
       </div>
-      </PullToRefresh>
-    </SharedCoverScope>
+    </PullToRefresh>
   )
 }
 

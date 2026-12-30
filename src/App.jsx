@@ -191,60 +191,14 @@ function LazyScreen({ children }) {
 /**
  * Animated route outlet — direction-aware push/pop exit + enter.
  *
- * HISTORY — why this isn't AnimatePresence:
- * An earlier attempt wrapped a keyed <Routes> in <AnimatePresence
- * mode="wait">, which is the textbook React Router + Motion pattern. It
- * deadlocked: exit animations on the outgoing page never received their
- * `onComplete` callback, so `mode="wait"` sat permanently "waiting" and
- * the next page never mounted. It reproduced with or without LayoutGroup.
- * Our best-supported diagnosis: this app's shared Motion layout tree has
- * several long-lived `layoutId` consumers — SharedCover (scoped per
- * gameId, used on ~10 different pages), BottomNav's `nav-pill`, and
- * Profile's tab indicator — and AnimatePresence's exit-complete signal for
- * a subtree is derived from Motion's internal layout-projection bookkeeping
- * for *everything* in that shared tree, not just the exiting page in
- * isolation. If any projection node elsewhere (e.g. a `layoutId` partner
- * that mounts, unmounts, or re-parents while the route exit is in flight)
- * never resolves its FLIP measurement, the exit-tree's completion promise
- * never resolves either, and `mode="wait"` has no timeout or escape hatch —
- * it just hangs forever. Enter-only sidestepped this at the cost of the
- * exit itself being dead code (see PageTransition's old comment, and the
- * `exit` prop that never ran because nothing kept AnimatePresence in the
- * tree).
- *
- * THIS APPROACH:
- * Rather than re-introduce AnimatePresence, this keeps the outgoing page
- * mounted itself (no AnimatePresence involved) and drives its exit as a
- * plain `animate` prop change on an already-mounted motion.div (see
- * PageTransition). That's a bare opacity/y tween whose `onAnimationComplete`
- * is basic Motion functionality, not tied to layout-projection or exit-tree
- * completion — it cannot be blocked by an unrelated `layoutId` partner
- * failing to resolve elsewhere. Two more things close the gaps that made
- * the old attempt fragile:
- *   - Each rendered layer (the exiting page and the entering page can be
- *     mounted simultaneously for one transition's duration) gets its own
- *     <LayoutGroup id={layer.key}>. SharedCover's layoutId is scoped to
- *     gameId, so without this, a source page and GameDetail showing the
- *     same game could suddenly attempt a cross-layer shared-element
- *     "flight" during the overlap that never happened before (source and
- *     destination were never mounted at the same time under the old
- *     enter-only model). Per-layer LayoutGroup isolation keeps that
- *     never-worked, never-attempted state exactly as it was — see
- *     SharedCover.jsx and the module docstring above for why the flight
- *     itself is out of scope here.
- *   - A safety-net timeout (same pattern as SwipeBackWrapper's own
- *     `safetyTimer`) force-unmounts an exiting layer if its
- *     `onAnimationComplete` never fires for some unrelated reason, so this
- *     can't wedge navigation the way AnimatePresence did even in a case we
- *     didn't anticipate.
- *
- * Reduced motion (`useMotionPreference`) skips all of this: layers swap
- * instantly with no overlap and no exit, per requirement.
- *
- * Internal transitions (Profile tabs, Search tabs, modals, FAB sheet)
- * still use AnimatePresence — those subtrees are smaller, self-contained,
- * and don't share layoutId state with the route-level layers, so they
- * remain unaffected by any of this and continue to animate cleanly.
+ * PUSH AND LIVE POP:
+ * Both layers are mounted, then `data-go` is set on `.route-stack` two
+ * frames later and CSS transitions in _motion.css move them (the same
+ * mechanism and curve as the back slide). A timer, not an animation event,
+ * removes the outgoing layer, so nothing can leave navigation stuck.
+ * Each layer has its own <LayoutGroup> so the Motion elements that still
+ * share a layoutId (Profile's tab underline) never pair up across two
+ * layers that are on screen at once.
  *
  * BACK NAVIGATION — the slide + previous-screen reveal:
  * A POP is no longer a fade. It hands the animation to backTransition.js,
@@ -283,8 +237,8 @@ function LazyScreen({ children }) {
  * Each layer's subtree only re-renders when that layer's own location,
  * phase or deferWork changes (LayerContent). Showing or hiding a kept tab
  * is a class change; nothing inside it re-renders while its position on
- * screen jumps, so Motion layout nodes in it (SharedCover, Profile's tab
- * underline) never measure that jump as movement.
+ * screen jumps, so Motion layout nodes in it (Profile's tab underline)
+ * never measure that jump as movement.
  */
 const EXIT_SAFETY_BUFFER_MS = 100
 const TRAVEL_MS = { push: MOTION.push, pop: MOTION.back, tab: MOTION.tabIn }
@@ -494,11 +448,11 @@ function AnimatedRoutes({ location, navigationType, children, onEnterComplete, s
 
   // Every animated navigation: 'push', 'pop' (no snapshot to reveal) or 'tab'.
   //
-  // DRAW FIRST, THEN MOVE. Both layers are put on screen fully styled and held
-  // at the first frame of their animation (paused, _motion.css). Once they have
-  // been drawn, `data-go` on the stack lets them run. Work that lands in the
-  // frame an animation starts is taken out of the animation, so starting it
-  // must change nothing else: `data-go` is a DOM attribute, not state, and
+  // DRAW FIRST, THEN MOVE. Both layers are put on screen fully styled at the
+  // slide's first position (_motion.css). Once they have been drawn, `data-go`
+  // on the stack sends them to their final one. Work that lands in the frame a
+  // slide starts is taken out of the slide, so starting it must change
+  // nothing else: `data-go` is a DOM attribute, not state, and
   // nothing re-renders. Updates that would replace painted content wait for the
   // landing (runAfterSlide).
   const startMotion = (kind, outgoingKey) => {

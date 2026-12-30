@@ -108,7 +108,6 @@ import ReorderPinsModal from '../components/ReorderPinsModal'
 import SortSheet from '../components/SortSheet'
 import BioEditModal from '../components/BioEditModal'
 import ProfileTasteMatchBanner from '../components/ProfileTasteMatchBanner'
-import { SharedCoverScope, findDuplicateGameIds } from '../components/SharedCover'
 import { createList, addGameToList } from '../services/listService'
 import { showToast } from '../components/Toast'
 import ProfilePlayerCard from '../components/ProfilePlayerCard'
@@ -1633,26 +1632,6 @@ function Profile() {
     [allReviews, customLists, profile?.favoriteGames]
   )
 
-  // Avoid SharedCover layoutId collisions across all the cover surfaces
-  // on this screen.
-  const duplicateIds = useMemo(() => {
-    const reviewGames = allReviews
-      .filter((r) => r?.igdb_game_id)
-      .map((r) => ({ id: r.igdb_game_id, image: r.game_image }))
-    const favs = profile?.favoriteGames || []
-    const activityGames = activities
-      .filter((a) => a.igdbGameId != null)
-      .map((a) => ({
-        id: a.igdbGameId,
-        image: gameImageMap.get(String(a.igdbGameId)),
-      }))
-    return findDuplicateGameIds(
-      favs,
-      reviewGames,
-      activityGames,
-      ...customLists.map((l) => l.previewGames || [])
-    )
-  }, [allReviews, customLists, activities, profile?.favoriteGames, gameImageMap])
 
   /* ── Reviews infinite-scroll sentinel ─────────────────────────── */
 
@@ -2277,8 +2256,7 @@ function Profile() {
   const favoriteGames = profile.favoriteGames || []
 
   return (
-    <SharedCoverScope duplicateIds={duplicateIds}>
-      <PullToRefresh
+    <PullToRefresh
         onRefresh={handlePullToRefresh}
       >
       <div className="profile-page">
@@ -2747,8 +2725,7 @@ function Profile() {
         </>
         )}
       </div>
-      </PullToRefresh>
-    </SharedCoverScope>
+    </PullToRefresh>
   )
 }
 

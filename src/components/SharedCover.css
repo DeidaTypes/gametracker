@@ -1,7 +1,6 @@
 /* =====================================================
    SHARED COVER FRAME
-   Tiny wrapper that carries a Motion `layoutId` on every cover image
-   throughout the app, enabling the cover-to-hero shared-element flight.
+   The wrapper every cover image in the app sits in (SharedCover.jsx).
    The frame fills its parent absolutely so wrapping an <img> doesn't
    change the visual layout — the image still sizes to 100% × 100% of
    the cover container, exactly like before.
@@ -12,7 +11,7 @@
   display: block;
   width: 100%;
   height: 100%;
-  /* Inherit the parent's clipping so the in-flight cover follows whatever
+  /* Inherit the parent's clipping so the cover follows whatever
      border-radius the container uses (gd-hero-cover is 12px, list
      thumbnails are 6px, etc.). */
   border-radius: inherit;

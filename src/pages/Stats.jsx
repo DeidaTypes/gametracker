@@ -14,7 +14,7 @@ import {
   activityIntensity,
   parseLocalDateKey,
 } from '../services/statsService'
-import SharedCover, { SharedCoverScope } from '../components/SharedCover'
+import SharedCover from '../components/SharedCover'
 import { APP_RESUMED_EVENT, isLongAbsence } from '../hooks/useAppResume'
 import { PRIVACY_URL, TERMS_URL } from '../config/site'
 import { PLUS_PURCHASES_AVAILABLE } from '../services/plusService'
@@ -532,7 +532,7 @@ function Stats() {
     PLUS_PURCHASES_AVAILABLE && Boolean(TERMS_URL && PRIVACY_URL) && !plusActive
 
   return (
-    <SharedCoverScope>
+    <>
       <div className="stats-page">
         <header className="stats-topbar">
           <button
@@ -665,7 +665,7 @@ function Stats() {
           </>
         )}
       </div>
-    </SharedCoverScope>
+    </>
   )
 }
 

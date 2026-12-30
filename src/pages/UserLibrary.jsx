@@ -9,7 +9,6 @@ import { loadUserListsWithSaveCounts } from '../services/listService'
 import { useCachedResource } from '../hooks/useCachedResource'
 import { getGameNavStub } from '../utils/gameNavStub'
 import EmptyState from '../components/EmptyState'
-import { SharedCoverScope, findDuplicateGameIds } from '../components/SharedCover'
 import { STATUS_CELLS, LIBRARY_SORTS, LIBRARY_PAGE_SIZE, readLibraryView, writeLibraryView } from '../components/library/libraryConstants'
 import LibraryAmbientWash from '../components/library/LibraryAmbientWash'
 import LibraryHeader from '../components/library/LibraryHeader'
@@ -253,7 +252,6 @@ function UserLibrary() {
 
   const visibleGames = sortedGames.slice(0, visibleCount)
   const hasMore = sortedGames.length > visibleGames.length
-  const duplicateIds = useMemo(() => findDuplicateGameIds(visibleGames), [visibleGames])
 
   const pinnedLists = useMemo(
     () =>
@@ -285,7 +283,7 @@ function UserLibrary() {
     gamesCountHint > 0
 
   return (
-    <SharedCoverScope duplicateIds={duplicateIds}>
+    <>
       <div className="library-page library-page--visitor">
         <LibraryAmbientWash isGamesTab={isGamesTab} />
 
@@ -432,7 +430,7 @@ function UserLibrary() {
           }}
         />
       </div>
-    </SharedCoverScope>
+    </>
   )
 }
 
