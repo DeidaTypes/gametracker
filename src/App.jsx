@@ -29,7 +29,7 @@ import {
   teardownBack,
 } from './components/backTransition'
 import { buildTwin, holdChrome, releaseChrome } from './motion/chromeTwin'
-import { beginContentHold, endContentHold, extendContentHold, MOTION, MOTION_MS } from './motion/xMotion'
+import { beginContentHold, endContentHold, extendContentHold, MOTION } from './motion/xMotion'
 import { useMotionPreference } from './hooks/useMotionPreference'
 import { markScrollJump, useNavHideOnScroll } from './hooks/useNavHideOnScroll'
 import TopNav from './components/TopNav'
@@ -97,24 +97,15 @@ import {
   QaMine,
   QaQuestion,
   QaSearch,
+  PostDetail,
+  GamePosts,
+  SettingsConnected,
+  AchievementGamePage,
+  AchievementGamesPage,
+  AchievementComparePage,
+  AchievementCollectionPage,
 } from './routes/lazyPages'
 import RouteChunkPlaceholder from './components/RouteChunkPlaceholder'
-// The post page. Lazy like the pushed screens in routes/lazyPages.js; it is
-// declared here because that file is not part of this change, so it has no
-// idle prefetch yet.
-const PostDetail = React.lazy(() => import('./pages/PostDetail'))
-// All the posts about one game: /game/:gameId/posts.
-const GamePosts = React.lazy(() => import('./pages/GamePosts'))
-// Settings > Connected accounts. Lazy here for the same reason as PostDetail.
-const SettingsConnected = React.lazy(() => import('./pages/SettingsConnected'))
-// One game's achievements for one player. Lazy here for the same reason.
-const AchievementGamePage = React.lazy(() => import('./pages/AchievementGamePage'))
-// One platform's full games list. Lazy for the same reason.
-const AchievementGamesPage = React.lazy(() => import('./pages/AchievementGamesPage'))
-// One game compared with someone you follow. Lazy for the same reason.
-const AchievementComparePage = React.lazy(() => import('./pages/AchievementComparePage'))
-// One collection of achievements. Lazy for the same reason.
-const AchievementCollectionPage = React.lazy(() => import('./pages/AchievementCollectionPage'))
 // Dev-only visual harnesses. Lazily imported and only registered when
 // import.meta.env.DEV is true so they're stripped from production bundles.
 const ReviewCardDemo = import.meta.env.DEV
@@ -295,9 +286,8 @@ function LazyScreen({ children }) {
  * underline) never measure that jump as movement.
  */
 const EXIT_SAFETY_BUFFER_MS = 100
-// MOTION_MS is the push (500ms); a live pop is shorter (MOTION.back), so this
-// also outlasts it.
-const EXIT_SAFETY_MS = MOTION_MS + EXIT_SAFETY_BUFFER_MS
+const TRAVEL_MS = { push: MOTION.push, pop: MOTION.back, tab: MOTION.tabIn }
+const EXIT_SAFETY_MS = MOTION.push + EXIT_SAFETY_BUFFER_MS
 // Must exceed BACK_EXIT_ANIM_MS (defer + settle) so the layer isn't torn down mid-slide.
 const BACK_EXIT_SAFETY_MS = BACK_EXIT_ANIM_MS + EXIT_SAFETY_BUFFER_MS
 
@@ -339,7 +329,7 @@ function newLayer(location, extra) {
 // unless Reduce Motion is on. See _motion.css.
 function fadeClass(layer, motion, reduced) {
   if (layer.fade === 'out') return 'route-layer--tab-out'
-  if (layer.fade === 'in' && motion.phase === 'tab' && layer.fadeGen === motion.gen) {
+  if (layer.fade === 'in' && motion.kind === 'tab' && layer.fadeGen === motion.gen) {
     return reduced ? 'route-layer--tab-in-reduced' : 'route-layer--tab-in'
   }
   return ''
@@ -384,37 +374,32 @@ const LayerContent = React.memo(
     a.deferWork === b.deferWork
 )
 
+// Which of the two layers of a push or live pop this one is. What it does is
+// decided by the stack's own class (route-stack--push / --pop) in _motion.css.
+const LAYER_CLASS = {
+  'push-enter': 'route-layer--front',
+  'push-under': 'route-layer--under',
+  'pop-exit': 'route-layer--front',
+  'pop-under': 'route-layer--under',
+}
+
 function motionClass(layer, motion) {
-  if (!layer.role || motion.phase === 'idle' || layer.motionGen !== motion.gen) return ''
-  const run = motion.phase === 'run'
-  if (layer.role === 'push-enter') {
-    return `route-layer--front route-layer--from-right${run ? ' route-layer--to-rest' : ''}`
-  }
-  if (layer.role === 'push-under') {
-    return `route-layer--under${run ? ' route-layer--to-parallax' : ''}`
-  }
-  if (layer.role === 'pop-exit') {
-    return `route-layer--front${run ? ' route-layer--to-off' : ''}`
-  }
-  if (layer.role === 'pop-under') {
-    return `route-layer--under route-layer--from-parallax${run ? ' route-layer--to-rest' : ''}`
-  }
-  return ''
+  if (!layer.role || motion.kind === null || layer.motionGen !== motion.gen) return ''
+  return LAYER_CLASS[layer.role]
 }
 
 function AnimatedRoutes({ location, navigationType, children, onEnterComplete, scrollRef, keepTabs }) {
   const { reduced } = useMotionPreference()
 
   const [layers, setLayers] = useState(() => [newLayer(location)])
-  const [motion, setMotion] = useState({ gen: 0, phase: 'idle', kind: null })
+  const [motion, setMotion] = useState({ gen: 0, kind: null, outgoingKey: null })
   const lastKeyRef = useRef(location.key)
   const exitTimersRef = useRef(new Map())
   const layerElsRef = useRef(new Map())
   const heldLayerKeyRef = useRef(null)
   const motionGen = useRef(0)
   const rafRef = useRef(0)
-  const runTimerRef = useRef(0)
-  // End of a tab switch (see startTabMotion).
+  const goTimerRef = useRef(0)
   const landTimerRef = useRef(0)
   const stackRef = useRef(null)
   const layersRef = useRef(layers)
@@ -493,85 +478,91 @@ function AnimatedRoutes({ location, navigationType, children, onEnterComplete, s
     }
   }
 
-  const idleMotion = () => {
+  const stopMotionClock = () => {
     cancelAnimationFrame(rafRef.current)
-    clearTimeout(runTimerRef.current)
-    const gen = ++motionGen.current
-    setMotion({ gen, phase: 'idle', kind: null })
-    return gen
-  }
-
-  // Park the incoming layer offscreen for one frame, then start the slide.
-  // The first paint is cached content or a sized placeholder — never a wait
-  // on the network. The first animation frame is the parked paint; the
-  // second one starts the transition. The timeout is only there for a
-  // webview that never schedules that second frame.
-  const parkMotion = (kind) => {
-    const gen = ++motionGen.current
-    cancelAnimationFrame(rafRef.current)
-    clearTimeout(runTimerRef.current)
-    setMotion({ gen, phase: 'park', kind })
-    beginContentHold()
-    const start = () => {
-      setMotion((m) => (m.gen === gen && m.phase === 'park' ? { gen, phase: 'run', kind } : m))
-    }
-    rafRef.current = requestAnimationFrame(() => {
-      requestAnimationFrame(start)
-    })
-    runTimerRef.current = setTimeout(start, 100)
-    return gen
-  }
-
-  // Tab switch (hide, then fade in). Updates that would replace painted content wait for it
-  // (runAfterSlide), so nothing moves under the fade.
-  //
-  // DRAW FIRST, THEN FADE. Showing a kept tab costs a layout and a full paint
-  // of that screen. When the fade started in the same frame, that work ate
-  // most of its 200ms and the switch read as a hard cut with the bubble
-  // jumping. So the incoming tab is first painted held at the fade's start
-  // (animation paused, see _motion.css) while the outgoing tab stays up; two
-  // frames later `data-tab-go` on the stack hides the outgoing one and lets the
-  // fade run on a layer that is already drawn. It is a DOM attribute, not
-  // state, so starting the fade never re-renders the stack. The timeout is
-  // only for a webview that never schedules that second frame.
-  const startTabMotion = (outgoingKey = null) => {
-    cancelAnimationFrame(rafRef.current)
-    clearTimeout(runTimerRef.current)
+    clearTimeout(goTimerRef.current)
     clearTimeout(landTimerRef.current)
+  }
+
+  const idleMotion = () => {
+    stopMotionClock()
     const gen = ++motionGen.current
-    setMotion({ gen, phase: 'tab', kind: 'tab' })
+    setMotion({ gen, kind: null, outgoingKey: null })
+    return gen
+  }
+
+  // Every animated navigation: 'push', 'pop' (no snapshot to reveal) or 'tab'.
+  //
+  // DRAW FIRST, THEN MOVE. Both layers are put on screen fully styled and held
+  // at the first frame of their animation (paused, _motion.css). Once they have
+  // been drawn, `data-go` on the stack lets them run. Work that lands in the
+  // frame an animation starts is taken out of the animation, so starting it
+  // must change nothing else: `data-go` is a DOM attribute, not state, and
+  // nothing re-renders. Updates that would replace painted content wait for the
+  // landing (runAfterSlide).
+  const startMotion = (kind, outgoingKey) => {
+    stopMotionClock()
+    const gen = ++motionGen.current
     endContentHold()
     beginContentHold()
-    stackRef.current?.removeAttribute('data-tab-go')
-    let gone = false
-    const go = () => {
-      if (gone) return
-      gone = true
-      cancelAnimationFrame(rafRef.current)
-      clearTimeout(runTimerRef.current)
-      if (motionGen.current !== gen) return
-      stackRef.current?.setAttribute('data-tab-go', '')
-      extendContentHold()
-      // THE LANDING. Everything that ends a tab switch is timed from here, the
-      // moment the fade really starts, not from the tap: timed from the tap, a
-      // screen that was slow to draw had the end of its fade cut off and its
-      // held updates dropped on top. And nothing is torn down until the fade is
-      // over, so its last frames have the main thread to themselves.
-      const landMs = MOTION.tabIn + EXIT_SAFETY_BUFFER_MS
-      if (outgoingKey) {
-        exitTimersRef.current.set(outgoingKey, setTimeout(() => removeLayer(outgoingKey), landMs))
+    stackRef.current?.removeAttribute('data-go')
+    setMotion({ gen, kind, outgoingKey })
+    return gen
+  }
+
+  // Runs once the held layers are in the DOM, never before: building a heavy
+  // page takes longer than any fallback timer, and a timer set at the tap used
+  // to go off first and start the slide with nothing drawn.
+  useLayoutEffect(() => {
+    const { gen, kind, outgoingKey } = motion
+    if (!kind) return
+
+    if (kind === 'push') {
+      // The page on top has mounted, so body.nav-hidden is final: the tab bar
+      // and + button go under it with the page they belong to (chromeTwin.js).
+      const twin = buildTwin(latestChrome())
+      const under = layerElsRef.current.get(outgoingKey)
+      if (twin && under) {
+        under.appendChild(twin)
+        holdChrome('push', twin)
       }
-      landTimerRef.current = setTimeout(() => {
-        setMotion((m) => (m.gen === gen ? { gen, phase: 'idle', kind: null } : m))
-        if (motionGen.current === gen) endContentHold()
-      }, landMs)
     }
+
+    const land = () => {
+      if (motionGen.current !== gen) return
+      // One commit: the motion classes, the page that left and the held mount
+      // work of the page that arrived.
+      setMotion({ gen, kind: null, outgoingKey: null })
+      removeLayer(outgoingKey)
+      setLayers((prev) => (
+        prev.some((l) => l.phase === 'current' && l.deferWork)
+          ? prev.map((l) => (l.phase === 'current' ? { ...l, deferWork: false } : l))
+          : prev
+      ))
+      endContentHold()
+      releaseChrome('push')
+      // The back reveal is mounted on idle, not on the first finger frame.
+      if (kind === 'push') schedulePrimedReveal()
+    }
+
+    const go = () => {
+      cancelAnimationFrame(rafRef.current)
+      clearTimeout(goTimerRef.current)
+      if (motionGen.current !== gen) return
+      stackRef.current?.setAttribute('data-go', '')
+      extendContentHold()
+      // Timed from the moment it really starts, not from the tap.
+      landTimerRef.current = setTimeout(land, TRAVEL_MS[kind] + EXIT_SAFETY_BUFFER_MS)
+    }
+
     rafRef.current = requestAnimationFrame(() => {
       rafRef.current = requestAnimationFrame(go)
     })
-    runTimerRef.current = setTimeout(go, 160)
-    return gen
-  }
+    // Only for a webview that never schedules that second frame.
+    goTimerRef.current = setTimeout(go, 250)
+    // Everything else it uses is a ref or a state setter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [motion])
 
   useLayoutEffect(() => {
     if (location.key === lastKeyRef.current) return
@@ -615,7 +606,7 @@ function AnimatedRoutes({ location, navigationType, children, onEnterComplete, s
       teardownBack()
       clearTimers()
       const outgoingKey = outgoingLayer?.key || null
-      const gen = startTabMotion(outgoingKey)
+      const gen = startMotion('tab', outgoingKey)
       setLayers((prev) => {
         const out = outgoingKey ? prev.find((l) => l.key === outgoingKey) : null
         const outgoing = out
@@ -673,7 +664,7 @@ function AnimatedRoutes({ location, navigationType, children, onEnterComplete, s
     const livePop = claim === 'live'
     const sliding = claim === 'slide'
     const gen = pushing || livePop
-      ? parkMotion(pushing ? 'push' : 'pop')
+      ? startMotion(pushing ? 'push' : 'pop', outgoingLayer?.key || null)
       : idleMotion()
     if (sliding) {
       heldLayerKeyRef.current = incomingKey
@@ -684,10 +675,11 @@ function AnimatedRoutes({ location, navigationType, children, onEnterComplete, s
     prevLayers.forEach((l) => {
       if (l.key !== outgoingKey) clearExitTimer(l.key)
     })
-    if (outgoingKey) {
+    // backTransition.js runs this one; everything else is taken down in land().
+    if (outgoingKey && sliding) {
       exitTimersRef.current.set(
         outgoingKey,
-        setTimeout(() => removeLayer(outgoingKey), sliding ? BACK_EXIT_SAFETY_MS : EXIT_SAFETY_MS)
+        setTimeout(() => removeLayer(outgoingKey), BACK_EXIT_SAFETY_MS)
       )
     }
 
@@ -752,19 +744,6 @@ function AnimatedRoutes({ location, navigationType, children, onEnterComplete, s
     }
   }, [shownTab])
 
-  // A push has just parked its two layers. The page on top has mounted, so
-  // body.nav-hidden is final: the tab bar and + button go under it, with the
-  // page they belong to (chromeTwin.js). Before paint, so nothing moves first.
-  useLayoutEffect(() => {
-    if (motion.phase !== 'park' || motion.kind !== 'push') return
-    const under = layers.find((l) => l.role === 'push-under' && l.motionGen === motion.gen)
-    const el = under && layerElsRef.current.get(under.key)
-    const twin = el && buildTwin(latestChrome())
-    if (!twin) return
-    el.appendChild(twin)
-    holdChrome('push', twin)
-  }, [motion.phase, motion.kind, motion.gen, layers])
-
   // Unmount cleanups (useHideNav's body.nav-hidden pop) run before this
   // layout effect in the same commit, so the nav layout is final here.
   useLayoutEffect(() => {
@@ -772,58 +751,25 @@ function AnimatedRoutes({ location, navigationType, children, onEnterComplete, s
   }, [layers])
 
   useEffect(() => {
-    if (motion.phase !== 'run') return undefined
-    const gen = motion.gen
-    const kind = motion.kind
-    const timer = setTimeout(() => {
-      setMotion((m) => (m.gen === gen ? { gen, phase: 'idle', kind: null } : m))
-      endContentHold()
-      releaseChrome('push')
-      // The push has landed. Mount the back reveal on idle, not on the
-      // first finger frame.
-      if (kind === 'push') schedulePrimedReveal()
-    // After the travel, and after the exiting layer's own timer has
-    // unmounted it. Dropping the motion classes earlier lets that fixed
-    // layer paint over the page that just arrived.
-    }, MOTION_MS + 160)
-    return () => clearTimeout(timer)
-  }, [motion.phase, motion.gen, motion.kind])
-
-  useEffect(() => {
     const timers = exitTimersRef.current
     return () => {
       timers.forEach((t) => clearTimeout(t))
-      cancelAnimationFrame(rafRef.current)
-      clearTimeout(runTimerRef.current)
-      clearTimeout(landTimerRef.current)
+      stopMotionClock()
       teardownBack()
       endContentHold()
       releaseChrome('push')
     }
   }, [])
 
-  const showDim = motion.phase !== 'idle' && (motion.kind === 'push' || motion.kind === 'pop')
-  let dimClass = 'route-dim'
-  if (motion.kind === 'pop') {
-    dimClass = motion.phase === 'run'
-      ? 'route-dim route-dim--dimmed route-dim--fade-out'
-      : 'route-dim route-dim--dimmed'
-  } else if (motion.phase === 'run') {
-    dimClass = 'route-dim route-dim--fade-in'
-  }
+  const sliding = motion.kind === 'push' || motion.kind === 'pop'
 
   return (
     <div
       ref={stackRef}
-      className={[
-        'route-stack',
-        motion.phase === 'run' ? 'route-stack--run' : '',
-        // A pop runs on --motion-back, a push on --motion-push (_motion.css).
-        motion.kind === 'pop' ? 'route-stack--pop' : '',
-      ].filter(Boolean).join(' ')}
+      className={sliding ? `route-stack route-stack--${motion.kind}` : 'route-stack'}
       style={{ overflowX: 'clip' }}
     >
-      {showDim && <div className={dimClass} aria-hidden="true" />}
+      {sliding && <div className="route-dim" aria-hidden="true" />}
       {[
         ...TAB_ORDER.map((id) => layers.find((l) => l.tab === id)).filter(Boolean),
         ...layers.filter((l) => !l.tab),

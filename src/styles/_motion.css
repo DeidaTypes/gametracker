@@ -51,10 +51,6 @@
   pointer-events: none;
 }
 
-.route-dim--dimmed {
-  opacity: var(--motion-dim);
-}
-
 .route-layer--under,
 .route-layer--front {
   min-height: 100%;
@@ -80,13 +76,6 @@
   pointer-events: none;
 }
 
-/* A pop is shorter than a push (--motion-back vs --motion-push). Everything in
-   the stack, the dim included, reads --motion-duration, so the override lives
-   on the stack. */
-.route-stack--pop {
-  --motion-duration: var(--motion-back);
-}
-
 /* The pushed page is opaque for the whole push. The route layer behind it is
    the only thing that dims. GameDetail used to fade its own root in over 500ms
    (gd-fadeIn), which read as a washed-out page for ~200ms after it landed. A
@@ -103,62 +92,76 @@
   box-shadow: var(--shadow-page-edge);
 }
 
-/* Parked one pixel inside the screen, not fully off it. A layer that is
-   entirely off-screen has nothing visible, so the webview can skip drawing
-   it; the page was then first drawn after the slide's clock had started and
-   showed up already ~20% of the way across (measured: the first two frames
-   of every push were missing). One pixel in view makes the parked frame draw
-   the page, so the slide starts from its first frame. */
-.route-layer--from-right {
-  transform: translate3d(calc(100% - 1px), 0, 0);
-  will-change: transform;
-}
-
-.route-layer--from-parallax {
-  transform: translate3d(-30%, 0, 0);
-}
-
-.route-stack--run .route-layer--to-rest,
-.route-stack--run .route-layer--to-parallax,
-.route-stack--run .route-layer--to-off {
-  transition: transform var(--motion-duration) var(--motion-ease);
-}
-
-.route-stack--run .route-dim--fade-in,
-.route-stack--run .route-dim--fade-out {
-  transition: opacity var(--motion-duration) var(--motion-ease);
-}
-
-.route-stack--run .route-layer--to-rest {
-  transform: translate3d(0, 0, 0);
-}
-
-.route-stack--run .route-layer--to-parallax {
-  transform: translate3d(-30%, 0, 0);
-}
-
-.route-stack--run .route-layer--to-off {
-  transform: translate3d(100%, 0, 0);
-}
-
-.route-stack--run .route-dim--fade-in {
-  opacity: var(--motion-dim);
-}
-
-.route-stack--run .route-dim--fade-out {
-  opacity: 0;
-}
-
-.route-stack--run .route-layer--front,
-.route-stack--run .route-layer--under {
+/* DRAW FIRST, THEN MOVE (startMotion in App.jsx). Everything a slide needs is
+   on the layers while they are held at its first frame, so they are drawn, as
+   layers of their own, before it starts. `data-go` then only lets the clock
+   run. Setting any of this on the starting frame costs the slide that frame. */
+.route-stack--push > .route-layer--front,
+.route-stack--push > .route-layer--under,
+.route-stack--pop > .route-layer--front,
+.route-stack--pop > .route-layer--under {
   will-change: transform;
   -webkit-backface-visibility: hidden;
   backface-visibility: hidden;
 }
 
+.route-stack--push > .route-layer--front { animation: route-push-front var(--motion-push) both paused; }
+.route-stack--push > .route-layer--under { animation: route-push-under var(--motion-push) both paused; }
+.route-stack--push > .route-dim { animation: route-push-dim var(--motion-push) both paused; }
+.route-stack--pop > .route-layer--front { animation: route-pop-front var(--motion-back) var(--ease-move) both paused; }
+.route-stack--pop > .route-layer--under { animation: route-pop-under var(--motion-back) var(--ease-move) both paused; }
+.route-stack--pop > .route-dim { animation: route-pop-dim var(--motion-back) var(--ease-move) both paused; }
+
+.route-stack[data-go] > .route-layer--front,
+.route-stack[data-go] > .route-layer--under,
+.route-stack[data-go] > .route-dim {
+  animation-play-state: running;
+}
+
+/* The push has the iPhone's own shape: it gathers speed, crosses the middle,
+   then settles. That is two curves, one each side of 19.8% of the time. The
+   single curve it had before left at full speed (13% across on its first
+   frame) and peaked a quarter faster, which read as a jerk. Written out, not
+   tokens: a var() easing inside a keyframe is dropped for plain `ease`.
+
+   The page starts one pixel inside the screen: with nothing visible the
+   webview can skip drawing it, and it then appeared already on its way. */
+@keyframes route-push-front {
+  from { transform: translate3d(calc(100% - 1px), 0, 0); animation-timing-function: cubic-bezier(0.283, 0.044, 0.545, 0.57); }
+  19.8% { transform: translate3d(45.9%, 0, 0); animation-timing-function: cubic-bezier(0.209, 1, 0.435, 0.976); }
+  to { transform: translate3d(0, 0, 0); }
+}
+
+@keyframes route-push-under {
+  from { transform: translate3d(0, 0, 0); animation-timing-function: cubic-bezier(0.283, 0.044, 0.545, 0.57); }
+  19.8% { transform: translate3d(-16.23%, 0, 0); animation-timing-function: cubic-bezier(0.209, 1, 0.435, 0.976); }
+  to { transform: translate3d(-30%, 0, 0); }
+}
+
+@keyframes route-push-dim {
+  from { opacity: 0; }
+  to { opacity: var(--motion-dim); }
+}
+
+@keyframes route-pop-front {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(100%, 0, 0); }
+}
+
+@keyframes route-pop-under {
+  from { transform: translate3d(-30%, 0, 0); }
+  to { transform: translate3d(0, 0, 0); }
+}
+
+@keyframes route-pop-dim {
+  from { opacity: var(--motion-dim); }
+  to { opacity: 0; }
+}
+
 /* Blur layers rasterise every frame of a full-screen slide. Drop them
    for the travel only; the sliding roots keep their own will-change. */
-.route-stack--run .route-layer * {
+.route-stack--push > .route-layer *,
+.route-stack--pop > .route-layer * {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
@@ -212,19 +215,16 @@
   top: calc(var(--layer-scroll, 0px) + 100dvh);
 }
 
-/* Home's strip and the tab bar keep their glass while they move: they are
-   small, and losing it changes how they look on the first frame of a push. */
-.route-stack--run .route-layer--under .home-status-bar.home-status-bar {
-  -webkit-backdrop-filter: blur(var(--blur-md)) !important;
-  backdrop-filter: blur(var(--blur-md)) !important;
+/* No blur while moving, so these two are solid: see-through without it. */
+.route-stack--push > .route-layer--under .home-status-bar {
+  background: var(--color-bg-primary);
 }
 
-.route-stack--run .route-layer--under .chrome-twin .bottom-nav {
-  -webkit-backdrop-filter: var(--nav-glass-filter) !important;
-  backdrop-filter: var(--nav-glass-filter) !important;
+.route-stack--push > .route-layer--under .chrome-twin .bottom-nav {
+  background: color-mix(in srgb, var(--bg-surface) 66%, var(--color-bg-primary));
 }
 
-.route-stack--run .route-layer--under.route-layer--exiting .home-status-bar {
+.route-stack--push > .route-layer--under .home-status-bar.home-status-bar {
   top: var(--layer-scroll, 0px);
 }
 
@@ -306,21 +306,21 @@ body.chrome-snap > .home-fab-root {
   animation-play-state: paused;
 }
 
-/* DRAW FIRST, THEN FADE (App.jsx startTabMotion). Until the stack carries
-   data-tab-go the incoming tab is held at the fade's first frame, so its
+/* DRAW FIRST, THEN FADE (startMotion in App.jsx). Until the stack carries
+   data-go the incoming tab is held at the fade's first frame, so its
    layout and first paint happen out of sight, and the outgoing tab stays up.
    Two frames later the attribute lands: the outgoing tab hides and the fade
    runs, in full, on a layer that is already drawn. */
-.route-stack[data-tab-go] > .route-layer--tab-in,
-.route-stack[data-tab-go] > .route-layer--tab-in-reduced {
+.route-stack[data-go] > .route-layer--tab-in,
+.route-stack[data-go] > .route-layer--tab-in-reduced {
   animation-play-state: running;
 }
 
 /* The outgoing tab dissolves while the incoming one fades in over it. A
    plain hide here left one empty frame between the two screens, which read
    as a flash. It is fixed and inert for these few frames (.route-layer--exiting)
-   and is retired when the timer in startTabMotion fires. */
-.route-stack[data-tab-go] > .route-layer--tab-out {
+   and is retired when the switch lands. */
+.route-stack[data-go] > .route-layer--tab-out {
   animation: route-tab-fade-out var(--motion-tab-leave) var(--ease-fade) both;
 }
 

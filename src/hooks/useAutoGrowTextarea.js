@@ -21,6 +21,10 @@ export function useAutoGrowTextarea(ref, value, maxHeight = 90) {
     const el = ref.current
     if (!el) return
     el.style.height = 'auto'
+    // Empty is one row, which is what `auto` gives. Measuring it would lay out
+    // the whole page it sits on, and on a page that is just being pushed that
+    // is time between the tap and the slide.
+    if (!value) return
     el.style.height = `${Math.min(el.scrollHeight, maxHeight)}px`
   }, [ref, value, maxHeight])
 }

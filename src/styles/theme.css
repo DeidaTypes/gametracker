@@ -758,7 +758,6 @@ body[data-larger-text='true'] {
   /* The finish shine on a Finished card's cover (PulsePosts.css). */
   --foil-glint: rgba(255, 255, 255, 0.5);
   /* Aliases kept for existing callers (route stack, qa swap). */
-  --motion-duration: var(--motion-push);
   --motion-ease: var(--ease-move);
   --motion-dim: 0.12;
 

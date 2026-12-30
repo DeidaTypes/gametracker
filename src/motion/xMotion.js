@@ -66,8 +66,6 @@ export const MOTION = {
 
 /** Signed-in hand-off: the whole splash scales to this as it dissolves. */
 export const BOOT_ZOOM = 1.08
-/** Signed-in hand-off: the mascot grows to this on the same timing. */
-export const BOOT_GROW = 1.06
 
 export const EASE = {
   move: [0.32, 0.72, 0, 1],
@@ -83,13 +81,6 @@ export const EASE_CSS = {
 
 /** The push slide. Timers that must outlast a page transition derive from this. */
 export const MOTION_MS = MOTION.push
-export const MOTION_EASE_CSS = EASE_CSS.move
-export const MOTION_EASE = EASE.move
-export const PARALLAX = 0.3
-export const DIM_OPACITY = 0.12
-export const EDGE_PX = 24
-export const COMMIT_PROGRESS = 0.35
-export const COMMIT_VELOCITY = 0.5
 export const SHEET_DISMISS_Y = 80
 export const SHEET_DISMISS_V = 500
 

@@ -17,10 +17,13 @@
 const holders = new Map()
 let snapGen = 0
 
-function shown(el) {
-  if (!el) return false
-  const style = getComputedStyle(el)
-  return style.display !== 'none' && style.visibility !== 'hidden' && Number(style.opacity) > 0.5
+// From state, not computed style: this runs on the tap, and asking the browser
+// for a style there makes it lay out the page before the slide can start.
+function navShown(nav) {
+  const { classList } = document.body
+  return !!nav &&
+    !nav.matches('.bottom-nav--hidden, .bottom-nav--scroll-hidden') &&
+    !['nav-pill-away', 'nav-dimmed', 'keyboard-open'].some((c) => classList.contains(c))
 }
 
 function still(el) {
@@ -35,8 +38,8 @@ export function copyChrome() {
   const nav = document.querySelector('.app > .bottom-nav')
   const fab = document.querySelector('body > .home-fab-root')
   const copy = { nav: null, fab: null }
-  if (shown(nav)) copy.nav = still(nav)
-  if (shown(fab) && !fab.classList.contains('home-fab-root--open')) {
+  if (navShown(nav)) copy.nav = still(nav)
+  if (fab && document.body.dataset.tabShown === 'home' && !fab.classList.contains('home-fab-root--open')) {
     copy.fab = still(fab)
     copy.fab.querySelectorAll('.home-fab-menu, .home-fab-backdrop').forEach((n) => n.remove())
   }

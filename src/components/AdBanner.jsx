@@ -49,7 +49,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
 /** Longest delay setTimeout accepts. */
 const MAX_TIMEOUT_MS = 2 ** 31 - 1
 /** Keep the reserved padding this long after leaving a tab root, so the page
- *  sliding out under a push does not reflow mid-slide. Matches --motion-duration. */
+ *  sliding out under a push does not reflow mid-slide. Matches --motion-push. */
 const RESERVE_RELEASE_MS = 400
 
 const NARROW_QUERY = '(max-width: 768px)'

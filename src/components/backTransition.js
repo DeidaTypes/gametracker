@@ -62,7 +62,6 @@
  * and button back.
  */
 import './backTransition.css'
-import { cancelNavPillRelease, releaseNavPillForBack } from '../hooks/useHideNav'
 import { MOTION } from '../motion/xMotion'
 import { buildTwin, copyChrome, holdChrome, releaseChrome } from '../motion/chromeTwin'
 
@@ -74,7 +73,7 @@ const DIM_OPACITY = 0.12
 // Settle duration and easing: the `move` curve, MOTION.back (440ms). A little
 // shorter than a push (MOTION.push, 500ms), as on iOS. The swipe release, the
 // swipe cancel and the back button all settle on this one value.
-export const BACK_SETTLE_MS = MOTION.back
+const BACK_SETTLE_MS = MOTION.back
 // Button backs defer settleTo by two rAFs so `.route-layer--exiting` commits
 // first; budget that wait when sizing AnimatedRoutes' exit safety timer.
 const BACK_SLIDE_START_DEFER_MS = 34
@@ -243,7 +242,7 @@ function silenceMedia(root) {
 function predecodeImages(root) {
   // A cloned <img> decodes again once inserted, and lazy ones wait for
   // intersection, so covers would pop in partway through the slide. Decode
-  // now, while the clone sits on the stack. The live page is untouched.
+  // before that, while the reveal is still hidden. The live page is untouched.
   root.querySelectorAll('img').forEach((img) => {
     img.loading = 'eager'
     img.decoding = 'sync'
@@ -273,7 +272,6 @@ export function captureSnapshot({ key, layerEl, scrollTop, padTop }) {
 
     const node = layerEl.cloneNode(true)
     sanitize(node)
-    predecodeImages(node)
     copyCanvases(layerEl, node)
 
     // Same history entry pushed twice shouldn't stack twice.
@@ -454,6 +452,9 @@ function placeSnapshot(win, snap) {
   // (padding-top - scrollTop). Reproducing that offset is what makes the
   // revealed screen appear at the scroll position the user left it at.
   snap.node.style.top = `${(parseFloat(snap.padTop) || 0) - snap.scrollTop}px`
+  // Decoding waits until here, after the push has landed: decoding a whole
+  // page of covers while it slides competes with the slide.
+  predecodeImages(snap.node)
   win.appendChild(snap.node)
 }
 
@@ -522,7 +523,6 @@ function ownReveal({ win, dim, snap, slideTarget, width, flush }) {
     width,
     progress: 0,
     snapKey: snap?.key || null,
-    revealsNav: !!snap && !snap.navHidden,
     destNavHidden: snap ? snap.navHidden : null,
     settleTimer: null,
     settleEndHandler: null,
@@ -831,7 +831,6 @@ export function finishBack({ commit, onDone }) {
   }
 
   const key = active.snapKey
-  if (active.revealsNav) releaseNavPillForBack()
   settleTo(1, () => {
     if (!active) {
       onDone?.()
@@ -854,7 +853,6 @@ function handOffCommit(key, onDone) {
     timer: setTimeout(() => {
       // navigate(-1) produced no POP — don't strand the reveal.
       pendingCommit = null
-      cancelNavPillRelease()
       destroy()
       emitBusy()
     }, COMMIT_SAFETY_MS),
@@ -912,7 +910,6 @@ export function claimBack(destKey, topLayer) {
   const width = beginBack({ topLayer })
   if (!width) return 'live'
 
-  if (active.revealsNav) releaseNavPillForBack()
   stack.pop()
   startHold()
 
@@ -1012,7 +1009,6 @@ export function commitNativeBack({ onDone } = {}) {
     return
   }
   nativeNoReveal = false
-  if (active.revealsNav) releaseNavPillForBack()
   handOffCommit(active.snapKey, onDone)
 }
 

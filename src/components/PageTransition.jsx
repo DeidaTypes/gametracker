@@ -1,11 +1,10 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useEffect } from 'react'
 import { useMotionPreference } from '../hooks/useMotionPreference'
 import SwipeBackWrapper from './SwipeBackWrapper'
-import { MOTION, MOTION_MS } from '../motion/xMotion'
 
 /**
  * Supplied by <AnimatedRoutes>. `phase` is 'current' or 'exiting'.
- * `deferWork` holds non-critical mount work until the slide has finished.
+ * `deferWork` holds non-critical mount work; AnimatedRoutes clears it on landing.
  * `onEnterComplete` fires as soon as the entering layer mounts so scroll
  * restoration can run while the page is still covered.
  *
@@ -31,26 +30,12 @@ export function useTransitionComplete() {
   return useContext(TransitionCompleteContext)
 }
 
-export const PAGE_TRANSITION_DURATION_MS = MOTION_MS
-export const PAGE_TRANSITION_EXIT_DURATION_MS = MOTION.back
-
-// Held mount work is released after the push (MOTION_MS) has landed. The slide
-// starts two frames after mount, so 80ms leaves a frame's margin past it.
-const WORK_RELEASE_MS = MOTION_MS + 80
-
 export default function PageTransition({ children, swipeBack = false }) {
   const { reduced } = useMotionPreference()
   const phaseCtx = useContext(PageTransitionPhase)
   const isExiting = (phaseCtx?.phase ?? 'current') === 'exiting'
   const defer = !reduced && !isExiting && !!phaseCtx?.deferWork
-  const [entered, setEntered] = useState(() => !defer)
   const onEnterComplete = phaseCtx?.onEnterComplete
-
-  useEffect(() => {
-    if (!defer) return undefined
-    const timer = setTimeout(() => setEntered(true), WORK_RELEASE_MS)
-    return () => clearTimeout(timer)
-  }, [defer])
 
   useEffect(() => {
     if (isExiting) return undefined
@@ -62,7 +47,7 @@ export default function PageTransition({ children, swipeBack = false }) {
 
   return (
     <div className="page-transition">
-      <TransitionCompleteContext.Provider value={entered}>
+      <TransitionCompleteContext.Provider value={!defer}>
         {swipeBack ? <SwipeBackWrapper>{children}</SwipeBackWrapper> : children}
       </TransitionCompleteContext.Provider>
     </div>
