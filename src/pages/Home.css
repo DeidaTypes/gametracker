@@ -125,17 +125,6 @@
   padding: 0;
 }
 
-/* Carousel section needs no extra padding — component handles it */
-.home-section--carousel {
-  padding: 0;
-}
-
-/* Full-bleed section */
-.home-section--bleed {
-  padding: 0;
-  overflow: hidden;
-}
-
 .home-section-padded {
   padding: 0 var(--container-padding);
 }
@@ -251,10 +240,6 @@
   line-height: var(--line-height-title);
   letter-spacing: var(--letter-spacing-display);
   color: var(--color-text-primary);
-}
-
-.home-section-title--padded {
-  padding: 0 var(--container-padding);
 }
 
 /* =============================================

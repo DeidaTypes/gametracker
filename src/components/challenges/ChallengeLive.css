@@ -544,28 +544,6 @@
   font-weight: var(--font-weight-normal);
 }
 
-.cl-steps {
-  display: flex;
-  gap: var(--space-4);
-  margin-top: var(--space-8);
-}
-
-.cl-steps i {
-  flex: 1;
-  height: var(--space-4);
-  border-radius: var(--radius-xs);
-  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
-}
-
-.cl-steps i.on {
-  background: var(--theme-dim);
-}
-
-.cl-state--me .cl-steps i.on,
-.cl-state--fin .cl-steps i.on {
-  background: var(--theme-primary);
-}
-
 .cl-chip {
   display: inline-flex;
   flex: none;
@@ -652,13 +630,8 @@ body[data-reduce-motion='true'] .cl-runner {
 .cl-cover,
 .cl-clubhero__cover,
 .cl-runner,
-.cl-face,
-.cl-steps {
+.cl-face {
   display: block;
-}
-
-.cl-steps {
-  display: flex;
 }
 
 .cl-cover,

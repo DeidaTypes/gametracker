@@ -73,11 +73,6 @@
   white-space: nowrap;
 }
 
-.follows-page__spacer {
-  width: 36px;
-  height: 36px;
-}
-
 .follows-page__find {
   display: inline-flex;
   align-items: center;

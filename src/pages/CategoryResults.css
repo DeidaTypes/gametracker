@@ -138,7 +138,6 @@ body[data-reduce-motion='true'] .category-results-arriving {
   animation-duration: var(--motion-reduced-fade);
 }
 
-.category-results-loading,
 .category-results-error {
   display: flex;
   flex-direction: column;

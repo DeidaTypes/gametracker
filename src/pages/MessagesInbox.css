@@ -229,20 +229,6 @@
   background: var(--accent);
 }
 
-/* Attachment-only preview fallback (no text body) — icon + type label,
-   e.g. "Shared a game". */
-.dm-inbox-row__preview-attachment {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-4);
-  vertical-align: middle;
-}
-
-.dm-inbox-row__preview-icon {
-  flex-shrink: 0;
-  color: var(--text-secondary);
-}
-
 /* Unread: name bold, preview in the primary text color at medium weight, plus
    the dot. No other change of color. */
 .dm-inbox-row--unread .dm-inbox-row__name {
@@ -252,10 +238,6 @@
 .dm-inbox-row--unread .dm-inbox-row__preview {
   color: var(--text-primary);
   font-weight: var(--font-weight-medium);
-}
-
-.dm-inbox-row--unread .dm-inbox-row__preview-icon {
-  color: var(--text-primary);
 }
 
 /* ── Compose dialog (centered popup via CenteredModal / .cm-card) ─────── */

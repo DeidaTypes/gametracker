@@ -1681,24 +1681,6 @@ body {
   color: var(--color-text-primary);
 }
 
-.text-subtitle { /* alias of .text-title */
-  font-family: var(--font-body);
-  font-size: var(--font-size-title);
-  font-weight: var(--font-weight-semibold);
-  line-height: var(--line-height-title);
-  letter-spacing: var(--letter-spacing-body);
-  color: var(--color-text-primary);
-}
-
-.text-meta { /* alias of .text-caption */
-  font-family: var(--font-body);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-caption);
-  letter-spacing: var(--letter-spacing-body);
-  color: var(--color-text-tertiary);
-}
-
 /* Global display-header baseline — applies to semantic headings and
    common title classes used throughout the app. Component CSS may
    override font-size and line-height; these three properties are
@@ -1714,33 +1696,11 @@ h1, h2,
 /* =============================================
    SPACING UTILITIES
    ============================================= */
-.spacing-xs { margin: var(--spacing-xs); }
-.spacing-sm { margin: var(--spacing-sm); }
-.spacing-md { margin: var(--spacing-md); }
-.spacing-lg { margin: var(--spacing-lg); }
 .spacing-xl { margin: var(--spacing-xl); }
-
-.spacing-top-xs { margin-top: var(--spacing-xs); }
-.spacing-top-sm { margin-top: var(--spacing-sm); }
-.spacing-top-md { margin-top: var(--spacing-md); }
-.spacing-top-lg { margin-top: var(--spacing-lg); }
-.spacing-top-xl { margin-top: var(--spacing-xl); }
-.spacing-top-2xl { margin-top: var(--spacing-2xl); }
-.spacing-top-3xl { margin-top: var(--spacing-3xl); }
-
-.spacing-bottom-xs { margin-bottom: var(--spacing-xs); }
-.spacing-bottom-sm { margin-bottom: var(--spacing-sm); }
-.spacing-bottom-md { margin-bottom: var(--spacing-md); }
-.spacing-bottom-lg { margin-bottom: var(--spacing-lg); }
-.spacing-bottom-xl { margin-bottom: var(--spacing-xl); }
-.spacing-bottom-2xl { margin-bottom: var(--spacing-2xl); }
-.spacing-bottom-3xl { margin-bottom: var(--spacing-3xl); }
 
 /* =============================================
    BORDER UTILITIES
    ============================================= */
-.border-top { border-top: 1px solid var(--color-border); }
-.border-bottom { border-bottom: 1px solid var(--color-border); }
 
 /* =============================================
    SKELETON LOADING
@@ -1791,12 +1751,6 @@ h1, h2,
 /* =============================================
    PAGE CONTAINER
    ============================================= */
-.page-container {
-  padding: var(--spacing-xl) var(--page-padding);
-  padding-bottom: var(--bottom-nav-safe-area);
-  max-width: var(--page-max-width);
-  margin: 0 auto;
-}
 
 /* =============================================
    EYEBROW LABEL
@@ -1825,42 +1779,12 @@ h1, h2,
 /* =============================================
    CTA BUTTON
    ============================================= */
-.cta-button {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-xs);
-  padding: var(--spacing-sm) var(--spacing-xl);
-  background: var(--color-brand-gradient);
-  color: #ffffff;
-  border: none;
-  border-radius: var(--radius-full);
-  font-size: var(--font-size-body);
-  font-weight: var(--font-weight-bold);
-  font-family: var(--font-body);
-  cursor: pointer;
-  transition: all var(--transition-smooth);
-  text-decoration: none;
-  box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 30%, transparent);
-  letter-spacing: 0.2px;
-}
-
-.cta-button:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 28px color-mix(in srgb, var(--accent) 45%, transparent);
-}
-
-.cta-button:active {
-  transform: translateY(0) scale(0.97);
-}
 
 /* =============================================
    SURFACE ELEVATIONS
    Reusable depth treatments. Pair the inset top-edge highlight with the
    existing background tokens — this is the "lit from above" feel.
    ============================================= */
-.surface-1 {
-  box-shadow: var(--surface-1-shadow);
-}
 
 .surface-2 {
   box-shadow: var(--surface-2-shadow);
@@ -1869,11 +1793,6 @@ h1, h2,
 /* =============================================
    SECTION DIVIDER
    ============================================= */
-.section-divider {
-  height: 1px;
-  background: var(--color-border);
-  margin: var(--spacing-2xl) 0;
-}
 
 /* =============================================
    SCROLLBAR

@@ -97,12 +97,6 @@
   margin-bottom: 4px;
 }
 
-.swipe-deck__empty-icon--done {
-  background: color-mix(in srgb, var(--accent-review) 12%, transparent);
-  border-color: color-mix(in srgb, var(--accent-review) 35%, transparent);
-  color: var(--accent-review);
-}
-
 .swipe-deck__empty-title {
   font-family: var(--font-body);
   font-size: var(--font-size-title);

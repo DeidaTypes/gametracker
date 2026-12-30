@@ -123,22 +123,6 @@
 }
 
 /* ---- Full-page loading state ---- */
-.loading-container {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 100vh;
-  min-height: 100dvh;
-  gap: var(--spacing-lg);
-  color: var(--color-text-tertiary);
-  font-family: var(--font-body);
-  font-size: var(--font-size-label);
-  font-weight: var(--font-weight-semibold);
-  line-height: var(--line-height-label);
-  letter-spacing: var(--letter-spacing-label);
-  text-transform: uppercase;
-}
 
 /* Scrollbar */
 .main-content::-webkit-scrollbar {

@@ -32,10 +32,6 @@
   min-height: 56px;
 }
 
-.profile-header-strip--visitor {
-  justify-content: space-between;
-}
-
 .profile-header-strip__icon-btn {
   display: inline-flex;
   align-items: center;
@@ -509,8 +505,7 @@ body[data-reduce-motion='true'] .profile-home__taste-rate--arrived {
 
 /* Sections that don't bring their own padding (favorites, challenge,
    pinned lists) get it from the wrapper. */
-.profile-home > .profile-home__section,
-.profile-home > .pinned-lists-section {
+.profile-home > .profile-home__section {
   margin-left: var(--page-padding);
   margin-right: var(--page-padding);
 }
@@ -547,26 +542,6 @@ body[data-reduce-motion='true'] .profile-home__taste-rate--arrived {
   line-height: 1.2;
   color: var(--text-primary);
   margin: 0;
-}
-
-.profile-home__chevron-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--radius-full);
-  border: none;
-  background: transparent;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: background var(--transition-fast), color var(--transition-fast);
-}
-
-.profile-home__chevron-btn:hover {
-  background: var(--color-surface);
-  color: var(--color-brand-primary);
 }
 
 /* Edit button — top-right of any home-tab section (Favorites) */
@@ -1718,50 +1693,28 @@ body[data-reduce-motion='true'] .profile-favorite-card__cover--lifted {
    ============================================================ */
 
 @media (max-width: 380px) {
-  .profile-hero,
   .profile-stats,
-  .profile-actions,
-  .profile-tabs,
-  .profile-home,
-  .profile-reviews,
-  .profile-lists {
+.profile-tabs,
+.profile-home,
+.profile-reviews,
+.profile-lists {
     padding-left: 16px;
     padding-right: 16px;
-  }
-
-  .profile-hero__name {
-    font-size: 20px;
-  }
-
-  .profile-action--secondary {
-    font-size: 13px;
-    padding: 11px 12px;
   }
 
 }
 
 @media (min-width: 769px) {
-  .profile-hero,
   .profile-stats,
-  .profile-actions,
-  .profile-tabs,
-  .profile-home,
-  .profile-reviews,
-  .profile-lists {
+.profile-tabs,
+.profile-home,
+.profile-reviews,
+.profile-lists {
     max-width: var(--page-max-width);
     margin-left: auto;
     margin-right: auto;
     padding-left: var(--page-padding-desktop);
     padding-right: var(--page-padding-desktop);
-  }
-
-  .profile-hero__avatar {
-    width: 104px;
-    height: 104px;
-  }
-
-  .profile-hero__avatar-fallback {
-    font-size: 36px;
   }
 }
 

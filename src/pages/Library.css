@@ -151,21 +151,6 @@
   white-space: nowrap;
 }
 
-.lib-avatar-btn {
-  flex-shrink: 0;
-  display: flex;
-  padding: 0;
-  background: none;
-  border: none;
-  border-radius: 50%;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.lib-avatar-btn:active {
-  transform: scale(0.94);
-}
-
 /* =============================================
    SEGMENTED TOGGLE — My Games | Lists
    ============================================= */
@@ -1219,21 +1204,6 @@ body[data-reduce-motion='true']:not([data-tab-shown='library']) .lib-fab {
   }
 }
 
-/* Sort-By action-sheet item content — label left, checkmark on the active
-   sort right. */
-.lib-sort-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  gap: 12px;
-}
-
-.lib-sort-item svg {
-  color: var(--accent);
-  flex-shrink: 0;
-}
-
 /* =============================================
    RESPONSIVE
    ============================================= */
@@ -1350,13 +1320,12 @@ body[data-reduce-motion='true']:not([data-tab-shown='library']) .lib-fab {
     opacity: 1;
   }
 
-  .lib-avatar-btn:active,
   .lib-search-toggle:active,
-  .lib-back:active,
-  .lib-statcell:active,
-  .lib-cov:active,
-  .lib-pin-hero:active,
-  .lib-list-tile:active .list-art {
+.lib-back:active,
+.lib-statcell:active,
+.lib-cov:active,
+.lib-pin-hero:active,
+.lib-list-tile:active .list-art {
     transform: none;
   }
 

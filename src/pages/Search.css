@@ -67,23 +67,6 @@
 }
 
 /* ---- Mode container (cross-fade) ---- */
-.sp-modes {
-  position: relative;
-}
-
-.sp-mode {
-  transition: opacity 200ms ease;
-}
-
-.sp-mode--hidden {
-  opacity: 0;
-  pointer-events: none;
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  visibility: hidden;
-}
 
 /* ---- Sections ---- */
 .sp-section {
@@ -110,11 +93,6 @@
   gap: 10px;
 }
 
-.sp-genre-skeleton {
-  height: 140px;
-  border-radius: var(--radius-lg);
-}
-
 /* ---- Section header size variant ---- */
 .sp-section-header--sm {
   font-family: var(--font-body);
@@ -130,34 +108,6 @@
   align-items: center;
   justify-content: space-between;
   margin-bottom: 12px;
-}
-
-.sp-recent-clear {
-  background: none;
-  border: none;
-  padding: 8px 4px;
-  min-width: 44px;
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-body);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-caption);
-  color: var(--color-text-tertiary);
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  text-decoration-line: none;
-}
-
-.sp-recent-clear:hover {
-  text-decoration-line: underline;
-  color: var(--color-text-secondary);
-}
-
-.sp-recent-clear:active {
-  opacity: 0.6;
 }
 
 /* ---- Genre tiles (empty state) — Cobalt surface + icon, no gradients ----
@@ -229,65 +179,7 @@
   padding-right: 0;
 }
 
-.sp-library-carousel {
-  display: flex;
-  gap: 12px;
-  overflow-x: auto;
-  padding-bottom: 4px;
-  padding-right: 16px;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-}
-
-.sp-library-carousel::-webkit-scrollbar {
-  display: none;
-}
-
-.sp-library-cover {
-  flex-shrink: 0;
-  width: 90px;
-  height: 120px;
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  background: var(--color-bg-elevated);
-  transition: transform 150ms ease;
-  box-shadow: var(--shadow-md);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .sp-library-cover:hover {
-    transform: translateY(-2px);
-  }
-}
-
-.sp-library-cover:active {
-  transform: scale(0.95);
-}
-
-.sp-library-cover__img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sp-library-cover {
-    transition: none;
-  }
-}
-
 /* ---- Loading ---- */
-.sp-loading {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 48px 16px;
-}
 
 /* ---- Results ---- */
 .sp-results {
@@ -927,13 +819,6 @@
 }
 
 /* ---- Inline "no results" copy used by Reviews / Users / Lists tabs ---- */
-.sp-noresults-text {
-  margin: 0;
-  text-align: center;
-  color: var(--color-text-tertiary);
-  font-size: var(--font-size-body);
-  padding: var(--spacing-lg) 0;
-}
 
 /* ---- Desktop ---- */
 @media (min-width: 769px) {
@@ -952,10 +837,6 @@
 
   .sp-section--carousel {
     padding-right: 48px;
-  }
-
-  .sp-section--carousel .sp-library-carousel {
-    padding-right: 0;
   }
 
   .sp-result-category {

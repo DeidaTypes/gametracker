@@ -365,10 +365,6 @@ html[data-app-theme="paper"] .gd-hero::after {
   min-height: 44px;
 }
 
-.gd-title-tags-hold {
-  height: 44px;
-}
-
 .gd-tag {
   display: inline-flex;
   align-items: flex-start;
@@ -867,7 +863,6 @@ html[data-app-theme="paper"] .gd-hero::after {
 }
 
 /* ── Loading / Error States ── */
-.game-detail .loading-container,
 .game-detail .error-container {
   display: flex;
   flex-direction: column;
@@ -893,7 +888,6 @@ html[data-app-theme="paper"] .gd-hero::after {
   to { transform: rotate(360deg); }
 }
 
-.game-detail .loading-container p,
 .game-detail .error-container p {
   font-family: var(--font-body);
   font-size: var(--font-size-body);
@@ -1349,12 +1343,6 @@ html[data-app-theme="paper"] .gd-hero::after {
   font-size: var(--font-size-caption);
   color: var(--text-secondary);
   white-space: nowrap;
-}
-
-/* Star value in the rating row */
-.gd-pulse-rating-val {
-  font-weight: var(--font-weight-semibold);
-  color: var(--accent);
 }
 
 /* Rank number — large and prominent */

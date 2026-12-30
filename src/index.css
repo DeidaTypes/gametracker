@@ -82,9 +82,6 @@ body.keyboard-open .home-fab {
    fixed overlay/sheet to prevent the flicker that occurs while the
    WebView is resizing. Pointer events are re-enabled on keyboardDidShow
    (via removal of .keyboard-animating from body in main.jsx). */
-body.keyboard-animating .so-backdrop,
-body.keyboard-animating .so-overlay,
-body.keyboard-animating .gps-overlay,
 body.keyboard-animating .modal-overlay,
 body.keyboard-animating .menu-sheet-root {
   pointer-events: none;

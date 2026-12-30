@@ -460,22 +460,6 @@ body.keyboard-open .cm-card.fps-sheet:has(.fps-search-input:focus) .fps-why-disc
   color: var(--status-danger, #f87171);
 }
 
-.fps-state-row--loading {
-  color: var(--color-text-secondary, #94a8d4);
-}
-
-/* Loading spinner */
-.fps-spinner {
-  display: inline-block;
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-  border: 2px solid rgba(255, 255, 255, 0.15);
-  border-top-color: var(--accent, #3b82f6);
-  border-radius: 50%;
-  animation: fpsSpin 700ms linear infinite;
-}
-
 @keyframes fpsSpin {
   to { transform: rotate(360deg); }
 }
@@ -598,15 +582,9 @@ body.keyboard-open .cm-card.fps-sheet:has(.fps-search-input:focus) .fps-why-disc
 /* ── Reduced motion ─────────────────────────────────────── */
 
 @media (prefers-reduced-motion: reduce) {
-  .fps-overlay,
   .fps-sheet {
     animation: none;
     transition: none;
-  }
-
-  .fps-spinner {
-    animation: none;
-    opacity: 0.6;
   }
 
   .fps-grid-cell--shake {

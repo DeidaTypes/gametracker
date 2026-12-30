@@ -568,13 +568,6 @@ button.qa-cmp-platform:active {
 /* The game-pick step is laid out by GamePickerSheet.css (.gps-*), shared with
    the Write review / Log a session picker. */
 
-/* The private-account notice opens over this popup (.cm-overlay, z-index
-   1100). qa.css is a lazy chunk that loads after this file, hence the
-   extra specificity. */
-body .qa-notice-overlay {
-  z-index: 1110;
-}
-
 @keyframes qaCmpSpin {
   to { transform: rotate(360deg); }
 }

@@ -271,20 +271,6 @@ body[data-reduce-motion='true'] .je-icon-btn {
 
 /* ── Meta row: date + spoiler badge ─────────────────────────────────── */
 
-.je-meta-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.je-date {
-  font-family: var(--font-body);
-  font-size: 13px;
-  font-weight: 400;
-  color: var(--color-text-tertiary);
-}
-
 /* ── Badges row: mood + hours + spoiler ─────────────────────────────── */
 
 .je-badges-row {

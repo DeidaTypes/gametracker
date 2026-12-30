@@ -64,10 +64,6 @@
   padding-bottom: var(--space-8);
 }
 
-.ccf-fade {
-  animation: ccf-fade-in 200ms var(--ease-fade);
-}
-
 .ccf-lede,
 .ccf-fine {
   margin: 0;
@@ -75,7 +71,6 @@
 }
 
 .ccf-kind,
-.ccf-suggest__row,
 .ccf-row--btn {
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -123,8 +118,7 @@
 }
 
 .ccf-kind__text,
-.ccf-row__text,
-.ccf-suggest__text {
+.ccf-row__text {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -132,9 +126,7 @@
 }
 
 .ccf-kind__name,
-.ccf-row__label,
-.ccf-suggest__name,
-.ccf-chip__name {
+.ccf-row__label {
   color: var(--text-primary);
   font-size: var(--font-size-body);
   font-weight: var(--font-weight-semibold);
@@ -293,8 +285,7 @@
   font-size: var(--font-size-body);
 }
 
-.ccf-rule::placeholder,
-.ccf-token__in::placeholder {
+.ccf-rule::placeholder {
   color: var(--text-tertiary);
 }
 
@@ -302,86 +293,8 @@
   padding: var(--space-16) var(--space-16) 0;
 }
 
-.ccf-people__label,
-.ccf-suggest__h {
+.ccf-people__label {
   margin: 0 0 var(--space-8);
-}
-
-.ccf-token {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-8);
-  min-height: calc(var(--space-40) + var(--space-8));
-  padding: var(--space-8);
-  border: 0.5px solid var(--theme-line);
-  border-radius: var(--radius-md);
-  background: var(--bg-surface);
-}
-
-.ccf-token__chips {
-  display: contents;
-}
-
-.ccf-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-4);
-  margin: 0;
-  padding: var(--space-4) var(--space-8);
-  border: 0;
-  border-radius: var(--radius-full);
-  background: var(--theme-surface-2);
-  color: var(--text-primary);
-  font: inherit;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.ccf-token__in {
-  flex: 1;
-  min-width: calc(var(--space-64) + var(--space-40));
-  margin: 0;
-  padding: var(--space-4) 0;
-  border: 0;
-  background: transparent;
-  color: var(--text-primary);
-  font: inherit;
-  font-size: var(--font-size-body);
-}
-
-.ccf-suggest {
-  margin-top: var(--space-12);
-}
-
-.ccf-suggest__row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-12);
-  width: 100%;
-  min-height: var(--space-48);
-  margin: 0;
-  padding: var(--space-8) 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  font: inherit;
-}
-
-.ccf-suggest__row + .ccf-suggest__row {
-  border-top: 0.5px solid var(--theme-line);
-}
-
-.ccf-suggest__add {
-  flex: none;
-  color: var(--theme-primary);
-  font-size: var(--font-size-title);
-  font-weight: var(--font-weight-semibold);
-}
-
-.ccf-suggest__miss {
-  margin: var(--space-8) 0 0;
 }
 
 .ccf-kind:focus-visible,
@@ -389,9 +302,7 @@
 .ccf-bar__slot:focus-visible,
 .ccf-row--btn:focus-visible,
 .ccf-step__b:focus-visible,
-.ccf-seg__b:focus-visible,
-.ccf-chip:focus-visible,
-.ccf-suggest__row:focus-visible {
+.ccf-seg__b:focus-visible {
   outline: 2px solid var(--color-border-focus);
   outline-offset: 2px;
 }
@@ -399,7 +310,6 @@
 /* Text fields never show the browser's focus box. The field that holds the
    caret takes the theme accent on its own border instead. */
 .ccf-rule,
-.ccf-token__in,
 .ccf-find__in {
   /* iOS paints its own inner shadow along the top of a text field, which
      read as the box fading out at the top. */
@@ -412,33 +322,11 @@
   caret-color: var(--theme-primary);
 }
 
-.ccf-token:focus-within {
-  border-color: var(--theme-primary);
-}
-
 .ccf-group--flush {
   margin: 0;
 }
 
-.ccf-added {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-  padding: var(--space-12);
-}
-
-.ccf-added + .ccf-row {
-  border-top: 0.5px solid var(--theme-line);
-}
-
-.ccf-chip {
-  min-height: var(--space-32);
-  padding: var(--space-4) var(--space-8) var(--space-4) var(--space-4);
-}
-
-.ccf-chip .avatar,
-.ccf-row .avatar,
-.ccf-suggest__row .avatar {
+.ccf-row .avatar {
   flex: none;
 }
 
@@ -497,12 +385,6 @@
 @keyframes ccf-fade-in {
   from { opacity: 0; }
   to { opacity: 1; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ccf-fade {
-    animation: none;
-  }
 }
 
 .ccf-body > .ccf-group:first-child {

@@ -36,22 +36,12 @@
    dimensions or aspect-ratio elsewhere; we only add `position: relative`
    if it's missing. */
 .gd-hero-cover,
-.cpc-cover-wrap,
-.preview-cover,
 .top-game-cover,
-.profile-custom-list-cover,
 .sld-cover,
 .sp-result-cover,
-.sp-library-cover,
 .cp-page-card-cover,
-.trending-card__cover,
-.just-finished-card__cover,
-.new-release-card__cover,
 .review-feed-row__cover,
-.wtp-fan-card,
 .review-item-image-wrapper,
-.hcp-cover-wrap,
-.hcp-mini-cover-wrap,
 .stats-top-cover,
 .profile-favorite-card__cover,
 .lib-gamerow-cover {

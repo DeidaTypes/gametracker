@@ -174,7 +174,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .collab-sheet-overlay,
   .collab-sheet {
     animation: none;
     transition: none;

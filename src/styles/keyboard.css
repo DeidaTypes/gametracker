@@ -439,9 +439,6 @@ body.keyboard-open {
    Pairs with the `.main-content` opt-out further down — a page that has
    already sized itself around the keyboard must not also inherit the
    scroller's keyboard reserve. */
-.kb-viewport-fit {
-  height: calc(100dvh - var(--keyboard-inset));
-}
 
 /* The same kind of page, done without resizing it: the shell stays the full
    height and its own parts move out of the keyboard's way with transforms
@@ -502,15 +499,6 @@ body.keyboard-animating .kb-no-blur-while-animating {
    stutter. */
 body.keyboard-open .main-content {
   padding-bottom: calc(var(--keyboard-reserve) + 28px) !important;
-}
-
-/* …except when the page inside is a .kb-viewport-fit shell. That page is
-   already sized to the space above the keyboard and scrolls internally, so
-   the reserve has nothing to reveal — it only makes this scroller taller
-   than its own viewport, which is exactly the "scrolling the parent" the
-   fixed shell exists to avoid. */
-body.keyboard-open .main-content:has(.kb-viewport-fit, .kb-viewport-ride) {
-  padding-bottom: 0 !important;
 }
 
 /* iOS is carrying a picture of the bar (services/keyboardRide.js). The real one

@@ -179,34 +179,6 @@
   color: var(--text-tertiary);
 }
 
-.bs-close-btn,
-.bs-share-btn {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  border: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--text-secondary);
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: background 0.15s ease, color 0.15s ease;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.bs-close-btn:hover,
-.bs-share-btn:hover {
-  background: rgba(255, 255, 255, 0.14);
-  color: var(--text-primary);
-}
-
-.bs-close-btn:active,
-.bs-share-btn:active {
-  transform: scale(0.92);
-}
-
 /* ── Body (scrollable) ── */
 .bs-body {
   overflow-y: auto;

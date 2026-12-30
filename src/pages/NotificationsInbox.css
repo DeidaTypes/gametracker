@@ -173,8 +173,7 @@
   font-weight: 600;
 }
 
-.notif-item__action,
-.notif-item__suffix {
+.notif-item__action {
   font-weight: 400;
   color: var(--text-secondary);
 }

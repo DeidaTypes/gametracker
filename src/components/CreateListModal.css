@@ -49,15 +49,6 @@
   }
 }
 
-/* Motion-wrapped modals own their own enter/exit animation via Framer
-   Motion; suppress the CSS keyframes so the two systems don't fight.
-   When migrating a new modal to motion, add `clm-overlay` /
-   `clm-sheet` (or equivalent) and the class will be picked up here. */
-.modal-overlay.clm-overlay,
-.modal-content.clm-sheet {
-  animation: none;
-}
-
 /* Modal title — EditProfileModal still uses a bare <h2> */
 .modal-content h2 {
   font-family: var(--font-display);
@@ -82,20 +73,6 @@
    footer can sit in a flex column with an independently
    scrollable middle section.
    ============================================================ */
-.create-list-modal,
-.add-games-modal {
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  max-width: 600px;
-  max-height: 90vh;
-  overflow: hidden;
-}
-
-.create-list-modal::-webkit-scrollbar,
-.add-games-modal::-webkit-scrollbar {
-  display: none;
-}
 
 /* ── Modal header ── */
 .modal-header {
@@ -106,49 +83,6 @@
   padding: var(--spacing-lg) var(--spacing-lg) var(--spacing-lg);
   border-bottom: 1px solid var(--color-border);
   flex-shrink: 0;
-}
-
-.modal-header__text {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.modal-eyebrow {
-  font-family: var(--font-body);
-  font-size: var(--font-size-label);
-  font-weight: var(--font-weight-semibold);
-  line-height: var(--line-height-label);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-label);
-  color: rgba(59, 130, 246, 0.8);
-  display: block;
-}
-
-/* Override the base h2 rule for the new header treatment */
-.create-list-modal .modal-title,
-.add-games-modal .modal-title {
-  font-family: var(--font-display);
-  font-size: var(--font-size-display-l);
-  font-weight: var(--font-weight-semibold);
-  line-height: var(--line-height-display-l);
-  letter-spacing: var(--letter-spacing-display);
-  color: var(--color-text-primary);
-  margin: 0;
-}
-
-.modal-subtitle {
-  font-family: var(--font-body);
-  font-size: var(--font-size-body);
-  font-weight: var(--font-weight-normal);
-  line-height: var(--line-height-body);
-  color: var(--color-text-secondary);
-  margin: 0;
-  margin-top: 2px;
-  max-width: 380px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .modal-close-button {
@@ -179,88 +113,9 @@
   transform: scale(0.92);
 }
 
-/* ── Scrollable body ── */
-.modal-body {
-  flex: 1;
-  overflow-y: auto;
-  padding: var(--spacing-lg);
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-lg);
-}
-
-.modal-body::-webkit-scrollbar {
-  width: 6px;
-}
-
-.modal-body::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.modal-body::-webkit-scrollbar-thumb {
-  background: var(--color-border-hover);
-  border-radius: var(--radius-xs);
-}
-
-/* ── Sticky footer ── */
-.modal-footer {
-  flex-shrink: 0;
-  padding: var(--spacing-md) var(--spacing-lg) var(--spacing-lg);
-  border-top: 1px solid var(--color-border);
-  background: var(--color-bg-elevated);
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-sm);
-}
-
-.modal-footer .form-button {
-  width: 100%;
-}
-
 /* ============================================================
    List cover preview (Create List)
    ============================================================ */
-.list-cover-preview {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--spacing-md);
-  padding-bottom: var(--spacing-lg);
-  margin-bottom: var(--spacing-xs);
-  border-bottom: 1px solid var(--color-border);
-}
-
-.list-cover-preview__fan {
-  display: flex;
-  flex-direction: row;
-  justify-content: center;
-  align-items: flex-end;
-  min-height: 132px;
-  padding: var(--spacing-sm) var(--spacing-lg) 0;
-}
-
-.list-cover-preview__card-wrap {
-  position: relative;
-  width: 80px;
-  height: 120px;
-  flex-shrink: 0;
-  transform-origin: center bottom;
-}
-
-.list-cover-preview__card-wrap:not(:first-child) {
-  margin-left: -36px;
-}
-
-.list-cover-preview__card {
-  width: 80px;
-  height: 120px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-border);
-  box-shadow: var(--shadow-cover);
-  object-fit: cover;
-  display: block;
-  background: var(--color-bg-secondary);
-}
 
 .list-cover-preview__card--placeholder {
   position: relative;
@@ -282,83 +137,9 @@
   opacity: 0.85;
 }
 
-.list-cover-preview__card--fallback {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-display);
-  font-size: 28px;
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-tertiary);
-  background: linear-gradient(
-    135deg,
-    rgba(59, 130, 246, 0.14) 0%,
-    rgba(59, 130, 246, 0.05) 100%
-  );
-}
-
-.list-cover-preview__hint {
-  margin: 0;
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-caption);
-  color: var(--color-text-tertiary);
-  text-align: center;
-}
-
 /* ============================================================
    Add games section
    ============================================================ */
-.create-list-games-block {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-sm);
-}
-
-.create-list-games-header {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.create-list-games-title {
-  margin: 0;
-  font-family: var(--font-body);
-  font-size: var(--font-size-title);
-  font-weight: var(--font-weight-semibold);
-  line-height: var(--line-height-title);
-  color: var(--color-text-primary);
-}
-
-.create-list-games-caption {
-  margin: 0;
-  font-family: var(--font-body);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-caption);
-  color: var(--color-text-tertiary);
-}
-
-.create-list-search-status {
-  margin: 0;
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-caption);
-  color: var(--color-text-tertiary);
-}
-
-.form-hint {
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-caption);
-  color: var(--color-text-tertiary);
-  margin-top: 0;
-  margin-bottom: 0;
-}
-
-.no-results-hint {
-  font-style: italic;
-}
 
 .field-error {
   margin: 0;
@@ -368,78 +149,9 @@
   color: rgba(196, 130, 130, 0.95);
 }
 
-.search-error {
-  color: rgba(196, 130, 130, 0.95);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-caption);
-  padding: var(--spacing-sm);
-  background: rgba(160, 72, 72, 0.1);
-  border: 1px solid rgba(160, 72, 72, 0.25);
-  border-radius: var(--radius-sm);
-}
-
 /* ============================================================
    Search results panel
    ============================================================ */
-.search-results-container {
-  max-height: 300px;
-  overflow-y: auto;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-bg-secondary);
-}
-
-.search-results-container::-webkit-scrollbar {
-  width: 6px;
-}
-
-.search-results-container::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.search-results-container::-webkit-scrollbar-thumb {
-  background: var(--color-border-hover);
-  border-radius: var(--radius-xs);
-}
-
-.search-results-list {
-  display: flex;
-  flex-direction: column;
-}
-
-.search-result-item {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-xs) var(--spacing-sm);
-  cursor: pointer;
-  transition: background var(--transition-fast);
-  border-bottom: 1px solid var(--color-border);
-}
-
-.search-result-item:last-child {
-  border-bottom: none;
-}
-
-.search-result-item:hover:not(.selected) {
-  background: var(--color-surface-hover);
-}
-
-.search-result-item.selected {
-  background: rgba(59, 130, 246, 0.1);
-  cursor: default;
-}
-
-.result-game-image {
-  width: 48px;
-  height: 72px;
-  object-fit: cover;
-  border-radius: var(--radius-sm);
-  flex-shrink: 0;
-  border: 1px solid var(--color-border);
-  box-shadow: var(--shadow-sm);
-}
 
 .result-game-image--placeholder {
   display: flex;
@@ -456,159 +168,9 @@
   color: var(--color-text-tertiary);
 }
 
-.result-game-info {
-  flex: 1;
-  min-width: 0;
-}
-
-.result-game-title {
-  font-size: var(--font-size-body);
-  font-weight: var(--font-weight-semibold);
-  line-height: var(--line-height-body);
-  color: var(--color-text-primary);
-  margin-bottom: 2px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.result-game-meta {
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-caption);
-  color: var(--color-text-tertiary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Kept for any legacy references */
-.result-game-year {
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-caption);
-  color: var(--color-text-tertiary);
-}
-
-.result-game-add-btn {
-  flex-shrink: 0;
-  width: 30px;
-  height: 30px;
-  border-radius: var(--radius-full);
-  background: rgba(59, 130, 246, 0.18);
-  border: 1px solid rgba(59, 130, 246, 0.35);
-  color: var(--color-brand-primary);
-  font-size: 20px;
-  font-weight: var(--font-weight-bold);
-  line-height: 1;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all var(--transition-fast);
-}
-
-.search-result-item:hover .result-game-add-btn {
-  background: color-mix(in srgb, var(--accent) 28%, transparent);
-  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
-}
-
-.result-game-add-btn:active {
-  transform: scale(0.9);
-}
-
-.result-game-added {
-  flex-shrink: 0;
-  width: 30px;
-  height: 30px;
-  border-radius: var(--radius-full);
-  background: rgba(59, 130, 246, 0.12);
-  color: var(--color-brand-primary);
-  font-size: 16px;
-  font-weight: var(--font-weight-bold);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
 /* ============================================================
    Selected games (legacy chips — kept for EditProfileModal etc.)
    ============================================================ */
-.selected-games-section {
-  padding-top: var(--spacing-md);
-  border-top: 1px solid var(--color-border);
-}
-
-.selected-games-section__label {
-  display: block;
-  font-family: var(--font-body);
-  font-size: var(--font-size-label);
-  font-weight: var(--font-weight-semibold);
-  line-height: var(--line-height-label);
-  letter-spacing: var(--letter-spacing-label);
-  text-transform: uppercase;
-  color: var(--text-tertiary);
-  margin-bottom: var(--spacing-sm);
-}
-
-/* ── Horizontal cover strip ── */
-.selected-games-strip {
-  display: flex;
-  flex-direction: row;
-  gap: var(--spacing-xs);
-  overflow-x: auto;
-  padding-bottom: var(--spacing-xs);
-  /* Prevent flex items from shrinking below their set width */
-  flex-wrap: nowrap;
-}
-
-.selected-games-strip::-webkit-scrollbar {
-  height: 4px;
-}
-
-.selected-games-strip::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.selected-games-strip::-webkit-scrollbar-thumb {
-  background: var(--color-border-hover);
-  border-radius: var(--radius-xs);
-}
-
-.selected-game-thumb {
-  position: relative;
-  flex-shrink: 0;
-  width: 90px;
-  cursor: grab;
-  transition: opacity var(--transition-fast), transform var(--transition-fast);
-}
-
-.selected-game-thumb:active {
-  cursor: grabbing;
-}
-
-.selected-game-thumb.drag-over {
-  opacity: 0.5;
-  transform: scale(0.95);
-}
-
-.selected-game-thumb--readonly {
-  cursor: default;
-}
-
-.selected-game-thumb--readonly:active {
-  cursor: default;
-}
-
-.selected-game-thumb__img {
-  width: 90px;
-  aspect-ratio: var(--cover-ratio);
-  object-fit: cover;
-  border-radius: var(--cover-radius);
-  border: 1px solid var(--color-border);
-  box-shadow: var(--shadow-sm);
-  display: block;
-}
 
 .selected-game-thumb__img--placeholder {
   display: flex;
@@ -628,65 +190,6 @@
 /* ============================================================
    Already-in-list toggle (AddGamesModal)
    ============================================================ */
-.already-in-list {
-  border-top: 1px solid var(--color-border);
-  padding-top: var(--spacing-md);
-}
-
-.already-in-list__toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 0;
-  font-family: var(--font-body);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-semibold);
-  line-height: var(--line-height-caption);
-  letter-spacing: var(--letter-spacing-label);
-  text-transform: uppercase;
-  color: var(--text-tertiary);
-  gap: var(--spacing-sm);
-  transition: color var(--transition-fast);
-}
-
-.already-in-list__toggle:hover {
-  color: var(--text-secondary);
-}
-
-.already-in-list__chevron {
-  font-size: 18px;
-  line-height: 1;
-  display: inline-block;
-  transform: rotate(90deg);
-  transition: transform var(--transition-fast);
-}
-
-.already-in-list__chevron.expanded {
-  transform: rotate(270deg);
-}
-
-.already-in-list__strip {
-  display: flex;
-  flex-direction: row;
-  gap: var(--spacing-xs);
-  overflow-x: auto;
-  padding-top: var(--spacing-sm);
-  padding-bottom: var(--spacing-xs);
-  flex-wrap: nowrap;
-}
-
-.already-in-list__strip::-webkit-scrollbar {
-  height: 4px;
-}
-
-.already-in-list__strip::-webkit-scrollbar-thumb {
-  background: var(--color-border-hover);
-  border-radius: var(--radius-xs);
-}
 
 /* ============================================================
    Mobile
@@ -709,18 +212,6 @@
   .modal-content:not(.create-list-modal):not(.add-games-modal) {
     padding-bottom: calc(var(--tab-bar-height, 64px) + env(safe-area-inset-bottom, 0px) + 16px);
   }
-
-  .create-list-modal,
-  .add-games-modal {
-    max-width: 100%;
-    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
-    max-height: 92vh;
-  }
-
-  /* Sticky footer must clear the tab bar + home indicator */
-  .modal-footer {
-    padding-bottom: calc(var(--tab-bar-height, 64px) + env(safe-area-inset-bottom, 0px) + 16px);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -729,15 +220,11 @@
     animation: none;
   }
 
-  .selected-game-thumb,
-  .modal-close-button,
-  .result-game-add-btn,
-  .already-in-list__chevron {
+  .modal-close-button {
     transition: none;
   }
 
-  .modal-close-button:active,
-  .result-game-add-btn:active {
+  .modal-close-button:active {
     transform: none;
   }
 
@@ -745,10 +232,6 @@
      register a tap visually after their scale-down has been disabled. */
   .modal-close-button:active {
     background: rgba(255, 255, 255, 0.12);
-  }
-  .result-game-add-btn:active {
-    background: var(--color-brand-primary);
-    color: var(--color-on-accent);
   }
 }
 
@@ -1033,43 +516,6 @@
   transform: scale(0.96);
 }
 
-/* ── Step progress dots ── */
-.clm-progress-dots {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding-bottom: var(--spacing-sm);
-  flex-shrink: 0;
-}
-
-.clm-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: var(--radius-full);
-  background: var(--color-border-hover);
-  transition: width var(--transition-fast), background var(--transition-fast);
-}
-
-.clm-dot--active {
-  width: 20px;
-  background: var(--grad-brand);
-}
-
-.clm-step2-subtitle {
-  margin: 0;
-  padding: 0 var(--spacing-lg) var(--spacing-sm);
-  text-align: center;
-  font-family: var(--font-body);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-medium);
-  color: var(--color-text-tertiary);
-  flex-shrink: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* ── Pinned search input band — fixed below the header, stays visible
    above the keyboard, never scrolls away ── */
 .clm-search-pinned {
@@ -1112,62 +558,6 @@
   border-radius: var(--radius-xs);
 }
 
-/* ── Selected / "in this list" strip ── */
-.clm-selected-section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xs);
-}
-
-.clm-selected-label {
-  margin: 0;
-  font-family: var(--font-body);
-  font-size: var(--font-size-caption);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: var(--letter-spacing-label);
-  text-transform: uppercase;
-  color: var(--color-text-tertiary);
-}
-
-.clm-selected-strip {
-  display: flex;
-  flex-direction: row;
-  overflow-x: auto;
-  /* The row scrolls sideways, so it also clips: the top and right padding
-     keep the 44px tap area of each remove badge (it hangs 12px past the
-     cover's corner) fully inside the scrolling box. */
-  padding-top: var(--space-12);
-  padding-right: var(--space-12);
-  padding-bottom: var(--spacing-xs);
-  flex-wrap: nowrap;
-}
-
-.clm-selected-strip::-webkit-scrollbar {
-  height: 4px;
-}
-
-.clm-selected-strip::-webkit-scrollbar-thumb {
-  background: var(--color-border-hover);
-  border-radius: var(--radius-xs);
-}
-
-.clm-selected-thumb {
-  position: relative;
-  flex-shrink: 0;
-  width: 48px;
-  /* Margin, not flex gap, so the space closes with the cover when it leaves. */
-  margin-right: var(--spacing-xs);
-}
-
-.clm-selected-img {
-  width: 48px;
-  height: 72px;
-  object-fit: cover;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-border);
-  display: block;
-}
-
 .clm-selected-img--placeholder {
   display: flex;
   align-items: center;
@@ -1181,43 +571,6 @@
   font-size: var(--font-size-display-l);
   font-weight: var(--font-weight-semibold);
   color: var(--color-text-secondary);
-}
-
-.clm-selected-remove {
-  position: absolute;
-  top: calc(-1 * var(--space-12));
-  right: calc(-1 * var(--space-12));
-  z-index: 1;
-  /* The button is the 44px tap area (the global phone rule would force it
-     anyway); the small badge is drawn inside it. */
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.clm-selected-remove__badge {
-  width: 22px;
-  height: 22px;
-  border-radius: var(--radius-full);
-  background: var(--text-primary);
-  color: var(--bg-base);
-  /* Ring in the popup's own surface so the badge reads as cut out of the cover. */
-  box-shadow: 0 0 0 2px var(--bg-surface);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: transform 120ms var(--ease-move);
-}
-
-.clm-selected-remove:active .clm-selected-remove__badge {
-  transform: scale(0.92);
 }
 
 /* ── Search input row ── */
@@ -1429,14 +782,12 @@
 /* ── Reduced motion ── */
 @media (prefers-reduced-motion: reduce) {
   .clm-name-field::before,
-  .clm-dot,
-  .clm-visibility-pill,
-  .clm-cancel-link,
-  .clm-next-btn,
-  .clm-back-btn,
-  .clm-create-btn,
-  .clm-selected-remove__badge,
-  .clm-row-item {
+.clm-visibility-pill,
+.clm-cancel-link,
+.clm-next-btn,
+.clm-back-btn,
+.clm-create-btn,
+.clm-row-item {
     transition: none;
   }
 
@@ -1460,10 +811,6 @@
     transform: none;
     opacity: 0.7;
   }
-
-  .clm-selected-remove:active .clm-selected-remove__badge {
-    transform: none;
-  }
 }
 
 /* ══════════════════════ BOX SIZE PER STEP ══════════════════════
@@ -1473,10 +820,6 @@
    grow, and nothing else ever resizes the box. */
 .cm-card.clm-card {
   transition: height 300ms var(--ease-move);
-}
-
-.cm-card.clm-card.clm-card--s1 {
-  height: 276px;
 }
 
 /* ══════════════════════ STEP 2, COMPACT ══════════════════════
@@ -1626,8 +969,4 @@
 .clm-step2 .clm-chip:not(:disabled):active {
   transform: none !important;
   transition: none !important;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cm-card.clm-card,
 }

@@ -62,12 +62,6 @@
   color: var(--text-primary);
 }
 
-.wtb-header-count--skel {
-  width: 5.5rem;
-  height: 1.1em;
-  border-radius: var(--radius-sm);
-}
-
 .wtb-header-platforms {
   display: block;
   font-family: var(--font-body);
@@ -77,14 +71,6 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.wtb-header-platforms--skel {
-  width: 70%;
-  max-width: 14rem;
-  height: 0.95em;
-  margin-top: var(--space-2);
-  border-radius: var(--radius-sm);
 }
 
 .wtb-header-chevron {

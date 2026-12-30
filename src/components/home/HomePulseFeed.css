@@ -51,10 +51,6 @@
   padding: 0;
 }
 
-.pulse-feed__item--full {
-  padding: 0 var(--container-padding);
-}
-
 /* ── Day sections ──
    Today / This week / Earlier. Each day is its own <section> (same 12px
    rhythm as the list), so a label can only travel inside its own day and the
